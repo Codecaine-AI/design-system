@@ -429,8 +429,9 @@ describe.skipIf(Boolean(unavailable))("sandbox profile", () => {
     const spelled = join(scratch, "home-link");
     symlinkSync(home, spelled);
     expect(spelled).not.toBe(home);
-    const p: SandboxPolicy = { home: spelled, writable: [], hidden: [], deniedPorts: [] };
-    expect(sandboxed(`(echo x > '${join(home, "planted")}') 2>/dev/null && echo written || echo denied`, p).output.trim()).toBe("denied");
+    const p: SandboxPolicy = { home: spelled, readable: [], writable: [], hidden: [], deniedPorts: [] };
+    const readHomeNote = `cat '${join(home, "Documents", "notes.txt")}' 2>/dev/null || echo denied`;
+    expect(sandboxed(readHomeNote, p).output.trim()).toBe("denied");
   });
 });
 
