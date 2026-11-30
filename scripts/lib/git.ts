@@ -464,10 +464,3 @@ export function gitAt(at: { workTree: string; gitDir: string }, args: readonly s
     throw new GitPinChanged(`${at.workTree}: the git dir ${at.gitDir} is not the one recorded for it (${pin.gitDir} of ${pin.workTree}); refusing to run git there`);
   return pinnedGit(pin, args, opts as RunOptions & { buffer: true });
 }
-
-/** `git rev-parse HEAD` (trimmed) of the checkout holding `dir`, through its pin; "ERROR: ..." when git fails. */
-export function headOf(dir: string): string {
-  const pin = pinFor(dir);
-  const result = pinnedGit(pin!, ["rev-parse", "HEAD"]);
-  return result.status === 0 ? result.stdout.trim() : `ERROR: ${(result.error?.message ?? result.stderr).trim()}`;
-}
