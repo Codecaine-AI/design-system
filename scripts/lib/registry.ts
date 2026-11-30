@@ -20,7 +20,8 @@ import { safeSegment, UnsafePathError } from "./safe-paths";
 /** A check or gate that applies, or does not apply for a stated reason. */
 export type Requirement = { required: true } | { required: false; reason: string };
 
-export type CheckId = "resolution" | "wiring" | "literals" | "names" | "shell" | "structure";
+export const LINT_CHECK_IDS = ["resolution", "wiring", "literals", "names", "shell", "structure"] as const;
+export type CheckId = (typeof LINT_CHECK_IDS)[number];
 export type PassId = "1" | "2" | "3";
 export type GateId = "lint" | "verify" | "snapshot" | "pixelDiff" | "tests";
 
@@ -554,8 +555,7 @@ export function validateRegistry(registry: Registry): string[] {
     if (seen.has(app.id)) problems.push(`${app.id}: duplicate id`);
     seen.add(app.id);
     for (const p of ["1", "2", "3"] as const) needReason(app.id, `passes.${p}`, app.passes?.[p]);
-    for (const c of ["resolution", "wiring", "literals", "names", "shell", "structure"] as const)
-      needReason(app.id, `checks.${c}`, app.checks?.[c]);
+    for (const c of LINT_CHECK_IDS) needReason(app.id, `checks.${c}`, app.checks?.[c]);
     for (const g of ["lint", "verify", "snapshot", "pixelDiff", "tests"] as const) needReason(app.id, `gates.${g}`, app.gates?.[g]);
     if (app.run?.mode === "none" && !app.run.reason?.trim()) problems.push(`${app.id}: run mode none without a reason`);
     if (app.run?.mode !== "none" && app.runProfile?.proof?.status !== "proven")

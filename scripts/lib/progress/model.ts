@@ -14,12 +14,12 @@
  * the page shows both numbers and claims no removal.
  */
 
-import type { CheckId, PassId, Registry } from "../registry.ts";
+import { LINT_CHECK_IDS, type CheckId, type PassId, type Registry } from "../registry.ts";
 import { type AppState, appState, type Ledger, type LedgerRow, PASS_IDS, type PassCell, passCells } from "./ledger.ts";
 import type { LintCheck, LintSource } from "./lint.ts";
 
 export { type AppState, appState, PASS_IDS, type PassCell };
-export const CHECK_IDS: CheckId[] = ["resolution", "wiring", "literals", "names", "shell", "structure"];
+export const CHECK_IDS: CheckId[] = [...LINT_CHECK_IDS];
 
 export type RowLint =
   | { kind: "unavailable" }
