@@ -7,7 +7,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { AppEntry } from "../registry";
 import { resolvePath } from "../registry";
-import { collectFiles, parseArgs, scan, type FileKind, type Options, type Report, type SkipStats } from "../../scan-literals";
+import { collectFiles, isGeneratedOrMinified, parseArgs, scan, type FileKind, type Options, type Report, type SkipStats } from "../../scan-literals";
 
 // ---------------------------------------------------------------------------
 // Paths
@@ -119,11 +119,7 @@ export function fileKindOf(path: string): FileKind | null {
   return KIND_BY_EXT[extname(path).slice(1).toLowerCase()] ?? null;
 }
 
-// The same skips scan-literals' scan() applies after collectFiles(): size, bundles, generated headers.
 const MAX_BYTES = 2 * 1024 * 1024;
-const MINIFIED_MIN_BYTES = 100 * 1024;
-const MAX_AVG_LINE = 300;
-const GENERATED_HEADER = /@generated|do not edit|auto-?generated|this file (?:is|was) generated/i;
 
 export interface SourceFile {
   abs: string;
@@ -224,8 +220,7 @@ export function collectSources(setup: ScanSetup, rel: (abs: string) => string): 
       if (size > MAX_BYTES) continue;
       const text = readText(abs);
       if (text === null) continue;
-      const lines = text.split("\n").length;
-      if ((size > MINIFIED_MIN_BYTES && text.length / lines > MAX_AVG_LINE) || GENERATED_HEADER.test(text.slice(0, 500))) continue;
+      if (isGeneratedOrMinified(text, size)) continue;
       out.push({ abs, rel: rel(abs), ext: extname(abs).slice(1).toLowerCase(), kind, text });
     }
   }

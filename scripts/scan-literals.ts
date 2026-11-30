@@ -174,6 +174,12 @@ const MINIFIED_MIN_BYTES = 100 * 1024;
 const MAX_AVG_LINE = 300;
 const GENERATED_HEADER = /@generated|do not edit|auto-?generated|this file (?:is|was) generated/i;
 
+/** Detects generated content using the file's byte size and its decoded text. */
+export function isGeneratedOrMinified(text: string, sizeBytes: number): boolean {
+  return (sizeBytes > MINIFIED_MIN_BYTES && text.length / text.split("\n").length > MAX_AVG_LINE)
+    || GENERATED_HEADER.test(text.slice(0, 500));
+}
+
 export interface Options {
   roots: string[];
   json: boolean;
@@ -1262,8 +1268,7 @@ export function scan(opts: Options): Report {
       skip(skipped, "unreadable", file);
       continue;
     }
-    const lines = src.split("\n").length;
-    if ((size > MINIFIED_MIN_BYTES && src.length / lines > MAX_AVG_LINE) || GENERATED_HEADER.test(src.slice(0, 500))) {
+    if (isGeneratedOrMinified(src, size)) {
       skip(skipped, "generated", file);
       continue;
     }

@@ -5,7 +5,7 @@
 
 import { readFileSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
-import { collectFiles, HARD, scan, type Hit, type Options } from "../../scan-literals.ts";
+import { collectFiles, HARD, isGeneratedOrMinified, scan, type Hit, type Options } from "../../scan-literals.ts";
 import { parseColor } from "./color.ts";
 import { pickColor, type ConsumerIndex } from "./color-role.ts";
 import { buildConsumers } from "./consumers.ts";
@@ -17,8 +17,6 @@ import { cssRegionAt, kindOf, lineRange, prepareSource, type SourceFile } from "
 import { fileSha, lineSha, type Row } from "./table.ts";
 import { cssVarRef, type Theme, type TokenData } from "./tokens.ts";
 
-/** scan-literals' generated-file header (its own constant is not exported). */
-const GENERATED_HEADER = /@generated|do not edit|auto-?generated|this file (?:is|was) generated/i;
 const COLORS = new Set(["hex", "rgb", "hsl", "oklch", "otherColorFn", "namedColor"]);
 /** Default rows: every hard category, plus the soft color signals the standard bans. */
 export const DEFAULT_CATEGORIES = [...HARD, "twPalette", "namedColor"];
@@ -293,7 +291,7 @@ export function propose(data: TokenData, input: ScanInput, opts: ProposeOptions)
         if (size > 2 * 1024 * 1024) continue;
         const src = readFileSync(file, "utf8");
         // The files scan-literals skips as minified or generated are not read for readers either.
-        if ((size > 100 * 1024 && src.length / src.split("\n").length > 300) || GENERATED_HEADER.test(src.slice(0, 500))) continue;
+        if (isGeneratedOrMinified(src, size)) continue;
         sources.set(file, prepareSource(relative(input.root, file).split(sep).join("/"), src, kind));
       } catch {
         // Unreadable: scan-literals skips it too.
