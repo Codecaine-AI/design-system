@@ -35,10 +35,9 @@ import { resolve } from "node:path";
 import { validateLoadedRegistry } from "./lib/app-runner";
 import { toolOutputDir } from "./lib/output-dir";
 import { decodePng, encodePng } from "./lib/png";
-import { changedGitEntries, treeState } from "./lib/provenance";
 import { getApp, loadRegistry, REGISTRY_PATH, type AppEntry, workspaceRoot } from "./lib/registry";
 import { safeAppId, safeSegment } from "./lib/safe-paths";
-import { defaultOutDir, diffPath, diffSets, readManifest, SET_NAME, setPath, sha256Hex, sideBySide } from "./lib/snapshot-set";
+import { defaultOutDir, diffPath, diffSets, readBTreeEvidence, readManifest, SET_NAME, setPath, sha256Hex, sideBySide } from "./lib/snapshot-set";
 
 function flag(name: string): string | undefined {
   const index = process.argv.indexOf(name);
@@ -83,13 +82,7 @@ rmSync(diffDir, { recursive: true, force: true });
 const bManifest = orFail(() => readManifest(setPath(outDir, app, b)));
 const bRoot = bManifest?.root;
 const root = resolve(flag("--root") ?? (typeof bRoot === "string" ? bRoot : workspaceRoot()));
-// git reads the tree through pins (git.ts): never a repository whose `.git` entry changed since B's capture.
-const changedRepos = changedGitEntries(bManifest?.git);
-if (changedRepos.length) {
-  console.error(`snapshot:diff: ${changedRepos.join("; ")}`);
-  process.exit(2);
-}
-const tree = { root, state: orFail(() => treeState(root, entry)) };
+const tree = orFail(() => readBTreeEvidence({ root, entry, manifest: bManifest, command: "snapshot:diff" }));
 const result = orFail(() => diffSets(outDir, entry, a, b, only, registry, tree));
 
 orFail(() => {

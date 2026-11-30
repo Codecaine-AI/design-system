@@ -34,7 +34,7 @@ import { join, resolve } from "node:path";
 import { guardVerdict } from "./app-runner";
 import { routeThemes, shotKey } from "./capture";
 import { decodePng, type RgbaImage } from "./png";
-import { staleFields, type TreeState } from "./provenance";
+import { changedGitEntries, staleFields, treeState, type TreeState } from "./provenance";
 import { REGISTRY_PATH, type AppEntry, type RouteSpec } from "./registry";
 import { safeChildPath } from "./safe-paths";
 
@@ -170,6 +170,18 @@ export function sheetPath(outDir: string, app: string, ...name: string[]): strin
 export function readManifest(dir: string): SetManifest | null {
   const path = join(dir, "manifest.json");
   return existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as SetManifest) : null;
+}
+
+export function readBTreeEvidence({ root, entry, manifest, command }: {
+  root: string;
+  entry: AppEntry;
+  manifest: SetManifest | null;
+  command: string;
+}): { root: string; state: TreeState } {
+  // git reads the tree through pins (git.ts): never a repository whose `.git` entry changed since B's capture.
+  const changedRepos = changedGitEntries(manifest?.git);
+  if (changedRepos.length) throw new Error(`${command}: ${changedRepos.join("; ")}`);
+  return { root, state: treeState(root, entry) };
 }
 
 /** Writes a set's manifest.json through a temp file and a rename, so a reader never sees half a file. */
