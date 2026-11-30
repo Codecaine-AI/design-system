@@ -1305,7 +1305,7 @@ function mdCode(value: TokenValue): string {
   return `\`${mdCell(String(value))}\``;
 }
 
-export function renderTokenReference(model: Model): string {
+function renderTokenReference(model: Model): string {
   const out: string[] = [];
   const baseCount = model.basePaths.length;
   const themeCount = model.themePaths.length;
