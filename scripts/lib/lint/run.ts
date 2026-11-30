@@ -12,7 +12,7 @@
 
 import { dirname, relative, resolve } from "node:path";
 import type { AppEntry, CheckId, Registry } from "../registry";
-import { resolvePath } from "../registry";
+import { resolvePath, resolveStaticServeRoot } from "../registry";
 import type { DesignSystemBuild } from "./design-system";
 import { buildLoadGraph, type LoadGraph } from "./loads";
 import { buildModuleGraph, clearModuleCaches, type ModuleGraph } from "./modules";
@@ -66,11 +66,6 @@ function designSystemOf(appRoot: string): string | null {
   return found ? realpathOrNull(found) : null;
 }
 
-/** The app's web root, where a root-absolute URL points: `run.serveRoot ?? run.cwd ?? app.root`. */
-function serveRootOf(app: AppEntry, root: string): string {
-  return resolvePath(root, app.run?.serveRoot ?? app.run?.cwd ?? app.root);
-}
-
 function makeContext(app: AppEntry, opts: { root: string; registryDir: string; ds: DesignSystemBuild }): AppContext {
   const root = opts.root;
   const rel = (abs: string) => {
@@ -81,7 +76,7 @@ function makeContext(app: AppEntry, opts: { root: string; registryDir: string; d
   const sources = lazy<SourceFile[]>(() => collectSources(setup(), rel));
   const loads = lazy<LoadGraph>(() =>
     buildLoadGraph(app.entryStylesheet ? resolvePath(root, app.entryStylesheet) : null, {
-      serveRoot: serveRootOf(app, root),
+      serveRoot: resolveStaticServeRoot(root, app),
       designSystem: designSystemOf(resolvePath(root, app.root)),
     }),
   );
@@ -89,7 +84,7 @@ function makeContext(app: AppEntry, opts: { root: string; registryDir: string; d
   const modules = lazy<ModuleGraph>(() =>
     buildModuleGraph({
       entry: app.entryStylesheet ? resolvePath(root, app.entryStylesheet) : null,
-      serveRoot: serveRootOf(app, root),
+      serveRoot: resolveStaticServeRoot(root, app),
       appRoot: resolvePath(root, app.root),
       root,
     }),

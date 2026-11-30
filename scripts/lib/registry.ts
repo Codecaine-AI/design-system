@@ -532,6 +532,11 @@ export function resolvePath(root: string, p: string): string {
   return isAbsolute(p) ? p : join(root, p);
 }
 
+/** Resolve the web root for root-absolute URLs in static checks. */
+export function resolveStaticServeRoot(root: string, app: Pick<AppEntry, "root" | "run">): string {
+  return resolvePath(root, app.run?.serveRoot ?? app.run?.cwd ?? app.root);
+}
+
 /** safeSegment's refusal as a message, or null when `name` is one safe path segment. */
 function unsafeSegment(name: unknown, label: string): string | null {
   try {

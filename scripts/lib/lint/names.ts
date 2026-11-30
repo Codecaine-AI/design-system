@@ -38,7 +38,7 @@
  */
 
 import { lexJs, stripCss, stripHtml } from "../../scan-literals";
-import { resolvePath } from "../registry";
+import { resolveStaticServeRoot } from "../registry";
 import type { TokenGroup } from "./design-system";
 import { resolveModule } from "./modules";
 import { cssInString, inShellClassString, inShellStyleAttribute, inShellStyleObject, makeReceiverCheck, ruleIsShell } from "./shell-scope";
@@ -363,7 +363,7 @@ export function checkNames(ctx: AppContext): CheckOutput {
     seen.add(key);
     violations.push({ file, line, message });
   };
-  const bindingsOf = makeBinder(resolvePath(ctx.root, app.run?.serveRoot ?? app.run?.cwd ?? app.root), ctx.root);
+  const bindingsOf = makeBinder(resolveStaticServeRoot(ctx.root, app), ctx.root);
 
   // Files: the scan spec plus the app's own stylesheets the entry loads.
   const files = new Map<string, { rel: string; text: string; kind: string }>();
