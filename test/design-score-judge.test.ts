@@ -149,6 +149,30 @@ describe("folding verdicts into a run", () => {
     expect(statuses(card)).toEqual({ home: "pass" });
   });
 
+  test("removing verdicts clears a page score if only static checks remain", () => {
+    const dir = run("clear-score", "2026-01-01T00-00-00", ["home", "settings"]);
+    const scorecardPath = join(dir, "scorecard.json");
+    const saved: Scorecard = JSON.parse(readFileSync(scorecardPath, "utf8"));
+    const [home, settings] = saved.pages;
+    for (const page of saved.pages) page.checks["S-color-literal"] = { status: "pass", fails: 0, warns: 0, cut: 0 };
+    home!.checks["R-axe"] = { status: "n/a", fails: 0, warns: 0, cut: 0, note: "did not run: see errors" };
+    home!.errors.push("browser probe failed");
+    home!.score = null;
+    settings!.checks["R-axe"] = { status: "fail", fails: 1, warns: 0, cut: 0 };
+    settings!.score = 50;
+    saved.score = 50;
+    writeFileSync(scorecardPath, JSON.stringify(saved));
+
+    const judged = refoldRun(dir, verdictsFile(dir, { [hashOf("home")]: all("pass") }), DESIGN_SYSTEM_ROOT);
+    expect(judged.pages.map((page) => page.score)).toEqual([100, 50]);
+
+    refoldRun(dir, verdictsFile(dir, {}), DESIGN_SYSTEM_ROOT);
+    const cleared: Scorecard = JSON.parse(readFileSync(scorecardPath, "utf8"));
+    expect(statuses(cleared)).toEqual({ home: "n/a", settings: "n/a" });
+    expect(cleared.pages.map((page) => page.score)).toEqual([null, 50]);
+    expect(cleared.score).toBe(50);
+  });
+
   test("a later run carries verdicts by screenshot hash, and its pack lists only the changed screenshot", () => {
     const first = run("carry", "2026-01-01T00-00-00", ["home", "settings"]);
     refoldRun(first, verdictsFile(first, { [hashOf("home")]: all("fail", "dot alone"), [hashOf("settings")]: all("pass", "labels") }), DESIGN_SYSTEM_ROOT);
