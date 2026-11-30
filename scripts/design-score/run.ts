@@ -16,7 +16,7 @@ import { analyzeMotion, analyzeReducedMotion, declaredLayoutTransitions, install
 import { markMotionCandidates, probePage, type ProbeFinding } from "./probes";
 import { writeReport } from "./report";
 import { loadRuleMap } from "./rules";
-import { appAreas, appScore, checkTotals, markNa, pageAreas, pageScore, SCORING, statusOf, tally } from "./score";
+import { appAreas, appScore, checkTotals, markNa, pageAreas, pageScoreIfMeasured, SCORING, statusOf, tally } from "./score";
 import { keepScroll, stateShiftPass, watchAfter, watchBefore, type ShiftBox } from "./state-shift";
 import { runStaticChecks } from "./static-checks";
 import { judgeRun } from "./judge";
@@ -484,9 +484,7 @@ export async function runScore(opts: RunOptions): Promise<{ dir: string; scoreca
       else if (c.id === "R-focus-visible" && !opts.focus) markNa(checks, c.id, "--no-focus");
       else markNa(checks, c.id, errors.length ? "did not run: see errors" : "did not run");
     }
-    // A page whose browser checks all failed to run gets no score: the static checks alone would inflate the app score.
-    const ranInBrowser = CHECKS.some((c) => c.layer !== "static" && checks[c.id]?.status !== "n/a");
-    const result: PageResult = { id: spec.id, path: spec.path, score: ranInBrowser ? pageScore(checks) : null, checks, shots, errors, areas: pageAreas(checks) };
+    const result: PageResult = { id: spec.id, path: spec.path, score: pageScoreIfMeasured(checks), checks, shots, errors, areas: pageAreas(checks) };
     log(`${spec.id}: ${result.score ?? "-"}${errors.length ? ` (${errors.length} errors: ${errors[0]})` : ""}`);
     return result;
   };

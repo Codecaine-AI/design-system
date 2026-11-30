@@ -20,7 +20,7 @@ import { basename, dirname, join } from "node:path";
 
 import { writeReport } from "./report";
 import { loadRules } from "./rules";
-import { appAreas, appScore, checkTotals, pageAreas, pageScore } from "./score";
+import { appAreas, appScore, checkTotals, pageAreas, pageScoreIfMeasured } from "./score";
 import type { Finding, PageResult, Scorecard } from "./types";
 
 /** V-judge rules a still screenshot cannot decide, and why. */
@@ -345,8 +345,7 @@ export function judgeRun(card: Scorecard, runDir: string, designSystem: string, 
     writeFileSync(join(runDir, pack), packText(card, runDir, still, folded.shots, opts.cli ?? `bun run design:score --app ${card.app}`));
   }
   for (const p of card.pages) {
-    // A page whose browser checks all failed keeps no score (see run.ts).
-    if (p.score !== null || (!unjudged(p) && p.checks["V-judge"]?.status !== "n/a")) p.score = pageScore(p.checks);
+    p.score = p.skipped ? null : pageScoreIfMeasured(p.checks);
     p.areas = pageAreas(p.checks);
   }
   const hashes = (from: JudgedShot["from"]) => new Set(folded.shots.filter((s) => s.from === from).map((s) => s.hash)).size;

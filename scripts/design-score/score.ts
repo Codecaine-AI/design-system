@@ -47,6 +47,15 @@ export function pageScore(checks: Record<string, PageCheck>): number | null {
   return values.length ? Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 1000) / 10 : null;
 }
 
+/** Static checks alone would inflate the app score. */
+export function pageScoreIfMeasured(checks: PageResult["checks"]): number | null {
+  const measured = CHECKS.some(({ id, layer }) => {
+    const status = checks[id]?.status;
+    return layer !== "static" && status !== undefined && status !== "n/a";
+  });
+  return measured ? pageScore(checks) : null;
+}
+
 export function appScore(pages: PageResult[]): number | null {
   const scores = pages.map((p) => p.score).filter((s): s is number => s !== null);
   return scores.length ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10 : null;
