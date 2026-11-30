@@ -27,7 +27,7 @@ import { CHECK_ORDER, PACKAGE_NAME, PASS_OF } from "./types";
 import { checkWiring } from "./wiring";
 import { clearCaches, collectSources, findPackageDir, isInside, realpathOrNull, runLiteralScan, scanSetup, toPosix, type LiteralScan, type SourceFile } from "./workspace";
 
-export const CHECKS: Record<CheckId, Check> = {
+const CHECKS: Record<CheckId, Check> = {
   resolution: checkResolution,
   wiring: checkWiring,
   literals: checkLiterals,
@@ -108,7 +108,7 @@ export function makeContext(app: AppEntry, opts: { root: string; registryDir: st
   };
 }
 
-export function lintApp(app: AppEntry, opts: Omit<LintOptions, "registry" | "apps">): AppResult {
+function lintApp(app: AppEntry, opts: Omit<LintOptions, "registry" | "apps">): AppResult {
   const ctx = makeContext(app, opts);
   const selected = CHECK_ORDER.filter((c) => opts.pass === null || PASS_OF[c] <= opts.pass);
   const checks: CheckResult[] = selected.map((id) => {
