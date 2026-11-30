@@ -16,7 +16,7 @@
  */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { writeReport } from "./report";
 import { loadRules } from "./rules";
@@ -178,14 +178,14 @@ export function readVerdicts(path: string, ruleIds: string[]): VerdictMap {
 }
 
 /**
- * Verdicts carried from the app's other runs (siblings of runDir): each run's judge/applied.json, oldest
- * run first, so a later run's verdict wins. A file that fails the schema (an older rule set) is skipped.
+ * Verdicts from earlier run folders in timestamped name order. Read oldest first so the latest
+ * eligible verdict wins. A file that fails the schema (an older rule set) is skipped.
  */
 export function carriedVerdicts(runDir: string, ruleIds: string[]): VerdictMap {
   const appDir = dirname(runDir);
-  const self = runDir.slice(appDir.length + 1);
+  const self = basename(runDir);
   const out: VerdictMap = {};
-  const runs = existsSync(appDir) ? readdirSync(appDir).filter((d) => d !== self && existsSync(join(appDir, d, "judge", "applied.json"))).sort() : [];
+  const runs = existsSync(appDir) ? readdirSync(appDir).filter((d) => d < self && existsSync(join(appDir, d, "judge", "applied.json"))).sort() : [];
   for (const run of runs) {
     let shots: VerdictMap;
     try {
