@@ -35,16 +35,26 @@ function runCapture(scratch: string) {
   cpSync(join(fixtures, "lint/workspace/apps/unconnected"), join(root, "app"), { recursive: true });
   const registry = join(root, "registry.json");
   writeFileSync(registry, JSON.stringify({ version: 1, apps: [{ ...app, checks: {} }] }));
-  save("registry.json", run("registry-check.ts", ["--registry", registry], 1));
+  const invalid = run("registry-check.ts", ["--registry", registry], 1);
+  const expectedDiagnostics = [
+    ...["resolution", "wiring", "literals", "names", "shell", "structure"].map((id) => `unconnected: checks.${id} is missing`),
+    "registry: 1 apps (0 runnable), root <scratch>/workspace: 6 problem(s)",
+  ].join("\n") + "\n";
+  if (invalid.stderr || invalid.stdout !== expectedDiagnostics) throw new Error(`unexpected registry diagnostics: ${JSON.stringify(invalid)}`);
+  save("registry.json", invalid);
 
   writeFileSync(registry, JSON.stringify({ version: 1, apps: [app] }));
   for (const pass of [1, 2, 3]) {
     const lint = run("lint-apps.ts", ["--registry", registry, "--json", "--pass", String(pass)], 1);
     const report = JSON.parse(lint.stdout);
     // These two fields report the checkout identity. Keep the token hash and the rest of the report.
-    report.designSystem.commit = "<commit>";
-    report.designSystem.dirty = "<dirty>";
-    save(`lint-pass-${pass}.json`, { ...lint, stdout: report });
+    const { commit, dirty } = report.designSystem;
+    if (typeof commit !== "string" || !/^[0-9a-f]{40}$/.test(commit) || typeof dirty !== "boolean")
+      throw new Error("lint report has invalid checkout metadata");
+    // Mask just the two scalar values. Keep whitespace, key order and all other CLI bytes.
+    const stdout = lint.stdout.replace(/("commit"\s*:\s*")[0-9a-f]{40}(")/, "$1<commit>$2")
+      .replace(/("dirty"\s*:\s*)(true|false)/, '$1"<dirty>"');
+    save(`lint-pass-${pass}.json`, { ...lint, stdout });
   }
 
   const progress = join(fixtures, "progress");
