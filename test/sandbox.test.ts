@@ -125,8 +125,8 @@ function policy(overrides: Partial<Parameters<typeof runPolicy>[0]> = {}): Sandb
 }
 
 /** Runs `sh -c script` under the policy; returns exit code and combined output. */
-function sandboxed(script: string, p: SandboxPolicy = policy(), params: Record<string, string> = {}): { code: number; output: string } {
-  const result = Bun.spawnSync(sandboxCommand(p, ["/bin/sh", "-c", script], undefined, params), { cwd: app, stderr: "pipe", stdout: "pipe" });
+function sandboxed(script: string, p: SandboxPolicy = policy(), params: Record<string, string> = {}, cwd = app): { code: number; output: string } {
+  const result = Bun.spawnSync(sandboxCommand(p, ["/bin/sh", "-c", script], undefined, params), { cwd, stderr: "pipe", stdout: "pipe" });
   return { code: result.exitCode, output: `${result.stdout.toString()}${result.stderr.toString()}` };
 }
 
@@ -431,7 +431,7 @@ describe.skipIf(Boolean(unavailable))("sandbox profile", () => {
     expect(spelled).not.toBe(home);
     const p: SandboxPolicy = { home: spelled, readable: [], writable: [], hidden: [], deniedPorts: [] };
     const readHomeNote = `cat '${join(home, "Documents", "notes.txt")}' 2>/dev/null || echo denied`;
-    expect(sandboxed(readHomeNote, p).output.trim()).toBe("denied");
+    expect(sandboxed(readHomeNote, p, {}, scratch).output.trim()).toBe("denied");
   });
 });
 
