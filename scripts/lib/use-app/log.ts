@@ -132,11 +132,14 @@ export function checkoutChange(before: RepoState, after: RepoState): string | nu
   }
   const gained = after.status.filter((line) => !before.status!.includes(line));
   const lost = before.status.filter((line) => !after.status!.includes(line));
+  const shownGained = gained.slice(0, 5);
+  const shownLost = lost.slice(0, 5);
   const parts = [
     ...(before.head !== after.head ? [`HEAD ${before.head ?? "none"} -> ${after.head ?? "none"}`] : []),
-    ...gained.slice(0, 5).map((line) => `now ${JSON.stringify(line)}`),
-    ...lost.slice(0, 5).map((line) => `no longer ${JSON.stringify(line)}`),
+    ...shownGained.map((line) => `now ${JSON.stringify(line)}`),
+    ...shownLost.map((line) => `no longer ${JSON.stringify(line)}`),
   ];
-  const more = gained.length + lost.length > 10 ? `, and ${gained.length + lost.length - 10} more` : "";
+  const omitted = gained.length - shownGained.length + lost.length - shownLost.length;
+  const more = omitted ? `, and ${omitted} more` : "";
   return parts.length ? `the app's checkout changed during the run (${before.dir}): ${parts.join(", ")}${more}` : null;
 }
