@@ -390,6 +390,10 @@ export function presetProblems(raw: string, themeKeys: ReadonlySet<string>): Con
 
 const themeKeyCache = new Map<string, Set<string>>();
 
+export function clearPresetThemeKeyCache(): void {
+  themeKeyCache.clear();
+}
+
 /** The keys the build's Tailwind v3 preset sets in `theme` (theme.extend aside), read from its source without running it. */
 export function presetThemeKeys(dsDir: string): Set<string> {
   const file = join(dsDir, "dist/tailwind/preset-v3.cjs");

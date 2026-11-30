@@ -119,22 +119,24 @@ describe("wiring: fixture v3 configs that undo the preset", () => {
     ]);
   });
 
-  test("repeated lint runs check theme keys against the rebuilt preset", () => {
-    const build = { ...ds, dir: join(ws.root, "rebuilt-design-system") };
+  test.each(["rebuilt", "newly created"])("repeated lint runs read the %s preset", (state) => {
+    const build = { ...ds, dir: join(ws.root, `${state}-preset-build`) };
     const presetDir = join(build.dir, "dist/tailwind");
     const preset = join(presetDir, "preset-v3.cjs");
     const config = "apps/r2c-theme/tailwind.config.cjs";
     const findings = () => checkEntry(ws, build, v3App("r2c-theme"), "wiring").violations.filter((v) => v.file === config);
     mkdirSync(presetDir, { recursive: true });
-    writeFileSync(preset, "module.exports = { theme: { colors: {} } };\n");
-    expect(findings()).toEqual([
-      at(config, 1, "loads tailwindcss/colors"),
-      at(config, 7, "theme.colors replaces the preset's colors"),
-    ]);
+    const defaultPalette = at(config, 1, "loads tailwindcss/colors");
+    if (state === "rebuilt") {
+      writeFileSync(preset, "module.exports = { theme: { colors: {} } };\n");
+      expect(findings()).toEqual([defaultPalette, at(config, 7, "theme.colors replaces the preset's colors")]);
+    } else {
+      expect(findings()).toEqual([defaultPalette]);
+    }
 
     writeFileSync(preset, "module.exports = { theme: { screens: {} } };\n");
     expect(findings()).toEqual([
-      at(config, 1, "loads tailwindcss/colors"),
+      defaultPalette,
       at(config, 8, "theme.screens replaces the preset's screens"),
     ]);
   });

@@ -21,6 +21,7 @@ import { checkNames } from "./names";
 import { checkResolution } from "./resolution";
 import { checkShell } from "./shell";
 import { checkStructure } from "./structure";
+import { clearPresetThemeKeyCache } from "./tailwind-config";
 import type { AppContext, AppResult, Check, CheckResult, LintReport, PassNumber } from "./types";
 import { CHECK_ORDER, PACKAGE_NAME, PASS_OF } from "./types";
 import { checkWiring } from "./wiring";
@@ -140,6 +141,7 @@ export function lintApp(app: AppEntry, opts: Omit<LintOptions, "registry" | "app
 export function lintApps(opts: LintOptions): LintReport {
   clearCaches();
   clearModuleCaches();
+  clearPresetThemeKeyCache();
   const ids = opts.apps.length ? opts.apps : opts.registry.apps.map((a) => a.id);
   const apps = ids.map((id) => {
     const app = opts.registry.apps.find((a) => a.id === id);
