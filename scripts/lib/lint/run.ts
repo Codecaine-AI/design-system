@@ -36,7 +36,7 @@ const CHECKS: Record<CheckId, Check> = {
   structure: checkStructure,
 };
 
-export interface LintOptions {
+interface LintOptions {
   /** The workspace tree to check. */
   root: string;
   registry: Registry;
@@ -61,17 +61,17 @@ function lazy<T>(make: () => T): () => T {
 }
 
 /** Real path of the design-system package an app root resolves; null when none. */
-export function designSystemOf(appRoot: string): string | null {
+function designSystemOf(appRoot: string): string | null {
   const found = findPackageDir(PACKAGE_NAME, appRoot);
   return found ? realpathOrNull(found) : null;
 }
 
 /** The app's web root, where a root-absolute URL points: `run.serveRoot ?? run.cwd ?? app.root`. */
-export function serveRootOf(app: AppEntry, root: string): string {
+function serveRootOf(app: AppEntry, root: string): string {
   return resolvePath(root, app.run?.serveRoot ?? app.run?.cwd ?? app.root);
 }
 
-export function makeContext(app: AppEntry, opts: { root: string; registryDir: string; ds: DesignSystemBuild }): AppContext {
+function makeContext(app: AppEntry, opts: { root: string; registryDir: string; ds: DesignSystemBuild }): AppContext {
   const root = opts.root;
   const rel = (abs: string) => {
     const p = isInside(abs, root) ? abs : realpathOrNull(abs);
