@@ -4,6 +4,8 @@
  * Fixture apps: test/fixtures/lint/workspace/apps/r2c-*.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { loadDesignSystem, type DesignSystemBuild } from "../scripts/lib/lint/design-system";
 import { exportsPreset, presetProblems, presetThemeKeys } from "../scripts/lib/lint/tailwind-config";
 import { findDefaultScaleClasses } from "../scripts/lib/lint/tailwind-scale";
@@ -114,6 +116,26 @@ describe("wiring: fixture v3 configs that undo the preset", () => {
     expect(configFindings("r2c-theme")).toEqual([
       at(rel, 1, "loads tailwindcss/colors"),
       at(rel, 7, "theme.colors replaces the preset's colors; move it under theme.extend"),
+    ]);
+  });
+
+  test("repeated lint runs check theme keys against the rebuilt preset", () => {
+    const build = { ...ds, dir: join(ws.root, "rebuilt-design-system") };
+    const presetDir = join(build.dir, "dist/tailwind");
+    const preset = join(presetDir, "preset-v3.cjs");
+    const config = "apps/r2c-theme/tailwind.config.cjs";
+    const findings = () => checkEntry(ws, build, v3App("r2c-theme"), "wiring").violations.filter((v) => v.file === config);
+    mkdirSync(presetDir, { recursive: true });
+    writeFileSync(preset, "module.exports = { theme: { colors: {} } };\n");
+    expect(findings()).toEqual([
+      at(config, 1, "loads tailwindcss/colors"),
+      at(config, 7, "theme.colors replaces the preset's colors"),
+    ]);
+
+    writeFileSync(preset, "module.exports = { theme: { screens: {} } };\n");
+    expect(findings()).toEqual([
+      at(config, 1, "loads tailwindcss/colors"),
+      at(config, 8, "theme.screens replaces the preset's screens"),
     ]);
   });
 });
