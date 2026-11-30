@@ -31,7 +31,7 @@ import {
   withSentinel,
   writeJournal,
 } from "../scripts/lib/verify/propagate.ts";
-import { browserSkip, MIRROR, makeFixtureRoot, runnableFixtureApp } from "./verify-support.ts";
+import { browserSkip, linkFixtureModules, MIRROR, makeFixtureRoot, runnableFixtureApp } from "./verify-support.ts";
 import { finishScratch } from "./leaks.ts";
 import { plantBin } from "./planted-bin.ts";
 
@@ -186,12 +186,11 @@ describe.skipIf(Boolean(browserSkip))("the CLI on a scratch tree with a live-lin
   /** A root holding a fixture app whose tokens.css links the root's design-system, which lists only that app. */
   function liveTree() {
     const tree = scratchRoot(makeFixtureRoot(scratch));
-    rmSync(join(tree.root, "app/tokens.css"));
-    symlinkSync("../design-system/dist/css/tokens.css", join(tree.root, "app/tokens.css"));
+    const tokenLink = join(tree.root, "app/tokens.css");
+    rmSync(tokenLink);
+    symlinkSync(relative(dirname(tokenLink), join(tree.ds, "dist/css/tokens.css")), tokenLink);
     writeFileSync(join(tree.ds, "apps.json"), JSON.stringify({ version: 1, apps: [{ ...runnableFixtureApp({ ui: UI_PORT }), id: "live" }] }));
-    // Playwright resolves from <root>/codecaine/core, as in the mirror.
-    mkdirSync(join(tree.root, "codecaine"));
-    symlinkSync(join(MIRROR, "codecaine/core"), join(tree.root, "codecaine/core"));
+    linkFixtureModules(tree.root);
     return tree;
   }
 
