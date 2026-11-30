@@ -86,6 +86,20 @@ describe("registry:check", () => {
     expect(check([entry()])).toEqual([]);
   });
 
+  test("reports all missing check rules in check order", () => {
+    const { root, ds } = makeTrees();
+    const registry = join(ds, "incomplete.json");
+    writeFileSync(registry, JSON.stringify({ version: 1, apps: [{ ...entry(), checks: {} }] }));
+    expect(checkRegistry(loadRegistry(registry), { root, dsRoot: ds })).toEqual([
+      "demo: checks.resolution is missing",
+      "demo: checks.wiring is missing",
+      "demo: checks.literals is missing",
+      "demo: checks.names is missing",
+      "demo: checks.shell is missing",
+      "demo: checks.structure is missing",
+    ]);
+  });
+
   test("a role is covered in each checked theme by a probe active there or by a waiver for that theme with a reason", () => {
     const attribute = { kind: "attribute" as const };
     // An explicit role on a property the role does not read holds only with a roleReason.
