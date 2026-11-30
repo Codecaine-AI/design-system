@@ -33,54 +33,242 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-const identifier = "[A-Za-z_$][\\w$]*";
-const quoted = /["']([^"']+)["']/g;
+const hostEnv = "__dsCaptureHostEnv";
+function sourceTranspiler(loader: "ts" | "tsx") {
+  // Bun resolves shadowing for the host globals and removes TypeScript annotations.
+  return new Bun.Transpiler({
+    loader,
+    deadCodeElimination: false,
+    define: {
+      "process.env": hostEnv,
+      "Bun.env": hostEnv,
+      // Bun would otherwise substitute its own NODE_ENV default during the scan.
+      "process.env.NODE_ENV": `${hostEnv}.NODE_ENV`,
+    },
+  });
+}
+const ts = sourceTranspiler("ts");
+const tsx = sourceTranspiler("tsx");
+
+type Token = string | Group;
+type Group = { open: string; tokens: Token[] };
+type Binding = { value: Token | undefined; scope: Scope; keys?: string[] };
+type Scope = {
+  parent?: Scope;
+  functionBody?: boolean;
+  bindings: Map<string, Binding>;
+};
+
+function group(token: Token | undefined, open: string): Group | undefined {
+  return typeof token === "object" && token.open === open ? token : undefined;
+}
+
+function sourceTokens(source: string): Token[] {
+  const { text, inStr } = lexJs(source);
+  const root: Group = { open: "", tokens: [] };
+  const stack = [root];
+  const closing = new Map([["}", "{"], [")", "("], ["]", "["]]);
+  const tokenPattern = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[A-Za-z_$][\w$]*|\?\.|=>|\.\.\.|[^\s]/y;
+  const regexLiteral = /\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+\/[a-z]*/y;
+  const regexAfter = new Set(["(", "[", "{", "=", ",", ":", ";", "?", "!", "&&", "||", "&", "|", "return", "throw", "case", "=>"]);
+  let previous = "";
+  for (let at = 0; at < text.length;) {
+    if (inStr[at] || /\s/.test(text[at]!)) {
+      at++;
+      continue;
+    }
+    regexLiteral.lastIndex = tokenPattern.lastIndex = at;
+    const match = (text[at] === "/" && (!previous || regexAfter.has(previous)) ? regexLiteral.exec(text) : null)
+      ?? tokenPattern.exec(text);
+    if (!match) break;
+    const token = match[0];
+    at += token.length;
+    const current = stack.at(-1)!;
+    if (closing.get(token) === current.open) {
+      stack.pop();
+    } else if (token === "{" || token === "(" || token === "[") {
+      const nested = { open: token, tokens: [] };
+      current.tokens.push(nested);
+      stack.push(nested);
+    } else {
+      current.tokens.push(token);
+    }
+    previous = token;
+  }
+  return root.tokens;
+}
+
+const isIdentifier = (token: Token | undefined): token is string =>
+  typeof token === "string" && /^[A-Za-z_$][\w$]*$/.test(token);
+
+function* commaFields(tokens: Token[]): Iterable<Token[]> {
+  let start = 0;
+  for (let end = 0; end <= tokens.length; end++) {
+    if (end < tokens.length && tokens[end] !== ",") continue;
+    if (start < end) yield tokens.slice(start, end);
+    start = end + 1;
+  }
+}
+
+function bind(scope: Scope, field: Token[], initializerScope = scope) {
+  const [name, equals, value] = field;
+  if (isIdentifier(name)) {
+    scope.bindings.set(name, {
+      value: equals === "=" && field.length === 3 ? value : undefined,
+      scope: initializerScope,
+    });
+    return;
+  }
+  if (typeof name !== "object") return;
+  for (const part of commaFields(name.tokens)) {
+    const colon = name.open === "{" ? part.indexOf(":") : -1;
+    const target = colon < 0 ? part : part.slice(colon + 1);
+    bind(scope, target[0] === "..." ? [target[1]!] : [target[0]!]);
+  }
+}
+
+function findBinding(name: string, scope: Scope): Binding | undefined {
+  for (let current: Scope | undefined = scope; current; current = current.parent) {
+    const binding = current.bindings.get(name);
+    if (binding) return binding;
+  }
+  return undefined;
+}
+
+function readsHostEnv(token: Token | undefined, scope: Scope): boolean {
+  const seen = new Set<Binding>();
+  while (token !== hostEnv && isIdentifier(token)) {
+    const binding = findBinding(token, scope);
+    if (!binding || seen.has(binding)) return false;
+    seen.add(binding);
+    token = binding.value;
+    scope = binding.scope;
+  }
+  return token === hostEnv;
+}
+
+const memberOperators = new Set([".", "?."]);
+const nonFunctions = new Set(["if", "for", "while", "switch", "with"]);
+const keyName = (token: Token | undefined) =>
+  typeof token === "string" && /^["']/.test(token) ? token.slice(1, -1) : undefined;
 
 /** Read named environment accesses. A computed key needs a named constant or an enumerated allowlist. */
-function environmentReads(source: string, constants: Map<string, string>): Set<string> {
-  const { text, inStr } = lexJs(source);
+function environmentReads(source: string, constants: Map<string, string>, jsx = false): Set<string> {
   const names = new Set<string>();
-  const aliases = new Set(["env"]);
-  for (const match of text.matchAll(/(\w+)\s*:\s*NodeJS\.ProcessEnv\s*=\s*process\.env/g))
-    if (!inStr[match.index!]) aliases.add(match[1]!);
-  const environment = "(?:process|Bun)\\s*\\.\\s*env";
-  for (const match of text.matchAll(new RegExp(`\\b(?:const|let|var)\\s+(${identifier})\\s*=\\s*${environment}\\s*(?=[;,\\n]|$)`, "g")))
-    if (!inStr[match.index!]) aliases.add(match[1]!);
-  const target = `(?:${environment}|\\b(?:${[...aliases].join("|")}))`;
-  const member = new RegExp(`${target}\\s*(?:(?:\\?\\.|\\.)\\s*(${identifier})|(?:\\?\\.)?\\[\\s*(?:["']([^"']+)["']|(${identifier}))\\s*\\])`, "g");
-  for (const match of text.matchAll(member)) {
-    if (inStr[match.index!]) continue;
-    const name = match[1] ?? match[2] ?? constants.get(match[3]!);
-    if (name) names.add(name);
-  }
-  const keyLists = [
-    new RegExp(`\\b(?:const|let|var)\\s*\\{([^{}]*)\\}\\s*=\\s*${target}\\b`, "g"),
-    new RegExp(`Object\\.assign\\(\\s*${target}\\s*,\\s*\\{([^{}]*)\\}`, "g"),
-  ];
-  for (const pattern of keyLists) {
-    for (const match of text.matchAll(pattern)) {
-      if (inStr[match.index!]) continue;
-      for (const field of match[1]!.split(",")) {
-        const key = /^\s*(?:["']([^"']+)["']|([A-Za-z_$][\w$]*))/.exec(field);
-        if (key) names.add(key[1] ?? key[2]!);
+  const root: Scope = { bindings: new Map(), functionBody: true };
+  const listKeys = (list: Group) =>
+    [...commaFields(list.tokens)].flatMap((field) => field.length === 1 ? keyName(field[0]) ?? [] : []);
+  const fields = (object: Group) => {
+    for (const [key] of commaFields(object.tokens)) {
+      const name = keyName(key) ?? (isIdentifier(key) ? key : undefined);
+      if (name) names.add(name);
+    }
+  };
+  const walk = (tokens: Token[], scope: Scope) => {
+    for (let at = 0; at < tokens.length; at++) {
+      const kind = tokens[at];
+      const before = tokens[at - 1];
+      if (before !== undefined && before !== ";" && before !== "export" && !group(before, "{")) continue;
+      const declaration = kind === "async" && tokens[at + 1] === "function" ? at + 1 : at;
+      if (tokens[declaration] === "function" || kind === "class") {
+        const name = tokens[tokens[declaration + 1] === "*" ? declaration + 2 : declaration + 1];
+        if (isIdentifier(name)) bind(scope, [name]);
+        continue;
+      }
+      if (kind !== "const" && kind !== "let" && kind !== "var") continue;
+      const end = tokens.indexOf(";", at + 1);
+      const fields = tokens.slice(at + 1, end < 0 ? undefined : end);
+      let owner = scope;
+      while (kind === "var" && owner.parent && !owner.functionBody) owner = owner.parent;
+      for (const field of commaFields(fields)) bind(owner, field, scope);
+    }
+    for (let at = 0; at < tokens.length; at++) {
+      const token = tokens[at];
+      const before = tokens[at - 1];
+      const next = tokens[at + 1];
+      const after = tokens[at + 2];
+      const params = group(token, "(");
+      const body = params && (group(next, "{") ?? (next === "=>" ? group(after, "{") : undefined));
+      if (params && before === "for") {
+        const loop: Scope = { parent: scope, bindings: new Map() };
+        walk(params.tokens, loop);
+        const [kind, name, of, values] = params.tokens;
+        const list = group(values, "[");
+        if (kind === "const" && isIdentifier(name) && of === "of" && list) {
+          loop.bindings.set(name, { value: undefined, scope: loop, keys: listKeys(list) });
+        }
+        if (body) {
+          walk(body.tokens, { parent: loop, bindings: new Map() });
+          at++;
+        } else {
+          const end = tokens.indexOf(";", at + 1);
+          walk(tokens.slice(at + 1, end < 0 ? undefined : end + 1), loop);
+          at = end < 0 ? tokens.length : end;
+        }
+        continue;
+      }
+      if (params && (next === "=>" || body && !(typeof before === "string" && nonFunctions.has(before)))) {
+        const fn: Scope = { parent: scope, functionBody: true, bindings: new Map() };
+        for (const param of commaFields(params.tokens)) bind(fn, param);
+        walk(params.tokens, fn);
+        if (body) {
+          walk(body.tokens, { parent: fn, bindings: new Map() });
+          at += next === "=>" ? 2 : 1;
+        } else {
+          let end = at + 2;
+          while (end < tokens.length && tokens[end] !== "," && tokens[end] !== ";") end++;
+          walk(tokens.slice(at + 2, end), fn);
+          at = end - 1;
+        }
+        continue;
+      }
+      if (typeof token === "object") {
+        const nested = token.open === "{" ? { parent: scope, bindings: new Map() } : scope;
+        walk(token.tokens, nested);
+      }
+      if (typeof before === "string" && memberOperators.has(before)) continue;
+      if (readsHostEnv(token, scope)) {
+        const key = group(next === "?." ? after : next, "[")?.tokens;
+        const computed = key?.length === 1 && isIdentifier(key[0]) ? key[0] : undefined;
+        const binding = computed ? findBinding(computed, scope) : undefined;
+        for (const name of binding?.keys ?? []) names.add(name);
+        const member = key?.length === 1
+          ? keyName(key[0]) ?? (binding ? keyName(binding.value) : computed && constants.get(computed))
+          : typeof next === "string" && memberOperators.has(next) && isIdentifier(after) ? after : undefined;
+        if (member) names.add(member);
+        const endOfValue = next === undefined || next === "," || next === ";";
+        const pattern = before === "=" && endOfValue ? group(tokens[at - 2], "{") : undefined;
+        if (pattern) fields(pattern);
+      }
+      if (token === "Object" && next === "." && after === "assign") {
+        const args = group(tokens[at + 3], "(")?.tokens;
+        const target = args?.[1] === "," ? args[0] : undefined;
+        const object = group(args?.[2], "{");
+        if (object && readsHostEnv(target, scope)) fields(object);
+      }
+      // The runner enumerates inherited keys when it makes the child environment.
+      if (token === "ENV_ALLOWLIST" && next === "=" && after === "new" && tokens[at + 3] === "Set") {
+        const list = group(group(tokens[at + 4], "(")?.tokens[0], "[");
+        if (list) for (const name of listKeys(list)) names.add(name);
       }
     }
-  }
-  for (const match of text.matchAll(/ENV_ALLOWLIST\s*=\s*new Set\(\[([^\]]*)\]|for\s*\(const\s+(\w+)\s+of\s+\[([^\]]*)\]\)\s*\{\s*const\s+\w+\s*=\s*from\[\2\]/g)) {
-    if (inStr[match.index!]) continue;
-    for (const literal of (match[1] ?? match[3]!).matchAll(quoted)) names.add(literal[1]!);
-  }
+  };
+
+  walk(sourceTokens((jsx ? tsx : ts).transformSync(source)), root);
   return names;
 }
 
 export function unclassifiedEnvNames(scripts: string): string[] {
-  const sources = sourceFiles(scripts).map((path) => readFileSync(path, "utf8"));
+  const sources = sourceFiles(scripts).map((path) => ({
+    source: readFileSync(path, "utf8"),
+    jsx: path.endsWith("x"),
+  }));
   const constants = new Map<string, string>();
   // Includes constants imported by another CLI, such as the Electron opt-in key.
-  for (const source of sources)
+  for (const { source } of sources)
     for (const match of source.matchAll(/\bconst\s+([A-Z][A-Z0-9_]*)\s*=\s*["']([A-Za-z_][A-Za-z0-9_]*)["']/g))
       constants.set(match[1]!, match[2]!);
-  const names = new Set(sources.flatMap((source) => [...environmentReads(source, constants)]));
+  const names = new Set(sources.flatMap(({ source, jsx }) => [...environmentReads(source, constants, jsx)]));
   return [...names].filter((name) =>
     !Object.hasOwn(scratchPaths, name) && !Object.hasOwn(fixed, name) && !unset.has(name),
   ).sort();
