@@ -6,7 +6,7 @@
  * turns outputs into `CheckResult`s and builds the report the CLI prints.
  */
 
-import type { AppEntry, CheckId } from "../registry";
+import { LINT_CHECK_IDS, type AppEntry, type CheckId } from "../registry";
 import type { DesignSystemBuild } from "./design-system";
 import type { LoadGraph } from "./loads";
 import type { ModuleGraph } from "./modules";
@@ -77,7 +77,7 @@ export interface AppContext {
 
 export type Check = (ctx: AppContext) => CheckOutput;
 
-export const CHECK_ORDER: CheckId[] = ["resolution", "wiring", "literals", "names", "shell", "structure"];
+export const CHECK_ORDER: CheckId[] = [...LINT_CHECK_IDS];
 
 /** The pass that introduces each check: `--pass n` runs every check whose pass is at most n. */
 export const PASS_OF: Record<CheckId, PassNumber> = {
