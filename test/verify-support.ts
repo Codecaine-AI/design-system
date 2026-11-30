@@ -3,9 +3,9 @@
  * Playwright root, and a complete registry entry (it passes validateLoadedRegistry) whose probes cover
  * page, panel, text, border and font.
  */
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { playwrightUnavailable } from "../scripts/lib/playwright.ts";
+import { CORE_NODE_MODULES, playwrightUnavailable } from "../scripts/lib/playwright.ts";
 import { type AppEntry, DESIGN_SYSTEM_ROOT, type VerifySpec } from "../scripts/lib/registry.ts";
 import { fontSourceJudge } from "../scripts/lib/verify/font-source.ts";
 import type { FontSourceJudge } from "../scripts/lib/verify/fonts.ts";
@@ -26,6 +26,13 @@ export const FONT_DIR = [
 export const browserSkip: string | null =
   playwrightUnavailable(MIRROR) ?? (FONT_DIR ? null : `no ${FONT_FILES.join(" / ")} in the package or the mirror's text-measure`);
 if (browserSkip) console.warn(`skipping the verify:apps browser tests: ${browserSkip}`);
+
+/** Give the fixture's own Core directory access to the mirror's Playwright install. */
+export function linkFixtureModules(root: string): void {
+  const modules = join(root, CORE_NODE_MODULES);
+  mkdirSync(dirname(modules), { recursive: true });
+  symlinkSync(join(MIRROR, CORE_NODE_MODULES), modules);
+}
 
 export const PROBES: VerifySpec["probes"] = [
   { selector: "body", property: "background-color", token: "color.surface.page" },

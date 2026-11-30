@@ -5,9 +5,9 @@
  * credential dirs, runtimes), never the real owner. Test ports 46931-46936.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
 import { exposedListeners } from "../scripts/lib/egress.ts";
@@ -125,8 +125,8 @@ function policy(overrides: Partial<Parameters<typeof runPolicy>[0]> = {}): Sandb
 }
 
 /** Runs `sh -c script` under the policy; returns exit code and combined output. */
-function sandboxed(script: string, p: SandboxPolicy = policy(), params: Record<string, string> = {}): { code: number; output: string } {
-  const result = Bun.spawnSync(sandboxCommand(p, ["/bin/sh", "-c", script], undefined, params), { cwd: app, stderr: "pipe", stdout: "pipe" });
+function sandboxed(script: string, p: SandboxPolicy = policy(), params: Record<string, string> = {}, cwd = app): { code: number; output: string } {
+  const result = Bun.spawnSync(sandboxCommand(p, ["/bin/sh", "-c", script], undefined, params), { cwd, stderr: "pipe", stdout: "pipe" });
   return { code: result.exitCode, output: `${result.stdout.toString()}${result.stderr.toString()}` };
 }
 
@@ -425,11 +425,13 @@ describe.skipIf(Boolean(unavailable))("sandbox profile", () => {
     ).toEqual(["ok app read", "ok app write", "denied kb read", "denied docs read"]);
   });
 
-  test("a home given by a symlinked spelling (/var for /private/var) is still enforced", () => {
-    const spelled = join(tmpdir(), basename(scratch), "home");
-    expect(spelled).not.toBe(home); // tmpdir() is the /var/folders spelling on macOS
-    const p: SandboxPolicy = { home: spelled, writable: [], hidden: [], deniedPorts: [] };
-    expect(sandboxed(`(echo x > '${join(home, "planted")}') 2>/dev/null && echo written || echo denied`, p).output.trim()).toBe("denied");
+  test("a home given by a symlinked spelling is still enforced", () => {
+    const spelled = join(scratch, "home-link");
+    symlinkSync(home, spelled);
+    expect(spelled).not.toBe(home);
+    const p: SandboxPolicy = { home: spelled, readable: [], writable: [], hidden: [], deniedPorts: [] };
+    const readHomeNote = `cat '${join(home, "Documents", "notes.txt")}' 2>/dev/null || echo denied`;
+    expect(sandboxed(readHomeNote, p, {}, scratch).output.trim()).toBe("denied");
   });
 });
 

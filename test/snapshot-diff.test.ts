@@ -15,10 +15,10 @@ import { afterAll, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { encodePng } from "../scripts/lib/png.ts";
-import type { AppEntry, RouteSpec } from "../scripts/lib/registry.ts";
+import { type AppEntry, designSystemIn, type RouteSpec } from "../scripts/lib/registry.ts";
 import { treeState } from "../scripts/lib/provenance.ts";
 import { captureSha256, type RunRecord, type ShotProvenance } from "../scripts/lib/snapshot-set.ts";
 import { snapshotApp, writeRegistry } from "./snapshot-support.ts";
@@ -44,10 +44,11 @@ function png(changes: Array<[number, number]> = [], width = W, height = H, fill 
  * diff runs with --root TREE, and B must still match it, so the sets record its state as it is.
  */
 const TREE = join(scratch, "tree");
+const fontsCss = join(designSystemIn(TREE), "css/fonts.css");
 mkdirSync(join(TREE, "app"), { recursive: true });
-mkdirSync(join(TREE, "design-system/css"), { recursive: true });
+mkdirSync(dirname(fontsCss), { recursive: true });
 writeFileSync(join(TREE, "app/style.css"), "body { margin: 0; }\n");
-writeFileSync(join(TREE, "design-system/css/fonts.css"), "/* fonts */\n");
+writeFileSync(fontsCss, "/* fonts */\n");
 for (const args of [["init", "-q"], ["add", "."], ["-c", "user.email=test@example.invalid", "-c", "user.name=test", "commit", "-q", "-m", "tree"]])
   if (Bun.spawnSync(["git", "-C", join(TREE, "app"), ...args]).exitCode !== 0) throw new Error(`git ${args.join(" ")} failed in ${TREE}/app`);
 

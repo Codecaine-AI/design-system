@@ -9,17 +9,17 @@
  * another capture spec, is refused.
  */
 import { afterAll, expect, test } from "bun:test";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { FIXED_TIME } from "../scripts/lib/capture.ts";
 import { decodePng } from "../scripts/lib/png.ts";
-import { DESIGN_SYSTEM_ROOT } from "../scripts/lib/registry.ts";
+import { DESIGN_SYSTEM_ROOT, designSystemIn } from "../scripts/lib/registry.ts";
 import { finishScratch, leakedListeners } from "./leaks.ts";
 import { plantBin } from "./planted-bin.ts";
 import { snapshotApp, writeRegistry } from "./snapshot-support.ts";
-import { browserSkip, FIXTURES, MIRROR } from "./verify-support.ts";
+import { browserSkip, FIXTURES, linkFixtureModules } from "./verify-support.ts";
 
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), "ds-snapshot-cli-")));
 afterAll(async () => {
@@ -52,9 +52,7 @@ function tree(port = 46976) {
   git(app, "init", "-q");
   git(app, "add", ".");
   git(app, "commit", "-q", "-m", "fixture");
-  // Playwright comes from <root>/codecaine/core/node_modules only (playwright.ts), as in the mirror.
-  mkdirSync(join(root, "codecaine"));
-  symlinkSync(join(MIRROR, "codecaine/core"), join(root, "codecaine/core"));
+  linkFixtureModules(root);
   const entry = snapshotApp({
     routes: [
       { id: "home", path: "/" },
@@ -150,8 +148,9 @@ test.skipIf(Boolean(browserSkip))(
     writeFileSync(join(t.app, "style.css"), "body { margin: 0; }\n");
     git(t.app, "add", "style.css");
     git(t.app, "commit", "-q", "-m", "style");
-    mkdirSync(join(t.root, "design-system/css"), { recursive: true });
-    writeFileSync(join(t.root, "design-system/css/fonts.css"), "/* fonts */\n");
+    const fontsCss = join(designSystemIn(t.root), "css/fonts.css");
+    mkdirSync(dirname(fontsCss), { recursive: true });
+    writeFileSync(fontsCss, "/* fonts */\n");
     expect(snapshot(t, "base").exitCode).toBe(0);
     expect(snapshot(t, "after").exitCode).toBe(0);
     expect(diff(t, "base", "after").exitCode).toBe(0);
@@ -166,7 +165,7 @@ test.skipIf(Boolean(browserSkip))(
     expect(snapshot(t, "after", "--force").exitCode).toBe(0);
     expect(diff(t, "base", "after").exitCode).toBe(0);
 
-    writeFileSync(join(t.root, "design-system/css/fonts.css"), "/* fonts, rebuilt */\n");
+    writeFileSync(fontsCss, "/* fonts, rebuilt */\n");
     const rebuilt = diff(t, "base", "after");
     expect(rebuilt.exitCode).toBe(1);
     expect(rebuilt.stdout.toString()).toContain("design-system dist/, css/, fonts/ (home-dark, home-light, other-light) changed since capture; recapture B");
