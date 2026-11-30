@@ -27,7 +27,7 @@
 import { readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { lexJs, stripHtml } from "../../scan-literals";
-import { resolvePath } from "../registry";
+import { resolvePath, resolveStaticServeRoot } from "../registry";
 import { resolveModule } from "./modules";
 import type { AppContext, CheckOutput, Finding } from "./types";
 import { MAX_LINES } from "./types";
@@ -83,7 +83,7 @@ export function checkStructure(ctx: AppContext): CheckOutput {
     // index.tsx directly in one of them is the app's entry (src/index.tsx beside main.tsx).
     const entry = app.entryStylesheet ? realpathOrNull(resolvePath(ctx.root, app.entryStylesheet)) : null;
     const entries = new Set<string>(entry ? [entry] : []);
-    const serveRoot = resolvePath(ctx.root, app.run?.serveRoot ?? app.run?.cwd ?? app.root);
+    const serveRoot = resolveStaticServeRoot(ctx.root, app);
     for (const page of sources) {
       if (page.ext !== "html" && page.ext !== "htm") continue;
       for (const m of stripHtml(page.text).matchAll(/<script\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {

@@ -15,7 +15,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { buildLoadGraph, type Load } from "../lint/loads";
 import { clearCaches, findPackageDir, isInside, owningPackage } from "../lint/workspace";
-import { type AppEntry, resolvePath } from "../registry";
+import { type AppEntry, resolvePath, resolveStaticServeRoot } from "../registry";
 import { type Assertion, fail, na, pass } from "./assertions";
 import type { BuildValues } from "./tokens";
 
@@ -46,7 +46,7 @@ function tokensLoad(app: AppEntry, root: string): { entry: string; exists: boole
   const entry = resolvePath(root, app.entryStylesheet!);
   const resolved = findPackageDir(PACKAGE, resolvePath(root, app.root));
   const graph = buildLoadGraph(entry, {
-    serveRoot: resolvePath(root, app.run?.serveRoot ?? app.run?.cwd ?? app.root),
+    serveRoot: resolveStaticServeRoot(root, app),
     designSystem: resolved ? real(resolved) : null,
   });
   const kinds = app.theme?.rule === "dark-first" ? ["tokens", "tokens-dark-first"] : ["tokens"];
