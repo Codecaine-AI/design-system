@@ -51,3 +51,14 @@ test("classification follows an environment object through multiple variable bin
     const { ALIAS_MODE: mode } = options;
   `)).toEqual(["ALIAS_MODE", "CHAIN_OPTION"]);
 });
+
+test("optional host reads and local function and switch bindings stay distinct", () => {
+  expect(classify(`
+    const settings = process.env;
+    const cb = function settings() { return settings.LOCAL_FUNCTION; };
+    switch (kind) {
+      case 1: const settings = local; console.log(settings.LOCAL_CASE); break;
+    }
+    console.log(process?.env.HOST_OPTION, Bun?.env.OTHER_HOST_OPTION, settings.OUTER);
+  `)).toEqual(["HOST_OPTION", "OTHER_HOST_OPTION", "OUTER"]);
+});

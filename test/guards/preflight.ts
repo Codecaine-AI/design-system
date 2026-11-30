@@ -33,24 +33,22 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-const hostEnv = "__dsCaptureHostEnv";
-function sourceTranspiler(loader: "ts" | "tsx") {
+const hostEnv = Symbol("host environment");
+function sourceTranspiler(loader: "ts" | "tsx", hostGlobal: string) {
   // Bun resolves shadowing for the host globals and removes TypeScript annotations.
   return new Bun.Transpiler({
     loader,
     deadCodeElimination: false,
     define: {
-      "process.env": hostEnv,
-      "Bun.env": hostEnv,
+      process: hostGlobal,
+      Bun: hostGlobal,
       // Bun would otherwise substitute its own NODE_ENV default during the scan.
-      "process.env.NODE_ENV": `${hostEnv}.NODE_ENV`,
+      "process.env.NODE_ENV": `${hostGlobal}.env.NODE_ENV`,
     },
   });
 }
-const ts = sourceTranspiler("ts");
-const tsx = sourceTranspiler("tsx");
 
-type Token = string | Group;
+type Token = string | Group | typeof hostEnv;
 type Group = { open: string; tokens: Token[] };
 type Binding = { value: Token | undefined; scope: Scope; keys?: string[] };
 type Scope = {
@@ -63,12 +61,12 @@ function group(token: Token | undefined, open: string): Group | undefined {
   return typeof token === "object" && token.open === open ? token : undefined;
 }
 
-function sourceTokens(source: string): Token[] {
+function sourceTokens(source: string, hostGlobal: string): Token[] {
   const { text, inStr } = lexJs(source);
   const root: Group = { open: "", tokens: [] };
   const stack = [root];
   const closing = new Map([["}", "{"], [")", "("], ["]", "["]]);
-  const tokenPattern = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[A-Za-z_$][\w$]*|\?\.|=>|\.\.\.|[^\s]/y;
+  const tokenPattern = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[$_\p{ID_Start}][$\u200c\u200d\p{ID_Continue}]*|\?\.|=>|\.\.\.|[^\s]/uy;
   const regexLiteral = /\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+\/[a-z]*/y;
   const regexAfter = new Set(["(", "[", "{", "=", ",", ":", ";", "?", "!", "&&", "||", "&", "|", "return", "throw", "case", "=>"]);
   let previous = "";
@@ -90,6 +88,9 @@ function sourceTokens(source: string): Token[] {
       const nested = { open: token, tokens: [] };
       current.tokens.push(nested);
       stack.push(nested);
+    } else if (token === "env" && current.tokens.at(-2) === hostGlobal &&
+      (previous === "." || previous === "?.")) {
+      current.tokens.splice(-2, 2, hostEnv);
     } else {
       current.tokens.push(token);
     }
@@ -99,7 +100,7 @@ function sourceTokens(source: string): Token[] {
 }
 
 const isIdentifier = (token: Token | undefined): token is string =>
-  typeof token === "string" && /^[A-Za-z_$][\w$]*$/.test(token);
+  typeof token === "string" && /^[$_\p{ID_Start}][$\u200c\u200d\p{ID_Continue}]*$/u.test(token);
 
 function* commaFields(tokens: Token[]): Iterable<Token[]> {
   let start = 0;
@@ -168,7 +169,7 @@ function environmentReads(source: string, constants: Map<string, string>, jsx = 
     for (let at = 0; at < tokens.length; at++) {
       const kind = tokens[at];
       const before = tokens[at - 1];
-      if (before !== undefined && before !== ";" && before !== "export" && !group(before, "{")) continue;
+      if (before !== undefined && before !== ";" && before !== "export" && before !== ":" && !group(before, "{")) continue;
       const declaration = kind === "async" && tokens[at + 1] === "function" ? at + 1 : at;
       if (tokens[declaration] === "function" || kind === "class") {
         const name = tokens[tokens[declaration + 1] === "*" ? declaration + 2 : declaration + 1];
@@ -209,6 +210,9 @@ function environmentReads(source: string, constants: Map<string, string>, jsx = 
       }
       if (params && (next === "=>" || body && !(typeof before === "string" && nonFunctions.has(before)))) {
         const fn: Scope = { parent: scope, functionBody: true, bindings: new Map() };
+        const name = before;
+        if (isIdentifier(name) && (tokens[at - 2] === "function" ||
+          (tokens[at - 2] === "*" && tokens[at - 3] === "function"))) bind(fn, [name]);
         for (const param of commaFields(params.tokens)) bind(fn, param);
         walk(params.tokens, fn);
         if (body) {
@@ -254,7 +258,10 @@ function environmentReads(source: string, constants: Map<string, string>, jsx = 
     }
   };
 
-  walk(sourceTokens((jsx ? tsx : ts).transformSync(source)), root);
+  let hostGlobal = "__dsCaptureHostGlobal";
+  while (source.includes(hostGlobal)) hostGlobal += "_";
+  const transpiled = sourceTranspiler(jsx ? "tsx" : "ts", hostGlobal).transformSync(source);
+  walk(sourceTokens(transpiled, hostGlobal), root);
   return names;
 }
 
