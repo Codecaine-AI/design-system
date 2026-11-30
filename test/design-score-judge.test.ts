@@ -171,6 +171,17 @@ describe("folding verdicts into a run", () => {
     const card = refoldRun(second, verdictsFile(second, { [hashOf("home")]: all("pass", "fixed: word beside dot") }), DESIGN_SYSTEM_ROOT);
     expect(statuses(card)).toEqual({ home: "pass" });
   });
+
+  test("refolding an older run only carries verdicts from earlier runs", () => {
+    const first = run("carry-order", "2026-01-01T00-00-00", ["home"]);
+    refoldRun(first, verdictsFile(first, { [hashOf("home")]: all("warn") }), DESIGN_SYSTEM_ROOT);
+    const middle = run("carry-order", "2026-01-02T00-00-00", ["home", "settings"]);
+    const last = run("carry-order", "2026-01-03T00-00-00", ["home", "settings"]);
+    refoldRun(last, verdictsFile(last, { [hashOf("home")]: all("fail"), [hashOf("settings")]: all("pass") }), DESIGN_SYSTEM_ROOT);
+
+    const card = refoldRun(middle, verdictsFile(middle, {}), DESIGN_SYSTEM_ROOT);
+    expect(statuses(card)).toEqual({ home: "warn", settings: "n/a" });
+  });
 });
 
 describe("V-judge rules", () => {
