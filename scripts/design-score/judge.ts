@@ -177,19 +177,40 @@ export function readVerdicts(path: string, ruleIds: string[]): VerdictMap {
   return shots;
 }
 
-/**
- * Verdicts from earlier run folders in timestamped name order. Read oldest first so the latest
- * eligible verdict wins. A file that fails the schema (an older rule set) is skipped.
- */
-export function carriedVerdicts(runDir: string, ruleIds: string[]): VerdictMap {
+/** Older cards without startedAt can still be placed by the local time in their folder name. */
+function runStart(name: string, startedAt: unknown): number {
+  if (typeof startedAt === "string" && Number.isFinite(Date.parse(startedAt))) return Date.parse(startedAt);
+  const stamp = /^(\d{4}-\d{2}-\d{2}T\d{2})-(\d{2})-(\d{2})(?:-|$)/.exec(name);
+  return stamp ? Date.parse(`${stamp[1]}:${stamp[2]}:${stamp[3]}`) : NaN;
+}
+
+/** Read earlier verdicts oldest first so the most recent applicable verdict wins. */
+export function carriedVerdicts(runDir: string, ruleIds: string[], startedAt?: string): VerdictMap {
   const appDir = dirname(runDir);
   const self = basename(runDir);
+  const cutoff = runStart(self, startedAt);
   const out: VerdictMap = {};
-  const runs = existsSync(appDir) ? readdirSync(appDir).filter((d) => d < self && existsSync(join(appDir, d, "judge", "applied.json"))).sort() : [];
-  for (const run of runs) {
+  const runs = [];
+  for (const name of existsSync(appDir) ? readdirSync(appDir) : []) {
+    const applied = join(appDir, name, "judge", "applied.json");
+    if (name === self || !existsSync(applied)) continue;
+    let timestamp: unknown;
+    const cardPath = join(appDir, name, "scorecard.json");
+    if (existsSync(cardPath)) {
+      try {
+        timestamp = JSON.parse(readFileSync(cardPath, "utf8")).startedAt;
+      } catch {
+        continue;
+      }
+    }
+    const start = runStart(name, timestamp);
+    if (start < cutoff) runs.push({ applied, start });
+  }
+  runs.sort((a, b) => a.start - b.start);
+  for (const { applied } of runs) {
     let shots: VerdictMap;
     try {
-      shots = readVerdicts(join(appDir, run, "judge", "applied.json"), ruleIds);
+      shots = readVerdicts(applied, ruleIds);
     } catch {
       continue;
     }
@@ -336,7 +357,7 @@ export function judgeRun(card: Scorecard, runDir: string, designSystem: string, 
   const ids = still.map((r) => r.id);
   const ownPath = join(runDir, "judge", "verdicts.json");
   const own = existsSync(ownPath) ? readVerdicts(ownPath, ids) : {};
-  const folded = foldVerdicts(card.pages, runDir, still, own, carriedVerdicts(runDir, ids));
+  const folded = foldVerdicts(card.pages, runDir, still, own, carriedVerdicts(runDir, ids, card.startedAt));
   mkdirSync(join(runDir, "judge"), { recursive: true });
   writeFileSync(join(runDir, "judge", "applied.json"), JSON.stringify({ version: 1, shots: folded.applied }, null, 2) + "\n");
   let pack: string | null = null;

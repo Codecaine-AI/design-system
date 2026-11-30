@@ -26,14 +26,14 @@ const bytes = (id: string) => Buffer.concat([SHOT, Buffer.from(id)]);
 const hashOf = (id: string) => createHash("sha256").update(bytes(id)).digest("hex");
 
 /** A finished run folder of `app`: one page per id, each with one state screenshot (different bytes per id) and one passing check. */
-function run(app: string, name: string, ids: string[]): string {
+function run(app: string, name: string, ids: string[], startedAt = ""): string {
   const dir = join(tmp, app, name);
   mkdirSync(join(dir, "shots"), { recursive: true });
   const pages = ids.map((id) => {
     writeFileSync(join(dir, "shots", `${id}.png`), bytes(id));
     return { id, path: `/${id}`, score: 100, checks: { "R-axe": { status: "pass", fails: 0, warns: 0, cut: 0 }, "V-judge": { status: "n/a", fails: 0, warns: 0, cut: 0, note: "not judged" } }, shots: [{ theme: "light", viewport: "800x600", file: `shots/${id}.png`, kind: "state" }], errors: [] } as PageResult;
   });
-  const card = { tool: "design-score", version: 1, app, label: null, runId: name, startedAt: "", finishedAt: "", baseUrl: "", config: { path: "", sha256: "" }, provenance: {}, scoring: "", score: 100, checks: [], checkTotals: {}, pages, findings: [], allowed: [], judge: { shots: [], rules: 0, stale: [], pack: null, note: "" } } as unknown as Scorecard;
+  const card = { tool: "design-score", version: 1, app, label: null, runId: name, startedAt, finishedAt: "", baseUrl: "", config: { path: "", sha256: "" }, provenance: {}, scoring: "", score: 100, checks: [], checkTotals: {}, pages, findings: [], allowed: [], judge: { shots: [], rules: 0, stale: [], pack: null, note: "" } } as unknown as Scorecard;
   writeFileSync(join(dir, "scorecard.json"), JSON.stringify(card));
   return dir;
 }
@@ -194,6 +194,16 @@ describe("folding verdicts into a run", () => {
     const second = run("own-wins", "2026-01-02T00-00-00", ["home"]);
     const card = refoldRun(second, verdictsFile(second, { [hashOf("home")]: all("pass", "fixed: word beside dot") }), DESIGN_SYSTEM_ROOT);
     expect(statuses(card)).toEqual({ home: "pass" });
+  });
+
+  test("labeled runs within one second carry verdicts only forward in start time", () => {
+    const early = run("same-second", "2026-01-01T00-00-00-z", ["home", "settings"], "2026-01-01T00:00:00.100Z");
+    const late = run("same-second", "2026-01-01T00-00-00-a", ["home", "settings"], "2026-01-01T00:00:00.900Z");
+    refoldRun(late, verdictsFile(late, { [hashOf("settings")]: all("fail") }), DESIGN_SYSTEM_ROOT);
+    const first = refoldRun(early, verdictsFile(early, { [hashOf("home")]: all("warn") }), DESIGN_SYSTEM_ROOT);
+    expect(statuses(first)).toEqual({ home: "warn", settings: "n/a" });
+    const second = refoldRun(late, verdictsFile(late, {}), DESIGN_SYSTEM_ROOT);
+    expect(statuses(second)).toEqual({ home: "warn", settings: "n/a" });
   });
 
   test("refolding an older run only carries verdicts from earlier runs", () => {
