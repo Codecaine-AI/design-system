@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "effect-ui": {
+      "type": "http",
+      "url": "${EFFECT_UI_DEVTOOLS_SERVER:-http://127.0.0.1:4774}/mcp"
+    }
+  }
+}

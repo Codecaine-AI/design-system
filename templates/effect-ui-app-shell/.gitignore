@@ -1,0 +1,4 @@
+node_modules/
+dist/
+# The pinned @effect/ui tarballs: `bun run mirror` downloads them.
+.mirror/

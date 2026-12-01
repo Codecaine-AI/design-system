@@ -1,0 +1,31 @@
+{
+  "name": "effect-ui-app-shell",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "scripts": {
+    "mirror": "gh release download effect-ui-9a74c82 -R Codecaine-AI/stack-port -D .mirror --skip-existing && shasum -a 256 -c mirror.sha256",
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "bun test ./src",
+    "devtools": "effect-ui-devtools --dispatch"
+  },
+  "dependencies": {
+    "@effect/ui": "file:.mirror/effect-ui-0.0.0-9a74c82.tgz",
+    "effect": "4.1.6"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "4.1.6",
+    "@effect/ui-devtools": "file:.mirror/effect-ui-devtools-0.0.0-9a74c82.tgz",
+    "@effect/ui-kit": "file:.mirror/effect-ui-kit-0.0.0-9a74c82.tgz",
+    "@types/bun": "1.3.4",
+    "typescript": "7.0.2",
+    "vite": "8.3.6"
+  },
+  "overrides": {
+    "@effect/ui": "file:.mirror/effect-ui-0.0.0-9a74c82.tgz",
+    "@effect/ui-kit": "file:.mirror/effect-ui-kit-0.0.0-9a74c82.tgz"
+  }
+}
