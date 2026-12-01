@@ -274,11 +274,13 @@ describe("package.json", () => {
         "./tokens.css",
         "./tokens-dark-first.css",
         "./layout.css",
+        "./components.css",
         "./host-contract.css",
         "./host-contract-dark-first.css",
         "./tailwind.css",
         "./tailwind-strict.css",
         "./tailwind-v3-preset",
+        "./effect-ui",
         "./json/*",
         "./package.json",
       ]),
@@ -292,6 +294,8 @@ describe("package.json", () => {
     expect(relative(PKG, join(PKG, pkg.exports["."].types))).toBe("dist/js/index.d.ts");
     expect(resolveExport("/tokens.css")).toBe("dist/css/tokens.css");
     expect(resolveExport("/layout.css")).toBe("css/layout.css");
+    expect(resolveExport("/components.css")).toBe("css/components.css");
+    expect(resolveExport("/effect-ui")).toBe("effect-ui/index.ts");
     expect(resolveExport("/tailwind.css")).toBe("dist/tailwind/theme.css");
     expect(resolveExport("/tailwind-strict.css")).toBe("dist/tailwind/strict.css");
     expect(resolveExport("/fonts.css")).toBe("css/fonts.css");

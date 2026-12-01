@@ -1,0 +1,442 @@
+/*
+ * @codecaine-ai/design-system: styled component layer
+ *
+ * Styles for the headless overlay parts of @effect/ui-kit (Effect UI) and
+ * Base UI (React). Load after layout.css. Every value comes from a --ds-*
+ * custom property.
+ *
+ *   .ds-dialog-*         modal dialog: backdrop, viewport, popup, header, body, footer
+ *   .ds-menu-*           dropdown menu: positioner, popup, item
+ *   .ds-combobox-*       filtering select: input group, popup, list, item
+ *   .ds-tooltip-*        hover label: positioner, popup
+ *   .ds-toast-*          notification stack: viewport, toast, content
+ *
+ * State comes from the parts' data attributes: data-open, data-closed,
+ * data-highlighted, data-disabled, data-selected, data-type and the
+ * data-starting-style / data-ending-style transition marks.
+ *
+ * Effect UI wrappers: effect-ui/kit/. Guide: docs/30-guide/40-consume.
+ */
+
+/* ------------------------------------------------------------------ */
+/* Shared popup surface                                                */
+/* ------------------------------------------------------------------ */
+
+/* The kit and Base UI place these as popovers or fixed layers. The
+   browser gives a popover a box of its own, so reset it here and style
+   the popup inside. */
+.ds-menu-positioner,
+.ds-combobox-positioner,
+.ds-tooltip-positioner,
+.ds-toast-viewport {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  overflow: visible;
+}
+
+.ds-menu-positioner,
+.ds-combobox-positioner {
+  z-index: var(--ds-z-popover);
+}
+
+.ds-menu-popup,
+.ds-combobox-popup {
+  box-sizing: border-box;
+  min-width: var(--anchor-width, auto);
+  max-height: var(--available-height, none);
+  padding: var(--ds-space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: var(--ds-border-width-hairline) solid var(--ds-color-border-default);
+  border-radius: var(--ds-radius-base);
+  background: var(--ds-color-surface-panel);
+  color: var(--ds-color-text-body);
+  box-shadow: var(--ds-shadow-glass);
+  font-family: var(--ds-font-family-sans);
+  font-size: var(--ds-font-size-ui-sm);
+  line-height: var(--ds-line-height-ui);
+  transform-origin: var(--transform-origin, center);
+}
+
+/* ------------------------------------------------------------------ */
+/* Dialog                                                              */
+/* ------------------------------------------------------------------ */
+
+.ds-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--ds-z-overlay);
+  background: var(--ds-color-backdrop);
+}
+
+.ds-dialog-viewport {
+  position: fixed;
+  inset: 0;
+  z-index: var(--ds-z-overlay);
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: var(--ds-space-4);
+}
+
+.ds-dialog-popup {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+  width: min(100%, var(--ds-layout-lane-text));
+  max-height: 100%;
+  padding: var(--ds-space-5) var(--ds-space-6) var(--ds-space-6);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: var(--ds-border-width-hairline) solid var(--ds-color-border-default);
+  border-radius: var(--ds-radius-base);
+  background: var(--ds-color-surface-panel);
+  color: var(--ds-color-text-body);
+  box-shadow: var(--ds-shadow-dialog);
+  font-family: var(--ds-font-family-sans);
+  font-size: var(--ds-font-size-ui-lg);
+  line-height: var(--ds-line-height-ui);
+}
+
+.ds-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ds-space-3);
+}
+
+.ds-dialog-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding-block-start: var(--ds-space-1);
+  color: var(--ds-color-text-ink);
+  font-size: var(--ds-font-size-title);
+  font-weight: var(--ds-font-weight-semibold);
+  line-height: var(--ds-line-height-tight);
+}
+
+.ds-dialog-description {
+  margin: 0;
+  color: var(--ds-color-text-secondary);
+}
+
+.ds-dialog-body {
+  min-width: 0;
+}
+
+.ds-dialog-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--ds-space-2);
+  padding-block-start: var(--ds-space-2);
+}
+
+/* ------------------------------------------------------------------ */
+/* Menu                                                                */
+/* ------------------------------------------------------------------ */
+
+/* The Effect UI wrapper's root: it adds no box of its own. */
+.ds-menu,
+.ds-tooltip {
+  display: contents;
+}
+
+.ds-menu-chevron {
+  color: var(--ds-color-text-muted);
+}
+
+.ds-menu-item,
+.ds-combobox-item {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  min-height: var(--ds-space-8);
+  padding: 0 var(--ds-space-2);
+  border-radius: var(--ds-radius-base);
+  color: var(--ds-color-text-body);
+  cursor: default;
+  user-select: none;
+}
+
+.ds-menu-item[data-highlighted],
+.ds-combobox-item[data-highlighted] {
+  background: var(--ds-color-fill-hover);
+  color: var(--ds-color-text-ink);
+}
+
+.ds-menu-item:focus-visible,
+.ds-combobox-item:focus-visible {
+  outline: var(--ds-border-width-focus) solid var(--ds-color-focus-ring);
+  outline-offset: calc(-1 * var(--ds-border-width-focus));
+}
+
+.ds-menu-item[data-danger] {
+  color: var(--ds-color-status-danger-text);
+}
+
+.ds-menu-item[data-disabled],
+.ds-combobox-item[data-disabled] {
+  color: var(--ds-color-text-faint);
+}
+
+.ds-menu-item svg,
+.ds-combobox-item svg,
+.ds-combobox-trigger svg {
+  flex-shrink: 0;
+  width: var(--ds-space-4);
+  height: var(--ds-space-4);
+}
+
+/* ------------------------------------------------------------------ */
+/* Combobox                                                            */
+/* ------------------------------------------------------------------ */
+
+.ds-combobox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1-5);
+  min-width: 0;
+  font-family: var(--ds-font-family-sans);
+}
+
+.ds-combobox-label {
+  color: var(--ds-color-text-secondary);
+  font-size: var(--ds-font-size-ui-sm);
+  font-weight: var(--ds-font-weight-medium);
+  line-height: var(--ds-line-height-tight);
+}
+
+.ds-combobox-input-group {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: var(--ds-space-8);
+  border: var(--ds-border-width-hairline) solid var(--ds-color-border-default);
+  border-radius: var(--ds-radius-base);
+  background: var(--ds-color-surface-page);
+}
+
+.ds-combobox-input:focus-visible {
+  outline: var(--ds-border-width-focus) solid var(--ds-color-focus-ring);
+  outline-offset: calc(-1 * var(--ds-border-width-focus));
+}
+
+.ds-combobox-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0 var(--ds-space-2);
+  border: 0;
+  background: transparent;
+  color: var(--ds-color-text-ink);
+  font: inherit;
+  font-size: var(--ds-font-size-ui-sm);
+}
+
+.ds-combobox-input::placeholder {
+  color: var(--ds-color-text-faint);
+}
+
+.ds-combobox-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ds-space-8);
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ds-color-text-muted);
+  cursor: pointer;
+}
+
+.ds-combobox-icon {
+  display: inline-flex;
+}
+
+.ds-combobox-item-indicator {
+  display: inline-flex;
+  color: var(--ds-color-accent);
+}
+
+/* An item without its check keeps the label in line with the others. */
+.ds-combobox-item-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.ds-combobox-empty:empty {
+  display: none;
+}
+
+.ds-combobox-empty {
+  padding: var(--ds-space-2);
+  color: var(--ds-color-text-muted);
+}
+
+/* ------------------------------------------------------------------ */
+/* Tooltip                                                             */
+/* ------------------------------------------------------------------ */
+
+.ds-tooltip-positioner {
+  z-index: var(--ds-z-top);
+  pointer-events: none;
+}
+
+.ds-tooltip-popup {
+  box-sizing: border-box;
+  max-width: var(--ds-layout-inspector-width);
+  padding: var(--ds-space-1) var(--ds-space-2);
+  border-radius: var(--ds-radius-base);
+  background: var(--ds-color-text-ink);
+  color: var(--ds-color-surface-page);
+  font-family: var(--ds-font-family-sans);
+  font-size: var(--ds-font-size-ui-xs);
+  font-weight: var(--ds-font-weight-medium);
+  line-height: var(--ds-line-height-tight);
+}
+
+/* ------------------------------------------------------------------ */
+/* Toast                                                               */
+/* ------------------------------------------------------------------ */
+
+.ds-toast-viewport {
+  position: fixed;
+  inset: auto var(--ds-space-4) var(--ds-space-4) auto;
+  z-index: var(--ds-z-top);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--ds-space-2);
+  width: min(calc(100% - 2 * var(--ds-space-4)), var(--ds-layout-inspector-width));
+}
+
+.ds-toast {
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ds-space-2);
+  width: 100%;
+  padding: var(--ds-space-3) var(--ds-space-2) var(--ds-space-3) var(--ds-space-4);
+  border: var(--ds-border-width-hairline) solid var(--ds-color-border-default);
+  border-inline-start: var(--ds-border-width-rail) solid var(--ds-color-border-strong);
+  border-radius: var(--ds-radius-base);
+  background: var(--ds-color-surface-panel);
+  color: var(--ds-color-text-body);
+  box-shadow: var(--ds-shadow-glass);
+  font-family: var(--ds-font-family-sans);
+  font-size: var(--ds-font-size-ui-sm);
+  line-height: var(--ds-line-height-ui);
+}
+
+.ds-toast[data-type="success"] {
+  border-inline-start-color: var(--ds-color-status-success-solid);
+}
+
+.ds-toast[data-type="error"] {
+  border-inline-start-color: var(--ds-color-status-danger-solid);
+}
+
+.ds-toast[data-type="warning"] {
+  border-inline-start-color: var(--ds-color-status-warning-solid);
+}
+
+.ds-toast[data-type="info"],
+.ds-toast[data-type="loading"] {
+  border-inline-start-color: var(--ds-color-status-info-solid);
+}
+
+.ds-toast-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ds-space-0-5);
+  min-width: 0;
+  padding-block-start: var(--ds-space-1-5);
+}
+
+.ds-toast-title {
+  margin: 0;
+  color: var(--ds-color-text-ink);
+  font-size: inherit;
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.ds-toast-description {
+  margin: 0;
+  color: var(--ds-color-text-secondary);
+}
+
+/* ------------------------------------------------------------------ */
+/* Motion                                                              */
+/* ------------------------------------------------------------------ */
+
+/* Fades stay on for everyone. Movement and scale only when the reader
+   has not asked for reduced motion. */
+.ds-dialog-backdrop,
+.ds-dialog-popup,
+.ds-menu-popup,
+.ds-combobox-popup,
+.ds-tooltip-popup,
+.ds-toast {
+  transition: opacity var(--ds-motion-duration-base) var(--ds-motion-easing-out);
+}
+
+.ds-dialog-backdrop[data-starting-style],
+.ds-dialog-backdrop[data-ending-style],
+.ds-dialog-popup[data-starting-style],
+.ds-dialog-popup[data-ending-style],
+.ds-menu-popup[data-starting-style],
+.ds-menu-popup[data-ending-style],
+.ds-combobox-popup[data-starting-style],
+.ds-combobox-popup[data-ending-style],
+.ds-tooltip-popup[data-starting-style],
+.ds-tooltip-popup[data-ending-style],
+.ds-toast[data-starting-style],
+.ds-toast[data-ending-style] {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ds-dialog-popup,
+  .ds-menu-popup,
+  .ds-combobox-popup,
+  .ds-toast {
+    transition:
+      opacity var(--ds-motion-duration-base) var(--ds-motion-easing-out),
+      transform var(--ds-motion-duration-base) var(--ds-motion-easing-out);
+  }
+
+  .ds-dialog-popup[data-starting-style],
+  .ds-dialog-popup[data-ending-style],
+  .ds-menu-popup[data-starting-style],
+  .ds-menu-popup[data-ending-style],
+  .ds-combobox-popup[data-starting-style],
+  .ds-combobox-popup[data-ending-style] {
+    transform: scale(var(--ds-motion-scale-press));
+  }
+
+  .ds-toast[data-starting-style],
+  .ds-toast[data-ending-style] {
+    transform: translateY(var(--ds-space-2));
+  }
+}
+
+@media (forced-colors: active) {
+  .ds-menu-item[data-highlighted],
+  .ds-combobox-item[data-highlighted] {
+    outline: var(--ds-border-width-hairline) solid currentColor;
+  }
+
+  .ds-tooltip-popup,
+  .ds-toast {
+    border: var(--ds-border-width-hairline) solid currentColor;
+  }
+}

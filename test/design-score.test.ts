@@ -83,8 +83,8 @@ describe("design:score static checks", () => {
     ]);
   });
 
-  test("shipped css/layout.css passes every design:score static check", () => {
-    const run = runStaticChecks(DESIGN_SYSTEM_ROOT, [join(DESIGN_SYSTEM_ROOT, "css/layout.css")]);
+  test.each(["css/layout.css", "css/components.css"])("shipped %s passes every design:score static check", (file) => {
+    const run = runStaticChecks(DESIGN_SYSTEM_ROOT, [join(DESIGN_SYSTEM_ROOT, file)]);
     const summary = Object.fromEntries(
       Object.entries(run.results).map(([id, r]) => [id, r.findings.map((f) => `${f.severity} ${f.file}:${f.line} ${f.measured}`)]),
     );

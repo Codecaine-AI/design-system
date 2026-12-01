@@ -6,7 +6,7 @@
     "type": "git",
     "url": "git+https://github.com/Codecaine-AI/design-system.git"
   },
-  "description": "One look for every Codecaine and Lascari AI app: design tokens (CSS, Tailwind v4, JS, JSON), layout CSS and the style guide.",
+  "description": "One look for every Codecaine and Lascari AI app: design tokens (CSS, Tailwind v4, JS, JSON), layout CSS, Effect UI wrappers and the style guide.",
   "type": "module",
   "exports": {
     ".": {
@@ -30,6 +30,10 @@
       "style": "./css/layout.css",
       "default": "./css/layout.css"
     },
+    "./components.css": {
+      "style": "./css/components.css",
+      "default": "./css/components.css"
+    },
     "./host-contract.css": {
       "style": "./dist/css/host-contract.css",
       "default": "./dist/css/host-contract.css"
@@ -50,6 +54,7 @@
       "require": "./dist/tailwind/preset-v3.cjs",
       "default": "./dist/tailwind/preset-v3.cjs"
     },
+    "./effect-ui": "./effect-ui/index.ts",
     "./json/*": "./dist/json/*",
     "./package.json": "./package.json"
   },
@@ -58,6 +63,10 @@
     "css",
     "fonts",
     "tokens",
+    "effect-ui/index.ts",
+    "effect-ui/icons.ts",
+    "effect-ui/kit",
+    "effect-ui/README.md",
     "templates",
     "AGENTS.md",
     "README.md"

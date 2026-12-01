@@ -25,6 +25,9 @@ changed-files gate: `origin/main`.
 - Keep the `./` prefix. Without it `bun test` treats a path as a name filter.
 - `templates/` is its own app with its own dependencies. Run `bun test ./templates`
   only when you change it.
+- `effect-ui/` (the styled Effect UI wrappers) has its own dependencies too. When
+  you change it, run `bun run mirror`, `bun install`, `bun run check` and
+  `bun run test` in that folder, each with `bun --bun` on a machine without node.
 
 ### Tier 2: before a PR
 
@@ -60,6 +63,7 @@ its CLI or entry point end to end.
 | Snapshots and capture | Capture, diff and sheet of app screens | `test/snapshot-diff.test.ts`, `test/png.test.ts` | `scripts/snapshot*.ts`, `scripts/lib/{capture,png,snapshot-set,playwright}.ts` |
 | Design score | Static and browser checks, judge, fixtures | `test/design-score.test.ts`, `test/design-score-fixtures.test.ts` | `scripts/design-score/**`, `design-score/**` |
 | Pack, registry and progress | Package tarball, registry paths, rollout progress | `test/pack.test.ts`, `test/registry-check.test.ts`, `test/progress.test.ts` | `scripts/{pack,registry-check,registry-prove,progress}.ts`, `scripts/lib/{registry,provenance}.ts`, `scripts/lib/progress/**`, `apps.json` |
+| Effect UI wrappers | Dialog, Menu, Combobox, Tooltip, Toast and Icon over `@effect/ui-kit`, their `ds-` markup, `css/components.css` | `test/effect-ui-kit.test.ts`, `effect-ui/test/*.test.ts(x)` | `effect-ui/**`, `css/components.css` |
 | Use app and test apps | Point an app at the local package, run app test commands | `test/use-app.test.ts`, `test/test-apps.test.ts` | `scripts/{use-app,test-apps}.ts`, `scripts/lib/use-app/**` |
 
 ### Routing rules
