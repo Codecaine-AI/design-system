@@ -25,7 +25,10 @@
  * Next.js route file), a page loads it, or a reachable importer renders one of the
  * names it binds from F: `<Name`, `<ns.Name`, `createElement(Name`, `h(Name`,
  * `jsx(Name`, a router's `Component: Name` / `component={Name}`, for default, named and
- * namespace imports and `const Name = lazy(() => import("…"))`. A barrel that re-exports
+ * namespace imports and `const Name = lazy(() => import("…"))`. An Effect UI parent renders a
+ * child Component by calling it with its `h`: `Name(h, { props })` or `Name.render(h, …)`
+ * (Two Stacks: class contexts read the builders' `.class(…)` too, so route 2 covers an app
+ * built from templates/effect-ui-app-shell). A barrel that re-exports
  * F is followed two levels. A side-effect import renders F only when F has no exports
  * (a script that runs on import). Markup in a function F exports but never calls still
  * counts (a known limit; verify:apps checks rendered shells at runtime).
@@ -105,6 +108,13 @@ function usesOf(file: string, src: string, locals: string[]): { rendered: boolea
       rendered = true;
       const rest = text.slice(m.index! + m[0].length, m.index! + m[0].length + 80);
       if (!/^(?:\)|,\s*(?:null|undefined|\{\s*\})\s*\))/.test(rest)) composes = true;
+    }
+    // Effect UI: `Child(h, { key, props, onEmit })`. Passing only a key fills no slot.
+    for (const m of text.matchAll(new RegExp(`(?<![\\w$.])${name}\\(\\s*h\\s*(?=[,)])`, "g"))) {
+      if (inStr[m.index!]) continue;
+      rendered = true;
+      const rest = text.slice(m.index! + m[0].length, m.index! + m[0].length + 200);
+      if (!/^(?:\)|,\s*\{\s*(?:key\s*:[^,{}()]*,?\s*)?\}\s*\))/.test(rest)) composes = true;
     }
     const routed = new RegExp(`(?<![\\w$])(?:Component|component)\\s*:\\s*${escape(local)}(?![\\w$])|(?<![\\w$])component\\s*=\\s*\\{\\s*${escape(local)}\\s*\\}`);
     for (const m of text.matchAll(new RegExp(routed.source, "g"))) if (!inStr[m.index!]) rendered = true;
@@ -217,7 +227,7 @@ function checkCopy(ctx: AppContext, dir: string, entryRel: string, renderOf: ((f
   }
   const index = INDEX_FILES.map((f) => realpathOrNull(join(dir, f))).find((p) => p !== null);
   if (!index || !ctx.modules().reachable.has(index)) {
-    violations.push({ file: dirRel, line: 0, message: `AppShell copy is not imported by any file reachable from the entry (${entryRel}); render it from App.tsx or a RouterShell` });
+    violations.push({ file: dirRel, line: 0, message: `AppShell copy is not imported by any file reachable from the entry (${entryRel}); render it from App.tsx (App.ts in Effect UI) or a RouterShell` });
   } else if (renderOf) {
     const info = renderOf(index);
     if (!info.rendered) violations.push(renderViolation(ctx, index, info));
@@ -290,7 +300,7 @@ export function checkShell(ctx: AppContext): CheckOutput {
   const where = app.scan?.paths?.[0] ?? app.root;
   const how = graph.roots.length ? `in a file reachable from ${entryRel}` : `(no module entry found from ${entryRel})`;
   return {
-    violations: [{ file: where, line: 0, message: `renders no .ds-shell markup ${how} and has no AppShell copied from templates/react-app-shell` }],
+    violations: [{ file: where, line: 0, message: `renders no .ds-shell markup ${how} and has no AppShell copied from templates/react-app-shell (an Effect UI app renders the shell classes, as templates/effect-ui-app-shell does)` }],
     warnings: [],
   };
 }

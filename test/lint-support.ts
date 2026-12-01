@@ -191,6 +191,15 @@ export const APPS: AppEntry[] = [
   appEntry({ id: "vendored-with-lib", root: "apps/vendored-with-lib", consume: { via: "vendor-tgz", detail: "file:vendor/design-system.tgz" } }),
   // Structure: component files in every wrong place, and every kind of entry file.
   appEntry({ id: "wrong-folders", root: "apps/wrong-folders" }),
+  // Two Stacks: Effect UI apps write each Component as a .ts file (no JSX), in components/, kit/ and pages/.
+  ...["effect-ui", "effect-ui-wrong", "effect-ui-unrendered"].map((id) =>
+    appEntry({
+      id,
+      root: `apps/${id}`,
+      stack: { summary: "Effect UI + Tailwind v4 (fixture)", tailwind: "v4", packageManager: "bun" },
+      entryStylesheet: `apps/${id}/src/main.ts`,
+    }),
+  ),
   // Resolution: where each design-system file comes from.
   appEntry({ id: "stale-copy", root: "apps/stale-copy", entryStylesheet: "apps/stale-copy/src/index.css" }),
   appEntry({ id: "nested-pkg", root: "apps/nested-pkg", entryStylesheet: "apps/nested-pkg/src/index.css" }),

@@ -10,7 +10,8 @@
  * Edges: static `import`/`export … from` (not `import type`), dynamic `import("…")`,
  * `require("…")`, and an HTML page's `<script src>` and inline module scripts.
  * Specifiers: relative (a page's `src="app.js"` too), root-absolute (against the app's
- * web root) and tsconfig `paths` aliases (`@/…`, through `extends` and `references`).
+ * web root), tsconfig `paths` aliases (`@/…`, through `extends` and `references`) and
+ * package.json subpath imports (`#components/*`, the Effect UI layout's rule F7).
  * Bare package specifiers are not followed: a package is not the app's own source.
  * Not followed: template-literal `import(`…${x}`)` and `import.meta.glob` patterns.
  *
@@ -203,6 +204,8 @@ function moduleFile(base: string): string | null {
 
 /** A module specifier to a local file: relative, root-absolute (against `serveRoot`), or a tsconfig `paths` alias (lookups stop at `stop`). Null for bare packages. */
 export function resolveModule(spec: string, fromFile: string, serveRoot: string, stop: string): string | null {
+  // A package.json subpath import (`#components/AppShell.ts`, the Effect UI layout) starts with `#`.
+  if (spec.startsWith("#")) return subpathImport(spec.replace(/\?.*$/, ""), fromFile, stop);
   const clean = spec.replace(/[?#].*$/, "");
   if (!clean || /^(?:[a-z]+:|\/\/)/i.test(clean)) return null;
   if (clean.startsWith(".")) return moduleFile(resolve(dirname(fromFile), clean));
@@ -214,16 +217,7 @@ export function resolveModule(spec: string, fromFile: string, serveRoot: string,
   if (clean.startsWith("/")) return moduleFile(join(serveRoot, clean)) ?? moduleFile(clean);
   for (const { base, paths } of aliasesFor(fromFile, stop)) {
     for (const [pattern, targets] of Object.entries(paths)) {
-      const star = pattern.indexOf("*");
-      let captured: string | null = null;
-      if (star === -1) captured = clean === pattern ? "" : null;
-      else {
-        const pre = pattern.slice(0, star);
-        const post = pattern.slice(star + 1);
-        if (clean.startsWith(pre) && clean.endsWith(post) && clean.length >= pre.length + post.length) {
-          captured = clean.slice(pre.length, clean.length - post.length);
-        }
-      }
+      const captured = patternMatch(pattern, clean);
       if (captured === null) continue;
       for (const t of Array.isArray(targets) ? targets : []) {
         const hit = moduleFile(resolve(base, t.replace("*", captured)));
@@ -232,6 +226,49 @@ export function resolveModule(spec: string, fromFile: string, serveRoot: string,
     }
   }
   return null;
+}
+
+/** What `*` in `pattern` captures from `spec` ("" for an exact key); null when it does not match. */
+function patternMatch(pattern: string, spec: string): string | null {
+  const star = pattern.indexOf("*");
+  if (star === -1) return spec === pattern ? "" : null;
+  const pre = pattern.slice(0, star);
+  const post = pattern.slice(star + 1);
+  if (!spec.startsWith(pre) || !spec.endsWith(post) || spec.length < pre.length + post.length) return null;
+  return spec.slice(pre.length, spec.length - post.length);
+}
+
+/** The first file path of a package.json `imports` target: a string, or the first string of a conditions object. */
+function importTarget(t: unknown): string | null {
+  if (typeof t === "string") return t;
+  if (Array.isArray(t)) return t.map(importTarget).find((x) => x !== null) ?? null;
+  if (t && typeof t === "object") return Object.values(t).map(importTarget).find((x) => x !== null) ?? null;
+  return null;
+}
+
+/** A `#…` specifier through the `imports` map of the nearest package.json (lookups stop at `stop`). */
+function subpathImport(spec: string, fromFile: string, stop: string): string | null {
+  for (let dir = dirname(fromFile); ; ) {
+    const file = join(dir, "package.json");
+    if (isFile(file)) {
+      let imports: Record<string, unknown> | undefined;
+      try {
+        imports = JSON.parse(readText(file) ?? "{}")?.imports;
+      } catch {
+        return null;
+      }
+      for (const [pattern, target] of Object.entries(imports ?? {})) {
+        const captured = patternMatch(pattern, spec);
+        const t = captured === null ? null : importTarget(target);
+        const hit = t ? moduleFile(resolve(dir, t.replaceAll("*", captured!))) : null;
+        if (hit) return hit;
+      }
+      return null; // the nearest package.json owns the `#` namespace
+    }
+    const up = dirname(dir);
+    if (up === dir || dir === stop || !isInside(dir, stop)) return null;
+    dir = up;
+  }
 }
 
 function routeFiles(dir: string, out: string[] = []): string[] {

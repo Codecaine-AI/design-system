@@ -125,6 +125,12 @@
         "electron-lead",
         "electron-pen",
         "electron-mm",
+        "h-effect",
+        "effect-lead",
+        "effect-1",
+        "effect-2",
+        "effect-3",
+        "effect-code",
         "h-use",
         "use-lead",
         "h-use-css",
@@ -4893,6 +4899,193 @@
         },
         {
           "insert": " holds the woff2 files."
+        }
+      ],
+      "children": []
+    },
+    "h-effect": {
+      "id": "h-effect",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "Effect UI Apps"
+        }
+      ],
+      "children": []
+    },
+    "effect-lead": {
+      "id": "effect-lead",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "An Effect UI app takes the same wiring, the same load order and the same exports as a React app. React apps and Effect UI apps share the tokens while both stacks run during the port. Only the file that loads the CSS and the call that sets a class differ."
+        }
+      ],
+      "children": []
+    },
+    "effect-1": {
+      "id": "effect-1",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "The entry module "
+        },
+        {
+          "insert": "main.ts",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " imports "
+        },
+        {
+          "insert": "fonts.css",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " and the app stylesheet, where a React app uses "
+        },
+        {
+          "insert": "main.tsx",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": "."
+        }
+      ],
+      "children": []
+    },
+    "effect-2": {
+      "id": "effect-2",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "A view sets "
+        },
+        {
+          "insert": "ds-*",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " classes and Tailwind utilities with "
+        },
+        {
+          "insert": ".class(…)",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " on an "
+        },
+        {
+          "insert": "h",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " builder. "
+        },
+        {
+          "insert": "lint:apps",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " reads "
+        },
+        {
+          "insert": ".class(…)",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": ".attr(\"class\", …)",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " and "
+        },
+        {
+          "insert": "Html.classNames(…)",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " as class lists."
+        }
+      ],
+      "children": []
+    },
+    "effect-3": {
+      "id": "effect-3",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "A view passes "
+        },
+        {
+          "insert": "cssVar()",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " to "
+        },
+        {
+          "insert": ".style({…})",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " for an inline token value, as a React app passes it to "
+        },
+        {
+          "insert": "style",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": "."
+        }
+      ],
+      "children": []
+    },
+    "effect-code": {
+      "id": "effect-code",
+      "type": "code",
+      "props": {
+        "language": "ts"
+      },
+      "text": [
+        {
+          "insert": "// src/main.ts\nimport \"@codecaine-ai/design-system/fonts.css\";\nimport \"./index.css\"; // tokens.css, layout.css and the Tailwind themes\n\n// src/components/Panel.ts, in a view\nh.section\n  .class(\"ds-main\", model.busy && \"is-busy\")\n  .style({ gap: cssVar(\"space.2\") })\n  .children(h.props.title)"
         }
       ],
       "children": []

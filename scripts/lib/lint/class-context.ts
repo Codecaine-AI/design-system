@@ -9,7 +9,9 @@
  *   - `className:` / `class:` property values (`createElement("div", { className: … })`);
  *   - the arguments of clsx, cn, classNames, cx, twMerge, twJoin, cva and tv calls;
  *   - `classList.add/toggle/replace(…)`, `setAttribute("class", …)` and `.className = …`;
- *   - `class="…"` / `className="…"` written inside a string or template literal (markup built as text).
+ *   - `class="…"` / `className="…"` written inside a string or template literal (markup built as text);
+ *   - Effect UI `h` builders: the arguments of `.class(…)`, `.attr("class", …)` and
+ *     `Html.classNames(…)` (`h.div.class("ds-shell", open && "is-open")`).
  * - HTML, Vue, Svelte, Astro, Markdown: class attribute values (`class`, `className`,
  *   `:class`, `v-bind:class`, `class:list`; a quoted value or a `{…}` expression), plus
  *   the JS rules inside `<script>` blocks.
@@ -123,7 +125,9 @@ const CLASS_PROP = String.raw`(?:[A-Za-z]\w*ClassName|className|class)`;
 const JSX_CLASS_ATTR = new RegExp(String.raw`(?<![\w$.:-])${CLASS_PROP}\s*=\s*`, "g");
 const CLASS_CALL = /(?<![\w$.])(?:clsx|cn|classNames|classnames|cx|twMerge|twJoin|cva|tv)\s*\(/g;
 const CLASS_LIST_CALL = /\.\s*classList\s*\.\s*(?:add|toggle|replace)\s*\(/g;
-const SET_CLASS_ATTR = /\.\s*setAttribute\s*\(\s*(["'])class\1\s*,/g;
+const SET_CLASS_ATTR = /\.\s*(?:setAttribute|attr)\s*\(\s*(["'])class\1\s*,/g;
+/** Effect UI: `h.div.class("a", cond && "b")` and `Html.classNames(…)`. */
+const BUILDER_CLASS_CALL = /\.\s*(?:class|classNames)\s*\(/g;
 const CLASS_NAME_ASSIGN = /\.\s*className\s*(?:\+=|=(?!=))/g;
 const CLASS_KEY = new RegExp(String.raw`(?<![\w$.:-])(?:${CLASS_PROP}|(["'])class(?:Name)?\1)\s*:(?!:)\s*`, "g");
 const MARKUP_CLASS_ATTR = /(?<![\w$.:-])(?:className|class)\s*=\s*(\\?["'])/g;
@@ -147,7 +151,7 @@ export function jsClassSpans(src: string, lexed: { text: string; inStr: Uint8Arr
       if (end !== -1) stringRuns(inStr, v, end, spans);
     }
   }
-  for (const re of [CLASS_CALL, CLASS_LIST_CALL, SET_CLASS_ATTR]) {
+  for (const re of [CLASS_CALL, CLASS_LIST_CALL, SET_CLASS_ATTR, BUILDER_CLASS_CALL]) {
     for (const m of text.matchAll(re)) {
       if (!code(m.index!)) continue;
       const open = re === SET_CLASS_ATTR ? text.lastIndexOf("(", m.index! + m[0].length) : m.index! + m[0].length - 1;

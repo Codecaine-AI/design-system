@@ -118,6 +118,16 @@
         "dom-4",
         "dom-5",
         "dom-code",
+        "h-effect",
+        "eff-lead",
+        "eff-tree",
+        "eff-rules-lead",
+        "eff-comp",
+        "eff-imp",
+        "eff-lint-lead",
+        "eff-5-1",
+        "eff-5-2",
+        "eff-5-3",
         "h-example",
         "ex-link",
         "h-today",
@@ -177,7 +187,16 @@
           }
         },
         {
-          "insert": ", and the modules that only that route uses. The same rules cover React with Vite, React with Next.js, and plain TypeScript DOM apps, as Variants shows."
+          "insert": ", and the modules that only that route uses. The same rules cover React with Vite, React with Next.js, and plain TypeScript DOM apps. Effect UI apps keep the feature grouping with a "
+        },
+        {
+          "insert": ".ts",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " Component file in place of the component folder, as Variants shows."
         }
       ],
       "children": []
@@ -3243,7 +3262,7 @@
       "props": {},
       "text": [
         {
-          "insert": "The rules hold in three app types: Vite with react-router, the Next.js app router, and plain TypeScript DOM."
+          "insert": "The rules hold in four app types: Vite with react-router, the Next.js app router, plain TypeScript DOM, and Effect UI."
         }
       ],
       "children": []
@@ -4080,6 +4099,531 @@
       "text": [
         {
           "insert": "// src/ui/shared/_components/ToggleField/index.ts\nimport { ui } from '../../styles';\n\nexport type ToggleFieldProps = { label: string; setting: string };\n\nexport function ToggleField({ label, setting }: ToggleFieldProps): string {\n  return `<label class=\"${ui.toggleField}\">\n    <input class=\"${ui.checkbox}\" data-setting=\"${setting}\" type=\"checkbox\" /><span>${label}</span>\n  </label>`;\n}\n\nexport function mountToggleField(root: HTMLElement, deps: { onChange: (checked: boolean) => void }): () => void {\n  const input = root.querySelector<HTMLInputElement>('input[type=\"checkbox\"]')!;\n  const onChange = () => deps.onChange(input.checked);\n  input.addEventListener('change', onChange);\n  return () => input.removeEventListener('change', onChange);\n}"
+        }
+      ],
+      "children": []
+    },
+    "h-effect": {
+      "id": "h-effect",
+      "type": "heading",
+      "props": {
+        "level": 3
+      },
+      "text": [
+        {
+          "insert": "Effect UI"
+        }
+      ],
+      "children": []
+    },
+    "eff-lead": {
+      "id": "eff-lead",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "An Effect UI Component is one "
+        },
+        {
+          "insert": ".ts",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " file with a Schema Model, typed Messages, a pure "
+        },
+        {
+          "insert": "update",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " and an "
+        },
+        {
+          "insert": "h",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " view. Effect UI has no JSX, so the file is never "
+        },
+        {
+          "insert": ".tsx",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ". During the port, React apps keep "
+        },
+        {
+          "insert": "_components/<Name>/index.tsx",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " and Effect UI apps use the layout below. The reference implementation is "
+        },
+        {
+          "insert": "templates/effect-ui-app-shell/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": "."
+        }
+      ],
+      "children": []
+    },
+    "eff-tree": {
+      "id": "eff-tree",
+      "type": "file-tree",
+      "props": {
+        "entries": [
+          {
+            "path": "src/main.ts",
+            "note": "Entry. Mounts App and provides the platform Layers."
+          },
+          {
+            "path": "src/App.ts",
+            "note": "Root Component. Imports the pages."
+          },
+          {
+            "path": "src/routes.ts",
+            "note": "AppRoute. No Component."
+          },
+          {
+            "path": "src/domain/Note.ts",
+            "note": "Schemas, errors and Query.Tag values. No Component."
+          },
+          {
+            "path": "src/queries/GetNote.ts",
+            "note": "One file per query"
+          },
+          {
+            "path": "src/components/AppShell.ts",
+            "note": "Components that 2+ features or pages use"
+          },
+          {
+            "path": "src/kit/Listbox.ts",
+            "note": "Headless Components that no feature owns"
+          },
+          {
+            "path": "src/notes/components/NoteEditor.ts",
+            "note": "A Component that one feature uses, with its Commands"
+          },
+          {
+            "path": "src/notes/services/Notes.ts",
+            "note": "A feature's services and their Layers"
+          },
+          {
+            "path": "src/pages/NotesIndex.ts",
+            "note": "The page for /"
+          },
+          {
+            "path": "src/pages/notes/NotePage.ts",
+            "note": "The page for /notes/:id"
+          }
+        ]
+      },
+      "children": []
+    },
+    "eff-rules-lead": {
+      "id": "eff-rules-lead",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "Rules for Component files and imports set where Effect UI code goes."
+        }
+      ],
+      "children": []
+    },
+    "eff-comp": {
+      "id": "eff-comp",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "Component files",
+          "attributes": {
+            "bold": true
+          }
+        }
+      ],
+      "children": [
+        "eff-1",
+        "eff-2",
+        "eff-3"
+      ]
+    },
+    "eff-1": {
+      "id": "eff-1",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "A Component file defines one Component with "
+        },
+        {
+          "insert": "Html.component",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " or "
+        },
+        {
+          "insert": "Component.define",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ". Its name is the Component name in PascalCase, such as "
+        },
+        {
+          "insert": "CopyButton.ts",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": "."
+        }
+      ],
+      "children": []
+    },
+    "eff-2": {
+      "id": "eff-2",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "A Component file sits under a "
+        },
+        {
+          "insert": "components/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": "kit/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " or "
+        },
+        {
+          "insert": "pages/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " folder at any depth. The entry files "
+        },
+        {
+          "insert": "App.ts",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " and "
+        },
+        {
+          "insert": "main.ts",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " are the exception, and "
+        },
+        {
+          "insert": "_components/<Name>/index.ts",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " is accepted too."
+        }
+      ],
+      "children": []
+    },
+    "eff-3": {
+      "id": "eff-3",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "A "
+        },
+        {
+          "insert": ".ts",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " file with no Component can sit anywhere. Examples are "
+        },
+        {
+          "insert": "routes.ts",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", a "
+        },
+        {
+          "insert": "domain/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " Schema and a stateless view function such as "
+        },
+        {
+          "insert": "Card(h)",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": "."
+        }
+      ],
+      "children": []
+    },
+    "eff-imp": {
+      "id": "eff-imp",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "Imports",
+          "attributes": {
+            "bold": true
+          }
+        }
+      ],
+      "children": [
+        "eff-4",
+        "eff-4b"
+      ]
+    },
+    "eff-4": {
+      "id": "eff-4",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "Import "
+        },
+        {
+          "insert": "domain/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": "queries/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " and "
+        },
+        {
+          "insert": "components/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " through the subpath imports in "
+        },
+        {
+          "insert": "package.json",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", such as "
+        },
+        {
+          "insert": "#components/AppShell.ts",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ". Other imports stay relative, with their "
+        },
+        {
+          "insert": ".ts",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " extension."
+        }
+      ],
+      "children": []
+    },
+    "eff-4b": {
+      "id": "eff-4b",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "A subpath import resolves through the "
+        },
+        {
+          "insert": "imports",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " map of the nearest "
+        },
+        {
+          "insert": "package.json",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " above the importing file."
+        }
+      ],
+      "children": []
+    },
+    "eff-lint-lead": {
+      "id": "eff-lint-lead",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "lint:apps",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " checks the Effect UI layout and keeps every React rule."
+        }
+      ],
+      "children": []
+    },
+    "eff-5-1": {
+      "id": "eff-5-1",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "The structure check reports a Component file outside a "
+        },
+        {
+          "insert": "components/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": "kit/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " or "
+        },
+        {
+          "insert": "pages/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " folder."
+        }
+      ],
+      "children": []
+    },
+    "eff-5-2": {
+      "id": "eff-5-2",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "The structure check reports a Component file whose name is not PascalCase, and a file that defines 2 or more Components."
+        }
+      ],
+      "children": []
+    },
+    "eff-5-3": {
+      "id": "eff-5-3",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "The shell check reads "
+        },
+        {
+          "insert": ".class(…)",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " as a class list, counts "
+        },
+        {
+          "insert": "AppShell(h, …)",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " as a render, and follows the "
+        },
+        {
+          "insert": "#",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " subpath imports."
         }
       ],
       "children": []

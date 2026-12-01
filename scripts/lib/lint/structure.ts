@@ -19,6 +19,13 @@
  *   A plain-DOM slice's entry is `index.ts`, never .tsx, so the rule does not reach it.
  * - a hook file is `use<Name>.ts` and holds no JSX: `use<Name>.tsx`/`.jsx` is a violation,
  *   and so is JSX in a `use<Name>.js`/`.ts` file.
+ * - Effect UI (Two Stacks, docs/30-guide/30-code-structure, "Effect UI Components"): a .ts file
+ *   whose code defines a Component (`Html.component(`, `Component.define(`) is a Component
+ *   file. It defines one Component, and it sits in its place: a PascalCase `<Name>.ts` under a
+ *   `components/`, `kit/` or `pages/` folder at any depth (`notes/components/NoteEditor.ts`,
+ *   `pages/notes/NotePage.ts`), `_components/<Name>/index.ts`, or an entry file as above
+ *   (`App.ts`, `main.ts`). Any other place is a violation. A .ts file with no Component
+ *   (`routes.ts`, `domain/`, `queries/`, a view function) is not judged.
  * Every app: no source file (.ts .tsx .js .jsx .css in the scan dirs; tests,
  * generated and vendored files skipped) is over 400 lines. For libraries
  * (`kind: "library"`) over-400 files are warnings, not violations.
@@ -44,11 +51,23 @@ const NEXT_FILES = new Set([
   "opengraph-image", "twitter-image", "icon", "apple-icon", "_app", "_document", "_error",
 ]);
 const NEXT_STACK = /\bNext(?:\.js)?\b/;
+/** An Effect UI Component definition, in code. */
+const EFFECT_COMPONENT = /(?<![\w$.])(?:Html\.component|Component\.define)\s*\(/g;
+/** The folders that hold Effect UI Component files, at any depth (Effect UI standard, rules F1, F4 and F5). */
+const EFFECT_DIRS = new Set(["components", "kit", "pages"]);
 const HOOK_FILE = /^use[A-Z][A-Za-z0-9]*$/;
 /** Hook-named scripts that must not hold JSX (.tsx and .jsx are violations by extension). */
 const SCRIPT_EXTS = new Set(["ts", "mts", "cts", "js", "mjs", "cjs"]);
 /** A JSX closing tag or fragment, or a self-closing element, in code (not in a string). */
 const JSX = /<\/(?:[A-Za-z][\w.:-]*)?\s*>|<[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/>/g;
+
+/** How many Effect UI Components a source defines. */
+function effectComponents(src: string): number {
+  const { text, inStr } = lexJs(src);
+  let n = 0;
+  for (const m of text.matchAll(EFFECT_COMPONENT)) if (!inStr[m.index!]) n++;
+  return n;
+}
 
 function hasJsx(src: string): boolean {
   const { text, inStr } = lexJs(src);
@@ -127,10 +146,30 @@ export function checkStructure(ctx: AppContext): CheckOutput {
         if (message) violations.push({ file: s.rel, line: 0, message });
         continue;
       }
-      if (!component) continue;
       const real = realpathOrNull(s.abs) ?? s.abs;
       const inRoot = roots.has(realpathOrNull(parent) ?? parent);
-      if (entries.has(real) || ((APP_ENTRY_FILES.has(name) || name === "index") && inRoot)) continue;
+      const isEntry = entries.has(real) || ((APP_ENTRY_FILES.has(name) || name === "index") && inRoot);
+      if (!component) {
+        const defs = /^[mc]?ts$/.test(ext) ? effectComponents(s.text) : 0;
+        if (!defs) continue;
+        if (defs > 1) violations.push({ file: s.rel, line: 0, message: `defines ${defs} Effect UI Components; a Component file defines one Component, so split it` });
+        if (isEntry) continue;
+        const rel = real.startsWith(appRoot + "/") ? real.slice(appRoot.length + 1) : s.rel;
+        const inDir = rel.split("/").slice(0, -1).some((d) => EFFECT_DIRS.has(d));
+        if (inDir && PASCAL.test(name)) continue;
+        const inFolder = basename(grand) === "_components" && PASCAL.test(basename(parent));
+        violations.push({
+          file: s.rel,
+          line: 0,
+          message: inFolder
+            ? `component file ${file} in ${basename(parent)}/; a component folder renders one component from index.${ext}`
+            : inDir
+            ? `Effect UI Component file ${file} is not PascalCase; name it ${toPascal(name)}.${ext}`
+            : `Effect UI Component file outside a components/, kit/ or pages/ folder; move it to components/${toPascal(name === "index" ? basename(parent) : name)}.${ext}`,
+        });
+        continue;
+      }
+      if (isEntry) continue;
       if ((name === "page" || (next && NEXT_FILES.has(name))) && inRouter(real)) continue;
       const inFolder = basename(grand) === "_components" && PASCAL.test(basename(parent));
       const target = name === "index" ? basename(parent) : name;
@@ -154,7 +193,7 @@ export function checkStructure(ctx: AppContext): CheckOutput {
         } else if (!PASCAL.test(e.name)) {
           violations.push({ file: rel, line: 0, message: `_components/${e.name} is not a PascalCase component folder` });
         } else if (!INDEX_FILES.some((f) => isFile(join(dir, e.name, f)))) {
-          violations.push({ file: rel, line: 0, message: `component folder ${e.name} has no index.tsx` });
+          violations.push({ file: rel, line: 0, message: `component folder ${e.name} has no index.tsx (index.ts for an Effect UI Component)` });
         }
       }
     }

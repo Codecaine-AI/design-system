@@ -12,7 +12,11 @@
         "intro",
         "sections",
         "sections-checks",
-        "sections-guide"
+        "sections-guide",
+        "h-stacks",
+        "stacks-lead",
+        "stacks-holds",
+        "stacks-changes"
       ]
     },
     "intro": {
@@ -151,6 +155,321 @@
       "text": [
         {
           "insert": "The section gives the token, layout and code-structure rules, how an app consumes the package, how to migrate an app, and which apps use it."
+        }
+      ],
+      "children": []
+    },
+    "h-stacks": {
+      "id": "h-stacks",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "Two Stacks"
+        }
+      ],
+      "children": []
+    },
+    "stacks-lead": {
+      "id": "stacks-lead",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "React apps and Effect UI apps share the tokens and the CSS while both stacks run side by side during the port. The tokens and the CSS need no change for Effect UI. Effect UI apps also need a styled component layer, because "
+        },
+        {
+          "insert": "@effect/ui-kit",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " ships behavior and no styles."
+        }
+      ],
+      "children": []
+    },
+    "stacks-holds": {
+      "id": "stacks-holds",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "What both stacks share",
+          "attributes": {
+            "bold": true
+          }
+        }
+      ],
+      "children": [
+        "stacks-holds-1",
+        "stacks-holds-2",
+        "stacks-holds-3"
+      ]
+    },
+    "stacks-holds-1": {
+      "id": "stacks-holds-1",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "The build compiles "
+        },
+        {
+          "insert": "tokens/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " to 721 "
+        },
+        {
+          "insert": "--ds-*",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " custom properties in "
+        },
+        {
+          "insert": "dist/css/tokens.css",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": "."
+        }
+      ],
+      "children": []
+    },
+    "stacks-holds-2": {
+      "id": "stacks-holds-2",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "css/layout.css",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " holds 828 lines of shell and layout CSS, and "
+        },
+        {
+          "insert": "fonts/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " holds 7 font files."
+        }
+      ],
+      "children": []
+    },
+    "stacks-holds-3": {
+      "id": "stacks-holds-3",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "An Effect UI view sets the same "
+        },
+        {
+          "insert": "ds-*",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " classes through its "
+        },
+        {
+          "insert": "h",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " builder, such as "
+        },
+        {
+          "insert": "h.div.class(\"ds-shell\")",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ". "
+        },
+        {
+          "insert": "Consume",
+          "attributes": {
+            "reference": {
+              "kind": "doc",
+              "path": "30-guide/40-consume"
+            }
+          }
+        },
+        {
+          "insert": " shows the wiring, which is the same for both stacks."
+        }
+      ],
+      "children": []
+    },
+    "stacks-changes": {
+      "id": "stacks-changes",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "What Effect UI adds",
+          "attributes": {
+            "bold": true
+          }
+        }
+      ],
+      "children": [
+        "stacks-changes-1",
+        "stacks-changes-2",
+        "stacks-changes-3",
+        "stacks-changes-4",
+        "stacks-changes-5"
+      ]
+    },
+    "stacks-changes-1": {
+      "id": "stacks-changes-1",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "templates/effect-ui-app-shell/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " holds the 9 shell components of "
+        },
+        {
+          "insert": "templates/react-app-shell/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " as Effect UI Components in "
+        },
+        {
+          "insert": ".ts",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " files. The pilot reruns the 12 pixel comparisons against the React template."
+        }
+      ],
+      "children": []
+    },
+    "stacks-changes-2": {
+      "id": "stacks-changes-2",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "lint:apps",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " accepts the "
+        },
+        {
+          "insert": ".ts",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " Component layout and keeps every React rule. "
+        },
+        {
+          "insert": "Code Structure",
+          "attributes": {
+            "reference": {
+              "kind": "doc",
+              "path": "30-guide/30-code-structure"
+            }
+          }
+        },
+        {
+          "insert": " shows the layout."
+        }
+      ],
+      "children": []
+    },
+    "stacks-changes-3": {
+      "id": "stacks-changes-3",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "The styled component layer wraps the "
+        },
+        {
+          "insert": "@effect/ui-kit",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " parts for dialogs, menus, popovers, comboboxes, tooltips and toasts, styled with the tokens. The pilot builds the first 5: Dialog, Combobox, Menu, Toast and Tooltip."
+        }
+      ],
+      "children": []
+    },
+    "stacks-changes-4": {
+      "id": "stacks-changes-4",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "@effect/ui-kit",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " covers all of Base UI, from the team behind Radix, so most Radix props map closely to a wrapper prop."
+        }
+      ],
+      "children": []
+    },
+    "stacks-changes-5": {
+      "id": "stacks-changes-5",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "Icons come from an "
+        },
+        {
+          "insert": "Icon(h, name)",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " helper over the lucide icon data."
         }
       ],
       "children": []
