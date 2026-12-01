@@ -19,8 +19,9 @@ metadata:
 
 ## Build a New App or Screen
 
-1. Use the app shell in the docs page `docs/30-guide/20-layout`: a collapsible left sidebar (`⌘\` toggles it and the state persists), a topbar with the page title and actions, content in lanes, and an optional inspector. Start from `templates/react-app-shell/` for React, or from the markup in `docs/30-guide/20-layout`.
-2. Organize code by vertical slice, as the docs page `docs/30-guide/30-code-structure` describes. Every component is a folder, `_components/<Name>/index.tsx`. Its parts go in its own `_components/`. Keep breaking components down. Move shared code up to the nearest common ancestor.
+1. Use the app shell in the docs page `docs/30-guide/20-layout`: a collapsible left sidebar (`⌘\` toggles it and the state persists), a topbar with the page title and actions, content in lanes, and an optional inspector. Start from `templates/effect-ui-app-shell/` for an Effect UI app, `templates/react-app-shell/` for a React app during the port, or from the markup in `docs/30-guide/20-layout`.
+2. Organize code by vertical slice, as the docs page `docs/30-guide/30-code-structure` describes. In a React app, every component is a folder, `_components/<Name>/index.tsx`. Its parts go in its own `_components/`. Keep breaking components down. Move shared code up to the nearest common ancestor. An Effect UI Component is one `.ts` file, `<Name>.ts`, as the `effect-patterns` skill describes.
+3. React and Effect UI apps import the same tokens and CSS, unchanged, while both stacks run.
 
 ## Change the Look
 

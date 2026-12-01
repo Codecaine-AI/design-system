@@ -375,6 +375,34 @@ describe("shell", () => {
   });
 });
 
+describe("two stacks: React and Effect UI", () => {
+  // connected is the React layout (_components/<Name>/index.tsx); effect-ui is the Effect UI layout
+  // (components/AppShell.ts, kit/, pages/notes/, notes/components/, #components/* subpath imports).
+  test("an app of each layout passes every check at pass 3", () => {
+    for (const app of ["connected", "effect-ui"]) {
+      const [report] = lint(ws, ds, [app]).apps;
+      expect({ app, failed: report.checks.filter((c) => c.status === "fail").map((c) => [c.id, messages(c.violations)]) }).toEqual({ app, failed: [] });
+      expect(report.ok).toBe(true);
+    }
+  });
+
+  test("an Effect UI shell counts only when a reachable Component calls it with its h", () => {
+    expect(check("effect-ui-unrendered", "shell").violations).toEqual([
+      at("apps/effect-ui-unrendered/src/App.ts", 3, "imports AppShell from apps/effect-ui-unrendered/src/components/AppShell.ts but never renders it"),
+    ]);
+  });
+
+  test("an Effect UI Component file sits in components/, kit/ or pages/ under its PascalCase name and defines one Component", () => {
+    // Not flagged: App.ts and main.ts (entries), _components/Card/index.ts, views/Card.ts (a view function).
+    expectExactly(check("effect-ui-wrong", "structure").violations, [
+      at("apps/effect-ui-wrong/src/domain/Badge.ts", 0, "Effect UI Component file outside a components/, kit/ or pages/ folder; move it to components/Badge.ts"),
+      at("apps/effect-ui-wrong/src/components/copy-button.ts", 0, "Effect UI Component file copy-button.ts is not PascalCase; name it CopyButton.ts"),
+      at("apps/effect-ui-wrong/src/components/Pair.ts", 0, "defines 2 Effect UI Components; a Component file defines one Component"),
+      at("apps/effect-ui-wrong/src/_components/Card/Extra.ts", 0, "component file Extra.ts in Card/; a component folder renders one component from index.ts"),
+    ]);
+  });
+});
+
 describe("structure", () => {
   test("a flat component, a loose _components/ file and a 401-line file are violations in an app", () => {
     expectExactly(check("unconnected", "structure").violations, [
