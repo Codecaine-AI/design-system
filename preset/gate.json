@@ -1,0 +1,8 @@
+{
+  "lane": "effect",
+  "exclude": ["templates", "test/fixtures"],
+  "reason": {
+    "templates": "The React app shell template is the UI unit; it stays on React until its UI batch (5.6)",
+    "test/fixtures": "Sample app, codemod and runner inputs that the lint, codemod and runner tests read as data; they hold the bad code the checks must catch"
+  }
+}
