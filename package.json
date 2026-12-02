@@ -8,6 +8,9 @@
   },
   "description": "One look for every Codecaine and Lascari AI app: design tokens (CSS, Tailwind v4, JS, JSON), layout CSS and the style guide.",
   "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
     ".": {
       "types": "./dist/js/index.d.ts",
