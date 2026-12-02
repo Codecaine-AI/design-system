@@ -4,8 +4,12 @@
  *   envSetting(name)   the variable's value, or undefined when it is unset or empty
  *
  * Config reads an empty variable as unset, so a tool treats `X=` like no X.
+ *
+ * Each read uses a fresh env ConfigProvider. The default provider snapshots process.env at its first
+ * lookup and never sees a later change (a test that sets PLAYWRIGHT_BROWSERS_PATH, a tool that sets a
+ * variable before it reads it), so a process-wide default would read stale values.
  */
-import { Config, Effect, Option } from "effect";
+import { Config, ConfigProvider, Effect, Option } from "effect";
 
 /** The value of the environment variable `name`, or undefined when it is unset or empty. */
 export const envSettingEffect = (name: string): Effect.Effect<string | undefined> =>
@@ -14,6 +18,7 @@ export const envSettingEffect = (name: string): Effect.Effect<string | undefined
     Config.map(Option.getOrUndefined),
     Effect.map((value) => (value === "" ? undefined : value)),
     Effect.orElseSucceed(() => undefined),
+    Effect.provideServiceEffect(ConfigProvider.ConfigProvider, Effect.sync(() => ConfigProvider.fromEnv())),
   );
 
 /** envSettingEffect for synchronous callers. */
