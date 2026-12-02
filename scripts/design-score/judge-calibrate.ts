@@ -29,28 +29,34 @@ import { dirname, join, resolve } from "node:path";
 
 import { DESIGN_SYSTEM_ROOT } from "../lib/registry";
 import { judgeRules, LOOK, ruleLines } from "./judge";
+import { Schema, Effect, Data } from "effect"
 
-export interface CalibrationItem {
-  q: number;
-  kind: "still" | "motion";
-  split: "tune" | "held-out";
-  good: 1 | 2;
-  poster?: string;
-  clip?: string;
+/** A failure of judge-calibrate.ts: the message names what went wrong. */
+class JudgeCalibrateError extends Data.TaggedError("JudgeCalibrateError")<{ readonly message: string }> {}
+
+export const CalibrationItem = Schema.Struct({
+  q: Schema.mutableKey(Schema.Number),
+  kind: Schema.mutableKey(Schema.Literals(["still", "motion"])),
+  split: Schema.mutableKey(Schema.Literals(["tune", "held-out"])),
+  good: Schema.mutableKey(Schema.Literals([1, 2])),
+  poster: Schema.mutableKey(Schema.optional(Schema.String)),
+  clip: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Poster pixels: the top of the answer bar, and the first row kept. */
-  barTop: number;
-  top?: number;
-  frames?: number;
-  windows?: Record<"1" | "2", [number, number]>;
-  layout?: "same";
-  visible?: boolean;
-  rules: string[];
-  differs: string;
-}
+  barTop: Schema.mutableKey(Schema.Number),
+  top: Schema.mutableKey(Schema.optional(Schema.Number)),
+  frames: Schema.mutableKey(Schema.optional(Schema.Number)),
+  windows: Schema.mutableKey(Schema.optional(Schema.Record(Schema.Literals(["1", "2"]), Schema.mutableKey(Schema.mutable(Schema.Tuple([Schema.Number, Schema.Number])))))),
+  layout: Schema.mutableKey(Schema.optional(Schema.Literal("same"))),
+  visible: Schema.mutableKey(Schema.optional(Schema.Boolean)),
+  rules: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  differs: Schema.mutableKey(Schema.String)
+})
+export type CalibrationItem = typeof CalibrationItem.Type
 
-export interface Manifest {
-  items: CalibrationItem[];
-}
+export const Manifest = Schema.Struct({
+  items: Schema.mutableKey(Schema.mutable(Schema.Array(CalibrationItem)))
+})
+export type Manifest = typeof Manifest.Type
 
 export const MANIFEST_PATH = join(import.meta.dir, "judge-calibration.json");
 
@@ -58,10 +64,12 @@ export function loadManifest(path = MANIFEST_PATH): Manifest {
   return JSON.parse(readFileSync(path, "utf8")) as Manifest;
 }
 
-export type Order = "AB" | "BA";
+export const Order = Schema.Literals(["AB", "BA"])
+export type Order = typeof Order.Type
 export const BETTER = ["A", "B", "same", "unsure"] as const;
 export type Better = (typeof BETTER)[number];
 
+// PairVerdict stays a TypeScript type: it uses Better, which stays a TypeScript type.
 export interface PairVerdict {
   better: Better;
   rule: string;
@@ -77,46 +85,50 @@ export function picked(order: Order, better: Better): 1 | 2 | null {
 /** An opaque, stable pair id: it shows neither the question nor the order. */
 export const pairId = (q: number, order: Order) => "p" + createHash("sha256").update(`issue-20-q${q}-${order}`).digest("hex").slice(0, 6);
 
-export interface Pair {
-  id: string;
-  q: number;
-  order: Order;
-}
+export const Pair = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
+  q: Schema.mutableKey(Schema.Number),
+  order: Schema.mutableKey(Order)
+})
+export type Pair = typeof Pair.Type
 
 /** Both orders of each item, in id order (a fixed shuffle). */
 export function pairsOf(items: CalibrationItem[]): Pair[] {
   return items.flatMap((i) => (["AB", "BA"] as const).map((order) => ({ id: pairId(i.q, order), q: i.q, order }))).sort((a, b) => a.id.localeCompare(b.id));
 }
 
-const ffmpeg = (args: string[]) => {
-  const res = Bun.spawnSync(["ffmpeg", "-v", "error", "-y", ...args]);
-  if (res.exitCode !== 0) throw new Error(`ffmpeg ${args.join(" ")}: ${res.stderr.toString().trim()}`);
-};
+const ffmpeg = (args: string[]): void =>
+  Effect.runSync(Effect.gen(function* () {
+    const res = Bun.spawnSync(["ffmpeg", "-v", "error", "-y", ...args]);
+    if (res.exitCode !== 0) return yield* new JudgeCalibrateError({ message: `ffmpeg ${args.join(" ")}: ${res.stderr.toString().trim()}` });
+  }));
 
 /** Writes one option's input image (a poster half or a strip of clip frames) and returns its path. */
 export function buildInput(item: CalibrationItem, option: 1 | 2, media: string, outDir: string): string {
-  const out = join(outDir, `q${String(item.q).padStart(2, "0")}-${option}.png`);
-  const top = item.top ?? 0;
-  // The number badge sits in the top-left corner of each half, unless the crop starts below it.
-  const mask = (s: number) => (top < 84 && item.layout !== "same" ? `,drawbox=x=0:y=0:w=${96 * s}:h=${96 * s}:color=white:t=fill` : "");
-  if (item.poster) {
-    const src = join(media, item.poster);
-    if (!existsSync(src)) throw new Error(`missing ${src}`);
-    const crop = item.layout === "same" ? `crop=1344:${item.barTop - top}:0:${top}` : `crop=672:${item.barTop - top}:${option === 1 ? 0 : 672}:${top}`;
-    ffmpeg(["-i", src, "-vf", crop + mask(1), "-frames:v", "1", out]);
+  return Effect.runSync(Effect.gen(function* () {
+    const out = join(outDir, `q${String(item.q).padStart(2, "0")}-${option}.png`);
+    const top = item.top ?? 0;
+    // The number badge sits in the top-left corner of each half, unless the crop starts below it.
+    const mask = (s: number) => (top < 84 && item.layout !== "same" ? `,drawbox=x=0:y=0:w=${96 * s}:h=${96 * s}:color=white:t=fill` : "");
+    if (item.poster) {
+      const src = join(media, item.poster);
+      if (!existsSync(src)) return yield* new JudgeCalibrateError({ message: `missing ${src}` });
+      const crop = item.layout === "same" ? `crop=1344:${item.barTop - top}:0:${top}` : `crop=672:${item.barTop - top}:${option === 1 ? 0 : 672}:${top}`;
+      ffmpeg(["-i", src, "-vf", crop + mask(1), "-frames:v", "1", out]);
+      return out;
+    }
+    const src = join(media, item.clip!);
+    if (!existsSync(src)) return yield* new JudgeCalibrateError({ message: `missing ${src}` });
+    const [t0, t1] = item.windows![String(option) as "1" | "2"];
+    const n = item.frames ?? 6;
+    const cols = Math.min(n, 4);
+    const rows = Math.ceil(n / cols);
+    // Clips are half the poster's size.
+    const crop = `crop=336:${Math.round((item.barTop - top) / 2)}:${option === 1 ? 0 : 336}:${Math.round(top / 2)}`;
+    const vf = `fps=${n / (t1 - t0)},${crop}${top < 84 ? ",drawbox=x=0:y=0:w=48:h=48:color=white:t=fill" : ""},tile=${cols}x${rows}:padding=8:color=0x9a9a9a`;
+    ffmpeg(["-ss", String(t0), "-t", String(t1 - t0), "-i", src, "-vf", vf, "-frames:v", "1", out]);
     return out;
-  }
-  const src = join(media, item.clip!);
-  if (!existsSync(src)) throw new Error(`missing ${src}`);
-  const [t0, t1] = item.windows![String(option) as "1" | "2"];
-  const n = item.frames ?? 6;
-  const cols = Math.min(n, 4);
-  const rows = Math.ceil(n / cols);
-  // Clips are half the poster's size.
-  const crop = `crop=336:${Math.round((item.barTop - top) / 2)}:${option === 1 ? 0 : 336}:${Math.round(top / 2)}`;
-  const vf = `fps=${n / (t1 - t0)},${crop}${top < 84 ? ",drawbox=x=0:y=0:w=48:h=48:color=white:t=fill" : ""},tile=${cols}x${rows}:padding=8:color=0x9a9a9a`;
-  ffmpeg(["-ss", String(t0), "-t", String(t1 - t0), "-i", src, "-vf", vf, "-frames:v", "1", out]);
-  return out;
+  }));
 }
 
 // ---------------------------------------------------------------------------------------------- pack
@@ -241,6 +253,7 @@ export function validatePairVerdicts(json: unknown, pairIds: string[], ruleIds: 
   return { pairs: errors.length ? {} : pairs, errors };
 }
 
+// ItemResult stays a TypeScript type: it uses `CalibrationItem["kind"]`, which has no exact Schema.
 export interface ItemResult {
   q: number;
   kind: CalibrationItem["kind"];
@@ -254,10 +267,11 @@ export interface ItemResult {
   ruleMatch: boolean;
 }
 
-export interface Tally {
-  agreed: number;
-  total: number;
-}
+export const Tally = Schema.Struct({
+  agreed: Schema.mutableKey(Schema.Number),
+  total: Schema.mutableKey(Schema.Number)
+})
+export type Tally = typeof Tally.Type
 
 export function tally(results: ItemResult[], keep: (r: ItemResult) => boolean = () => true): Tally {
   const rows = results.filter(keep);

@@ -51,6 +51,7 @@ import { writeCompare } from "./report";
 import { AREAS } from "./score";
 import { runScore, selectPages } from "./run";
 import type { AppConfig } from "./types";
+import { envSetting } from "../lib/env";
 
 const argv = process.argv.slice(2);
 const flag = (name: string) => {
@@ -177,6 +178,7 @@ const jobs = Number(jobsArg);
 
 let running: RunningApp | null = null;
 let baseUrl = flag("--base-url") ?? config.baseUrl;
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 const cleanup = async () => {
   if (running) await running.stop().catch(() => undefined);
 };
@@ -189,7 +191,7 @@ try {
     if (!config.registryApp) fail("give --base-url, or set baseUrl or registryApp in the config");
     const registry = validateLoadedRegistry(loadRegistry(REGISTRY_PATH), REGISTRY_PATH);
     // app-runner's records and logs stay outside any checkout (TOOLING_CONTRACT "Places").
-    const outDir = join(process.env.DS_RUN || join(tmpdir(), "ds-rollout"), "design-score", appId);
+    const outDir = join(envSetting("DS_RUN") || join(tmpdir(), "ds-rollout"), "design-score", appId);
     await cleanupRuns(outDir).catch(() => undefined);
     console.error(`[design:score] starting ${config.registryApp} with app-runner`);
     running = await startApp(getApp(registry, config.registryApp!), { root, outDir, registry });

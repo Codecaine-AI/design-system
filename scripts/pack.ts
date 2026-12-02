@@ -50,9 +50,12 @@ import { basename, dirname, isAbsolute, join, posix } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { ROOT, staleFiles, TokenError } from "./build.ts";
 import { OWNER_TREE } from "./lib/owner.ts";
-import { canonicalPath, isWithin, realHome, safeOutputPath, safeTempBase, UnsafePathError } from "./lib/safe-paths.ts";
+import { canonicalPath, isWithin, realHomeEffect, safeOutputPathEffect, safeTempBase, safeTempBaseEffect } from "./lib/safe-paths.ts";
 import { packPolicy, sandboxCommand, SandboxUnavailable } from "./lib/sandbox.ts";
 import { SYSTEM_PATH } from "./lib/system-bin.ts";
+import { Console, Data, Effect, Schema } from "effect";
+import { envSettingEffect } from "./lib/env.ts";
+import { thrown } from "./lib/thrown.ts";
 
 /** Every path in an npm-packed tgz starts with this folder. */
 export const TGZ_ROOT = "package/";
@@ -75,15 +78,15 @@ export const REQUIRED_ENTRIES = [
 export const FORBIDDEN_DIRS = ["test/", "scripts/", "verification/", "apps/", "prompts/", "skill/"];
 export const FORBIDDEN_FILES = ["apps.json"];
 
-export class PackError extends Error {
-  constructor(
-    message: string,
-    readonly problems: string[] = [],
-  ) {
-    super(problems.length ? `${message}\n${problems.map((p) => `  ${p}`).join("\n")}` : message);
-    this.name = "PackError";
+/** Pack refused or failed: `summary`, then one indented line per problem. */
+export class PackError extends Data.TaggedError("PackError")<{ readonly summary: string; readonly problems: string[] }> {
+  override get message(): string {
+    return this.problems.length ? `${this.summary}\n${this.problems.map((p) => `  ${p}`).join("\n")}` : this.summary;
   }
 }
+
+/** A tgz pack cannot read: a malformed tar, pax record or gzip stream. */
+class TarError extends Data.TaggedError("TarError")<{ readonly message: string }> {}
 
 // ---------------------------------------------------------------------------
 // Reading a tgz
@@ -101,9 +104,9 @@ function field(bytes: Uint8Array, start: number, length: number): string {
 
 /** A numeric header field: octal text, or GNU base-256 when the high bit of the first byte is set. */
 function numeric(bytes: Uint8Array, start: number, length: number): number {
-  if (bytes[start] & 0x80) {
-    let value = bytes[start] & 0x7f;
-    for (let i = start + 1; i < start + length; i++) value = value * 256 + bytes[i];
+  if (bytes[start]! & 0x80) {
+    let value = bytes[start]! & 0x7f;
+    for (let i = start + 1; i < start + length; i++) value = value * 256 + bytes[i]!;
     return value;
   }
   const text = field(bytes, start, length).trim();
@@ -113,79 +116,82 @@ function numeric(bytes: Uint8Array, start: number, length: number): number {
 /** The header checksum: the byte sum with the checksum field itself counted as eight spaces. */
 function checksumOk(header: Uint8Array): boolean {
   let sum = 0;
-  for (let i = 0; i < BLOCK; i++) sum += i >= 148 && i < 156 ? 0x20 : header[i];
+  for (let i = 0; i < BLOCK; i++) sum += (i >= 148 && i < 156 ? 0x20 : header[i])!;
   return sum === numeric(header, 148, 8);
 }
 
 /** pax extended header records: `<length> <key>=<value>\n`, where length counts the whole record in bytes. */
 function paxRecords(data: Uint8Array): Map<string, string> {
-  const records = new Map<string, string>();
-  let pos = 0;
-  while (pos < data.length) {
-    const space = data.indexOf(0x20, pos);
-    const length = space === -1 ? Number.NaN : Number.parseInt(utf8.decode(data.subarray(pos, space)), 10);
-    if (!(length > 0) || pos + length > data.length) throw new Error(`malformed pax record at byte ${pos}`);
-    const record = utf8.decode(data.subarray(space + 1, pos + length - 1));
-    const eq = record.indexOf("=");
-    if (eq !== -1) records.set(record.slice(0, eq), record.slice(eq + 1));
-    pos += length;
-  }
-  return records;
+  return Effect.runSync(Effect.gen(function* () {
+    const records = new Map<string, string>();
+    let pos = 0;
+    while (pos < data.length) {
+      const space = data.indexOf(0x20, pos);
+      const length = space === -1 ? Number.NaN : Number.parseInt(utf8.decode(data.subarray(pos, space)), 10);
+      if (!(length > 0) || pos + length > data.length) return yield* new TarError({ message: `malformed pax record at byte ${pos}` });
+      const record = utf8.decode(data.subarray(space + 1, pos + length - 1));
+      const eq = record.indexOf("=");
+      if (eq !== -1) records.set(record.slice(0, eq), record.slice(eq + 1));
+      pos += length;
+    }
+    return records;
+  }));
 }
 
 /** Regular files in an uncompressed tar, path -> bytes. Directories and links are skipped. */
 export function readTar(tar: Uint8Array): Map<string, Uint8Array> {
-  const files = new Map<string, Uint8Array>();
-  const global = new Map<string, string>();
-  let pax: Map<string, string> | null = null;
-  let longName: string | null = null;
-  let offset = 0;
-  while (offset + BLOCK <= tar.length) {
-    const header = tar.subarray(offset, offset + BLOCK);
-    if (header.every((byte) => byte === 0)) break; // end-of-archive marker
-    if (!checksumOk(header)) throw new Error(`bad tar header checksum at byte ${offset}`);
-    const type = header[156] === 0 ? "0" : String.fromCharCode(header[156]);
-    const paxSize = pax?.get("size"); // set only for the entry after an "x" header
-    const size = paxSize !== undefined ? Number(paxSize) : numeric(header, 124, 12);
-    const start = offset + BLOCK;
-    if (start + size > tar.length) throw new Error(`tar entry at byte ${offset} runs past the end of the archive`);
-    const data = tar.subarray(start, start + size);
-    offset = start + Math.ceil(size / BLOCK) * BLOCK;
+  return Effect.runSync(Effect.gen(function* () {
+    const files = new Map<string, Uint8Array>();
+    const global = new Map<string, string>();
+    let pax: Map<string, string> | null = null;
+    let longName: string | null = null;
+    let offset = 0;
+    while (offset + BLOCK <= tar.length) {
+      const header = tar.subarray(offset, offset + BLOCK);
+      if (header.every((byte) => byte === 0)) break; // end-of-archive marker
+      if (!checksumOk(header)) return yield* new TarError({ message: `bad tar header checksum at byte ${offset}` });
+      const type = header[156] === 0 ? "0" : String.fromCharCode(header[156]!);
+      const paxSize = pax?.get("size"); // set only for the entry after an "x" header
+      const size = paxSize !== undefined ? Number(paxSize) : numeric(header, 124, 12);
+      const start = offset + BLOCK;
+      if (start + size > tar.length) return yield* new TarError({ message: `tar entry at byte ${offset} runs past the end of the archive` });
+      const data = tar.subarray(start, start + size);
+      offset = start + Math.ceil(size / BLOCK) * BLOCK;
 
-    if (type === "x") {
-      pax = paxRecords(data);
-      continue;
+      if (type === "x") {
+        pax = paxRecords(data);
+        continue;
+      }
+      if (type === "g") {
+        for (const [key, value] of paxRecords(data)) global.set(key, value);
+        continue;
+      }
+      if (type === "L") {
+        longName = field(data, 0, data.length);
+        continue;
+      }
+      let name = field(header, 0, 100);
+      // POSIX ustar ("ustar\0") splits long paths into a 155-byte prefix; GNU ("ustar ") uses those bytes for other fields.
+      if (field(header, 257, 6) === "ustar") {
+        const prefix = field(header, 345, 155);
+        if (prefix) name = `${prefix}/${name}`;
+      }
+      name = pax?.get("path") ?? longName ?? global.get("path") ?? name;
+      if (type === "0" || type === "7") files.set(name, data.slice());
+      pax = null;
+      longName = null;
     }
-    if (type === "g") {
-      for (const [key, value] of paxRecords(data)) global.set(key, value);
-      continue;
-    }
-    if (type === "L") {
-      longName = field(data, 0, data.length);
-      continue;
-    }
-    let name = field(header, 0, 100);
-    // POSIX ustar ("ustar\0") splits long paths into a 155-byte prefix; GNU ("ustar ") uses those bytes for other fields.
-    if (field(header, 257, 6) === "ustar") {
-      const prefix = field(header, 345, 155);
-      if (prefix) name = `${prefix}/${name}`;
-    }
-    name = pax?.get("path") ?? longName ?? global.get("path") ?? name;
-    if (type === "0" || type === "7") files.set(name, data.slice());
-    pax = null;
-    longName = null;
-  }
-  return files;
+    return files;
+  }));
 }
 
 /** Regular files in a .tgz on disk, path (`package/...`) -> bytes. Throws with the path on a corrupt archive. */
 export function readTgz(path: string): Map<string, Uint8Array> {
-  try {
-    return readTar(gunzipSync(readFileSync(path)));
-  } catch (error) {
-    throw new Error(`${path}: ${(error as Error).message}`);
-  }
+  return Effect.runSync(readTgzEffect(path));
 }
+
+const readTgzEffect = (path: string): Effect.Effect<Map<string, Uint8Array>, TarError> =>
+  Effect.try({ try: () => readTar(gunzipSync(readFileSync(path))), catch: (error) => new TarError({ message: `${path}: ${(error as Error).message}` }) });
 
 export function sha256(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
@@ -193,9 +199,11 @@ export function sha256(bytes: Uint8Array): string {
 
 /** sha256 of the dist/css/tokens.css a packed tgz carries. Throws when it carries none. */
 export function tokensCssSha256(tgzPath: string): string {
-  const bytes = readTgz(tgzPath).get(TOKENS_CSS_ENTRY);
-  if (!bytes) throw new Error(`${tgzPath}: no ${TOKENS_CSS_ENTRY}`);
-  return sha256(bytes);
+  return Effect.runSync(Effect.gen(function* () {
+    const bytes = readTgz(tgzPath).get(TOKENS_CSS_ENTRY);
+    if (!bytes) return yield* new TarError({ message: `${tgzPath}: no ${TOKENS_CSS_ENTRY}` });
+    return sha256(bytes);
+  }));
 }
 
 // ---------------------------------------------------------------------------
@@ -232,8 +240,8 @@ export function tgzProblems(files: Map<string, Uint8Array>): string[] {
     const refs = [...utf8.decode(fontsCss).matchAll(/url\(\s*(["']?)([^"')]+)\1\s*\)/g)].map((m) => m[2]);
     if (!refs.length) problems.push(`${FONTS_CSS_ENTRY} references no font files`);
     for (const ref of refs) {
-      const path = posix.normalize(posix.join(posix.dirname(FONTS_CSS_ENTRY), ref));
-      if (/^[a-z][a-z0-9+.-]*:/i.test(ref) || !path.startsWith(TGZ_ROOT)) problems.push(`${FONTS_CSS_ENTRY} references ${ref}, outside the package`);
+      const path = posix.normalize(posix.join(posix.dirname(FONTS_CSS_ENTRY), ref!));
+      if (/^[a-z][a-z0-9+.-]*:/i.test(ref!) || !path.startsWith(TGZ_ROOT)) problems.push(`${FONTS_CSS_ENTRY} references ${ref}, outside the package`);
       else if (!files.has(path)) problems.push(`missing ${path} (referenced by ${FONTS_CSS_ENTRY})`);
     }
   }
@@ -273,33 +281,35 @@ export function defaultOutDir(env: NodeJS.ProcessEnv = process.env): string {
   return env.DS_RUN ? join(env.DS_RUN, "pack") : join(safeTempBase({ tmp: env.TMPDIR || tmpdir() }), "ds-rollout", "pack");
 }
 
-export interface PackOptions {
+export const PackOptions = Schema.Struct({
   /** Destination folder; created when missing. Default: defaultOutDir(). */
-  out?: string;
+  out: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The design-system checkout to pack. Default: the one this script runs from. */
-  root?: string;
+  root: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The owner's tree; tests pass a temp dir. Default OWNER_TREE. */
-  ownerTree?: string;
+  ownerTree: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The real home (its ~/.nvm is where npm and node may live); tests pass a temp dir. Default realHome(). */
-  home?: string;
+  home: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The PATH npm and node are resolved through. Default process.env.PATH. */
-  pathEnv?: string;
-}
+  pathEnv: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type PackOptions = typeof PackOptions.Type
 
 // ---------------------------------------------------------------------------
 // npm and node: resolved once, refused from a plantable place, run sandboxed
 // ---------------------------------------------------------------------------
 
 /** A tool found on PATH. */
-export interface ResolvedTool {
-  name: string;
+export const ResolvedTool = Schema.Struct({
+  name: Schema.mutableKey(Schema.String),
   /** The PATH entry it was found in, canonical. */
-  dir: string;
+  dir: Schema.mutableKey(Schema.String),
   /** `<entry>/<name>` as found. */
-  found: string;
+  found: Schema.mutableKey(Schema.String),
   /** Its real path (symlinks resolved): what runs. */
-  real: string;
-}
+  real: Schema.mutableKey(Schema.String)
+})
+export type ResolvedTool = typeof ResolvedTool.Type
 
 /**
  * Whether this user could replace `path`: it, or a directory on the way up to `/`, is owned by this user or
@@ -326,32 +336,42 @@ export function userWritable(path: string): boolean {
  * have planted it ahead of the nvm one. Also when PATH holds no `name`.
  */
 export function resolveTool(name: "npm" | "node", opts: { pathEnv: string; home: string }): ResolvedTool {
+  return Effect.runSync(resolveToolEffect(name, opts));
+}
+
+/** The real path of `found` when it is an executable regular file, else undefined. */
+function executableReal(found: string): string | undefined {
+  try {
+    if (!statSync(found).isFile()) return undefined;
+    accessSync(found, constants.X_OK);
+    return realpathSync(found);
+  } catch {
+    return undefined;
+  }
+}
+
+const resolveToolEffect = Effect.fn("resolveTool")(function* (name: "npm" | "node", opts: { pathEnv: string; home: string }) {
   const nvm = canonicalPath(join(opts.home, ".nvm"));
   const entries = opts.pathEnv.split(":").filter((entry) => isAbsolute(entry));
   const nvmEntry = entries.find((entry) => isWithin(entry, nvm));
   for (const entry of entries) {
     const found = join(entry, name);
-    let real: string;
-    try {
-      if (!statSync(found).isFile()) continue;
-      accessSync(found, constants.X_OK);
-      real = realpathSync(found);
-    } catch {
-      continue;
-    }
+    const real = executableReal(found);
+    if (real === undefined) continue;
     const dir = canonicalPath(entry);
     const trusted = (path: string) => isWithin(path, nvm) || !userWritable(path);
     if (!trusted(dir) || !trusted(real)) {
       const where = nvmEntry === undefined ? `PATH has no entry in the nvm dir ${nvm}` : entries.indexOf(entry) < entries.indexOf(nvmEntry) ? `before the nvm dir ${nvmEntry} on PATH` : `not the nvm dir ${nvmEntry}`;
-      throw new PackError(
+      return yield* packError(
         `design-system: refusing to run ${name}: the first ${name} on PATH is ${found}${real === found ? "" : ` (really ${real})`}, in a directory this user can write, ${where}. ` +
           `An unsandboxed process could have planted it there. Remove it, or put the nvm bin dir first on PATH; nothing packed`,
       );
     }
     return { name, dir, found, real };
   }
-  throw new PackError(`design-system: ${name} is not on PATH (absolute entries); nothing packed`);
-}
+  return yield* packError(`design-system: ${name} is not on PATH (absolute entries); nothing packed`);
+});
+
 
 /** Whether `file` is a script node runs (`.js`, or a `#!` line naming node): npm-cli.js is one. */
 function nodeScript(file: string): boolean {
@@ -381,11 +401,16 @@ export function npmCommand(npm: ResolvedTool, node: ResolvedTool): { argv: strin
  * vendoring flow); a checkout outside it (the rollout mirror) is refused any destination in the owner's
  * tree, directly or through a symlink, case variant or firmlink spelling. Throws UnsafePathError.
  */
-export function packOutput(dest: string, opts: { root?: string; ownerTree?: string } = {}): string {
+export function packOutput(dest: string, opts: { root?: string; ownerTree?: string | undefined } = {}): string {
+  return Effect.runSync(packOutputEffect(dest, opts));
+}
+
+const packOutputEffect = (dest: string, opts: { root?: string; ownerTree?: string | undefined }) => {
   const ownerTree = opts.ownerTree ?? OWNER_TREE;
   const ownerCheckout = isWithin(opts.root ?? ROOT, ownerTree);
-  return safeOutputPath(dest, { label: "pack --out", ownerTree, ...(ownerCheckout ? { root: ownerTree } : {}) });
-}
+  return safeOutputPathEffect(dest, { label: "pack --out", ownerTree, ...(ownerCheckout ? { root: ownerTree } : {}) });
+};
+
 
 /** Temp homes npmEnv made; removed when the process exits. */
 const npmHomes: string[] = [];
@@ -429,14 +454,15 @@ export function npmEnv(from: NodeJS.ProcessEnv = process.env, base: string = saf
   };
 }
 
-export interface PackResult {
+export const PackResult = Schema.Struct({
   /** Absolute path of the tgz. */
-  tgz: string;
+  tgz: Schema.mutableKey(Schema.String),
   /** sha256 of the dist/css/tokens.css bytes inside the tgz. */
-  tokensCssSha256: string;
+  tokensCssSha256: Schema.mutableKey(Schema.String),
   /** The tgz was already there with exactly these files and bytes (extracted), so nothing was written. */
-  unchanged: boolean;
-}
+  unchanged: Schema.mutableKey(Schema.Boolean)
+})
+export type PackResult = typeof PackResult.Type
 
 /**
  * Builds-checks, packs and verifies. Throws PackError when anything fails, and when `out` already holds a
@@ -444,63 +470,75 @@ export interface PackResult {
  * Throws UnsafePathError before creating anything when the destination (packOutput) or the temp base
  * (safeTempBase: TMPDIR inside the owner's tree, the home itself, ~/Library or a credential store) is refused.
  */
-export async function pack(opts: PackOptions = {}): Promise<PackResult> {
-  const root = opts.root ?? ROOT;
-  let stale: string[];
-  try {
-    stale = staleFiles(root);
-  } catch (error) {
-    if (error instanceof TokenError) throw new PackError("design-system: the tokens do not build; nothing packed:", error.problems);
-    throw error;
-  }
-  if (stale.length) throw new PackError("design-system: build outputs are stale (run `bun run build`); nothing packed:", stale);
+export function pack(opts: PackOptions = {}): Promise<PackResult> {
+  return Effect.runPromise(packEffect(opts));
+}
 
-  const home = opts.home ?? realHome();
+/** PackError with `problems` listed under the summary. */
+const packError = (summary: string, problems: string[] = []) => new PackError({ summary, problems });
+
+const packEffect = Effect.fn("pack")(function* (opts: PackOptions) {
+  const root = opts.root ?? ROOT;
+  // The token build is plain TypeScript (scripts/build.ts): it throws TokenError, any other error is a defect.
+  const stale = yield* Effect.try({ try: () => staleFiles(root), catch: thrown }).pipe(
+    Effect.catch(({ cause: error }) =>
+      error instanceof TokenError ? Effect.fail(packError("design-system: the tokens do not build; nothing packed:", error.problems)) : Effect.die(error),
+    ),
+  );
+  if (stale.length) return yield* packError("design-system: build outputs are stale (run `bun run build`); nothing packed:", stale);
+
+  const home = opts.home ?? (yield* realHomeEffect);
   // Before anything is created: a planted npm or node refuses the pack.
-  const pathEnv = opts.pathEnv ?? process.env.PATH ?? "";
-  const tools = { npm: resolveTool("npm", { pathEnv, home }), node: resolveTool("node", { pathEnv, home }) };
-  const out = packOutput(opts.out ?? defaultOutDir(), { root, ownerTree: opts.ownerTree });
-  const base = safeTempBase({ ownerTree: opts.ownerTree, home });
+  const pathEnv = opts.pathEnv ?? (yield* envSettingEffect("PATH")) ?? "";
+  const tools = { npm: yield* resolveToolEffect("npm", { pathEnv, home }), node: yield* resolveToolEffect("node", { pathEnv, home }) };
+  const out = yield* packOutputEffect(opts.out ?? defaultOutDir(), { root, ownerTree: opts.ownerTree });
+  const base = yield* safeTempBaseEffect({ ownerTree: opts.ownerTree, home });
   mkdirSync(out, { recursive: true });
   // npm writes into a private folder, so a tgz already in `out` is never overwritten by npm itself.
-  const staging = mkdtempSync(join(base, "ds-pack-"));
+  return yield* Effect.acquireUseRelease(
+    Effect.sync(() => mkdtempSync(join(base, "ds-pack-"))),
+    (staging) => Effect.flatMap(npmPack(root, staging, base, { ...tools, home, ownerTree: opts.ownerTree }), (staged) => place(staged, out, root)),
+    (staging) => Effect.sync(() => rmSync(staging, { recursive: true, force: true })),
+  );
+});
+
+/** Runs `npm pack` from the package root into `dest`, inside the sandbox (packPolicy). Returns the path of the tgz it wrote. */
+const npmPack = Effect.fn("npmPack")(function* (root: string, dest: string, base: string, tools: { npm: ResolvedTool; node: ResolvedTool; home: string; ownerTree?: string | undefined }) {
+  const { argv, path } = npmCommand(tools.npm, tools.node);
+  const env = npmEnv(process.env, base, path);
+  const command = yield* Effect.try({
+    try: () =>
+      sandboxCommand(packPolicy({ packageRoot: root, staging: dest, npmHome: env.HOME!, home: tools.home, ownerTree: tools.ownerTree }), [
+        ...argv,
+        "pack",
+        "--ignore-scripts",
+        "--pack-destination",
+        dest,
+        "--json",
+      ]),
+    catch: thrown,
+  }).pipe(
+    Effect.catch(({ cause: error }) =>
+      error instanceof SandboxUnavailable ? Effect.fail(packError(`design-system: npm runs only inside the OS sandbox: ${error.message}; nothing packed`)) : Effect.die(error),
+    ),
+  );
+  const npm = spawnSync(command[0]!, command.slice(1), { cwd: root, encoding: "utf8", env });
+  if (npm.error) return yield* packError(`design-system: could not run npm: ${npm.error.message}`);
+  if (npm.status !== 0) return yield* packError(`design-system: npm pack exited ${npm.status}:\n${npm.stderr.trim()}`);
+  const filename = packedFileName(npm.stdout);
+  if (typeof filename !== "string") return yield* packError(`design-system: npm pack printed no file name:\n${npm.stdout.trim()}`);
+  return join(dest, filename);
+});
+
+/** The file name `npm pack --json` printed, or undefined when its output is not that JSON. */
+function packedFileName(stdout: string): unknown {
   try {
-    return place(npmPack(root, staging, base, { ...tools, home, ownerTree: opts.ownerTree }), out, root);
-  } finally {
-    rmSync(staging, { recursive: true, force: true });
+    return (JSON.parse(stdout) as Array<{ filename?: unknown }>)[0]?.filename;
+  } catch {
+    return undefined;
   }
 }
 
-/** Runs `npm pack` from the package root into `dest`, inside the sandbox (packPolicy). Returns the path of the tgz it wrote. */
-function npmPack(root: string, dest: string, base: string, tools: { npm: ResolvedTool; node: ResolvedTool; home: string; ownerTree?: string }): string {
-  const { argv, path } = npmCommand(tools.npm, tools.node);
-  const env = npmEnv(process.env, base, path);
-  let command: string[];
-  try {
-    command = sandboxCommand(packPolicy({ packageRoot: root, staging: dest, npmHome: env.HOME!, home: tools.home, ownerTree: tools.ownerTree }), [
-      ...argv,
-      "pack",
-      "--ignore-scripts",
-      "--pack-destination",
-      dest,
-      "--json",
-    ]);
-  } catch (error) {
-    if (error instanceof SandboxUnavailable) throw new PackError(`design-system: npm runs only inside the OS sandbox: ${error.message}; nothing packed`);
-    throw error;
-  }
-  const npm = spawnSync(command[0]!, command.slice(1), { cwd: root, encoding: "utf8", env });
-  if (npm.error) throw new PackError(`design-system: could not run npm: ${npm.error.message}`);
-  if (npm.status !== 0) throw new PackError(`design-system: npm pack exited ${npm.status}:\n${npm.stderr.trim()}`);
-  let filename: unknown;
-  try {
-    filename = (JSON.parse(npm.stdout) as Array<{ filename?: unknown }>)[0]?.filename;
-  } catch {
-    // reported below
-  }
-  if (typeof filename !== "string") throw new PackError(`design-system: npm pack printed no file name:\n${npm.stdout.trim()}`);
-  return join(dest, filename);
-}
 
 /**
  * Whether two tgz file maps hold the same regular files with the same bytes. Compares what an install
@@ -521,36 +559,48 @@ export function sameEntries(a: Map<string, Uint8Array>, b: Map<string, Uint8Arra
  * different content (or a file that is no readable tgz) refuses, because an app's lockfile pins the old bytes
  * by integrity (consume.md: repack after a token change).
  */
-function place(staged: string, out: string, root: string): PackResult {
+const place = Effect.fn("place")(function* (staged: string, out: string, root: string) {
   const tgz = join(out, basename(staged));
-  const files = readTgz(staged);
+  const files = yield* readTgzEffect(staged);
   const problems = tgzProblems(files);
   const packed = files.get(TOKENS_CSS_ENTRY);
   if (packed && sha256(packed) !== sha256(readFileSync(join(root, "dist/css/tokens.css")))) {
     problems.push(`${TOKENS_CSS_ENTRY} differs from dist/css/tokens.css (it changed while packing)`);
   }
-  if (problems.length || !packed) throw new PackError(`design-system: the packed ${basename(tgz)} is incomplete; nothing written to ${out}:`, problems);
+  if (problems.length || !packed) return yield* packError(`design-system: the packed ${basename(tgz)} is incomplete; nothing written to ${out}:`, problems);
 
   const result = { tgz, tokensCssSha256: sha256(packed) };
-  try {
-    // COPYFILE_EXCL: the existence check and the create are one step, so a file that appears meanwhile is not replaced either.
-    copyFileSync(staged, tgz, constants.COPYFILE_EXCL);
-    return { ...result, unchanged: false };
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw new PackError(`design-system: could not write ${tgz}: ${(error as Error).message}`);
-  }
-  let existing: Map<string, Uint8Array> | null = null;
-  try {
-    if (lstatSync(tgz).isFile()) existing = readTgz(tgz);
-  } catch {
-    // not a readable tgz: different content
-  }
+  // COPYFILE_EXCL: the existence check and the create are one step, so a file that appears meanwhile is not replaced either.
+  const copied = copyNew(staged, tgz);
+  if (copied === "copied") return { ...result, unchanged: false };
+  if (copied !== "exists") return yield* packError(`design-system: could not write ${tgz}: ${copied.message}`);
+  const existing = existingTgz(tgz);
   if (existing && sameEntries(existing, files)) return { ...result, unchanged: true };
-  throw new PackError(
+  return yield* packError(
     `design-system: ${tgz} already exists with different content; refusing to overwrite it (a lockfile pins the old bytes by integrity). ` +
       "Bump the patch version in package.json (every repack does), run `bun run build`, then pack again. Nothing written.",
   );
+});
+
+/** Copies `from` to a new file `to`: "copied", "exists" when `to` is already there, or the error. */
+function copyNew(from: string, to: string): "copied" | "exists" | Error {
+  try {
+    copyFileSync(from, to, constants.COPYFILE_EXCL);
+    return "copied";
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EEXIST" ? "exists" : (error as Error);
+  }
 }
+
+/** The files of the tgz at `path`, or null when it is no regular file or no readable tgz. */
+function existingTgz(path: string): Map<string, Uint8Array> | null {
+  try {
+    return lstatSync(path).isFile() ? readTgz(path) : null;
+  } catch {
+    return null;
+  }
+}
+
 
 // ---------------------------------------------------------------------------
 // CLI
@@ -559,39 +609,41 @@ function place(staged: string, out: string, root: string): PackResult {
 const USAGE = "usage: bun run pack [--out <dir>]";
 
 export function parseArgs(argv: string[]): PackOptions {
+  return Effect.runSync(parseArgsEffect(argv));
+}
+
+const parseArgsEffect = (argv: string[]): Effect.Effect<PackOptions, PackError> => Effect.gen(function* () {
   const opts: PackOptions = {};
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--out" && argv[i + 1] !== undefined) opts.out = argv[++i];
-    else if (arg.startsWith("--out=")) opts.out = arg.slice("--out=".length);
-    else throw new PackError(`design-system: unknown or incomplete argument "${arg}"\n${USAGE}`);
-    if (!opts.out) throw new PackError(`design-system: --out needs a folder\n${USAGE}`);
+    else if (arg!.startsWith("--out=")) opts.out = arg!.slice("--out=".length);
+    else return yield* new PackError({ summary: `design-system: unknown or incomplete argument "${arg}"\n${USAGE}`, problems: [] });
+    if (!opts.out) return yield* new PackError({ summary: `design-system: --out needs a folder\n${USAGE}`, problems: [] });
   }
   return opts;
+});
+
+export function cli(argv: string[] = process.argv.slice(2)): Promise<number> {
+  return Effect.runPromise(cliEffect(argv));
 }
 
-export async function cli(argv: string[] = process.argv.slice(2)): Promise<number> {
+const cliEffect = Effect.fn("pack.cli")(function* (argv: string[]) {
   if (argv.includes("--help") || argv.includes("-h")) {
-    console.log(USAGE);
+    yield* Console.log(USAGE);
     return 0;
   }
-  try {
-    const result = await pack(parseArgs(argv));
-    console.log(`tgz: ${result.tgz}`);
-    console.log(`tokens.css sha256: ${result.tokensCssSha256}`);
-    if (result.unchanged) console.log("unchanged: a tgz with the same files and bytes was already at this path");
+  return yield* Effect.gen(function* () {
+    const result = yield* packEffect(yield* parseArgsEffect(argv));
+    yield* Console.log(`tgz: ${result.tgz}`);
+    yield* Console.log(`tokens.css sha256: ${result.tokensCssSha256}`);
+    if (result.unchanged) yield* Console.log("unchanged: a tgz with the same files and bytes was already at this path");
     return 0;
-  } catch (error) {
-    if (error instanceof PackError) {
-      console.error(error.message);
-      return 1;
-    }
-    if (error instanceof UnsafePathError) {
-      console.error(`design-system: ${error.message}; nothing packed`);
-      return 1;
-    }
-    throw error;
-  }
-}
+  }).pipe(
+    Effect.catchTag("PackError", (error) => Effect.as(Console.error(error.message), 1)),
+    Effect.catchTag("UnsafePathError", (error) => Effect.as(Console.error(`design-system: ${error.message}; nothing packed`), 1)),
+  );
+});
+
 
 if (import.meta.main) process.exit(await cli());

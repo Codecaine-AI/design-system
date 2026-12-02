@@ -20,6 +20,7 @@
  * MAX_HOVERS per route and theme. A hover never activates anything, so a "Delete" button is hovered.
  */
 import type { Step } from "../capture";
+import { Schema } from "effect"
 
 /** Words that name a write. A word start is enough: "Saved", "Sending" and "Deployment" count too. */
 export const UNSAFE_WORDS = /\b(?:save|delete|remove|send|submit|sync|publish|deploy)/i;
@@ -36,25 +37,26 @@ export const HOVER_SELECTOR = 'a[href], button, [role="button"], [role="link"], 
 export const MAX_HOVERS = 30;
 
 /** One element as the page shows it: what the safety rules read. */
-export interface ElementInfo {
+export const ElementInfo = Schema.Struct({
   /** Short name for the log: tag, id or first class, and its first label. */
-  name: string;
+  name: Schema.mutableKey(Schema.String),
   /** A submit control: input type submit or image, or a button that submits its form. */
-  submit: boolean;
+  submit: Schema.mutableKey(Schema.Boolean),
   /** Inside a <form>, or owned by one through the form attribute. */
-  inForm: boolean;
+  inForm: Schema.mutableKey(Schema.Boolean),
   /**
    * The accessible names of the element and of the control it sits in (aria-label, title, aria-labelledby,
    * its <label>s, a wrapping <label>) and an input's value: always read for write words.
    */
-  names: string[];
+  names: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Visible text of the element and of the control it sits in (none for the page body): read when short or at its start. */
-  texts: string[];
+  texts: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Has a box a scroll can reach, and is not display:none or visibility:hidden. */
-  visible: boolean;
+  visible: Schema.mutableKey(Schema.Boolean),
   /** Not :disabled and not aria-disabled. */
-  enabled: boolean;
-}
+  enabled: Schema.mutableKey(Schema.Boolean)
+})
+export type ElementInfo = typeof ElementInfo.Type
 
 /**
  * Page function (pass to locator.evaluate or handle.evaluate): the element's ElementInfo. It reads the

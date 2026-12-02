@@ -16,12 +16,14 @@ import { cssPropertyName, jsClassSlot, jsSlot, markupSlot, typePosition, type Sl
 import { cssRegionAt, kindOf, lineRange, prepareSource, type SourceFile } from "./source.ts";
 import { fileSha, lineSha, type Row } from "./table.ts";
 import { cssVarRef, type Theme, type TokenData } from "./tokens.ts";
+import { Schema } from "effect"
 
 const COLORS = new Set(["hex", "rgb", "hsl", "oklch", "otherColorFn", "namedColor"]);
 /** Default rows: every hard category, plus the soft color signals the standard bans. */
 export const DEFAULT_CATEGORIES = [...HARD, "twPalette", "namedColor"];
 export const ALL_CATEGORIES = [...DEFAULT_CATEGORIES, "twArbitraryVar", "pxSpacing", "otherFontSize"];
 
+// ProposeOptions stays a TypeScript type: it uses the imported type Theme.
 export interface ProposeOptions {
   appId: string;
   defaultTheme: Theme;
@@ -60,9 +62,9 @@ export function cssVarBinding(f: SourceFile): string | null {
     const lead = t.slice(t.lastIndexOf("\n", at - 1) + 1, at);
     if (!/^\s*$/.test(lead) && !/;\s*$/.test(lead)) continue;
     const clause = m[1];
-    const ns = clause.match(/\*\s*as\s+([A-Za-z_$][\w$]*)/);
+    const ns = clause!.match(/\*\s*as\s+([A-Za-z_$][\w$]*)/);
     if (ns) return `${ns[1]}.cssVar`;
-    for (const spec of clause.match(/\{([^}]*)\}/)?.[1].split(",") ?? []) {
+    for (const spec of clause!.match(/\{([^}]*)\}/)?.[1]!.split(",") ?? []) {
       const named = spec.trim().match(/^cssVar(?:\s+as\s+([A-Za-z_$][\w$]*))?$/);
       if (named) return named[1] ?? "cssVar";
     }
@@ -117,9 +119,9 @@ function jsNonValue(f: SourceFile, span: Span): string | null {
   if (span.slot === "text" && f.inStr && f.inStr[span.start] === 0) return "a JS expression, not a CSS string: edit by hand";
   if (span.slot !== "wholeString" && span.slot !== "number") return null;
   let a = span.start - 1;
-  while (a >= 0 && /\s/.test(t[a])) a--;
+  while (a >= 0 && /\s/.test(t[a]!)) a--;
   let b = span.end;
-  while (b < t.length && /\s/.test(t[b])) b++;
+  while (b < t.length && /\s/.test(t[b]!)) b++;
   if ((t[a] === "{" || t[a] === ",") && t[b] === ":") return "an object key, not a value: edit by hand";
   if ((t[a] === "|" && t[a - 1] !== "|") || (t[b] === "|" && t[b + 1] !== "|")) return "a literal type, not a value: edit by hand";
   // An interface or type literal member (`interface P { tone: "#fff" }`).
@@ -129,7 +131,7 @@ function jsNonValue(f: SourceFile, span: Span): string | null {
     if (t[k] === "}") depth++;
     else if (t[k] === "{" && depth-- === 0) {
       let p = k - 1;
-      while (p >= 0 && !";{}".includes(t[p])) p--;
+      while (p >= 0 && !";{}".includes(t[p]!)) p--;
       if (/\b(?:interface\s+[\w$]+|type\s+[\w$]+(?:<[^>]*>)?\s*=)[^{]*$/.test(t.slice(p + 1, k))) return "a type member, not a value: edit by hand";
       break;
     }
@@ -141,7 +143,7 @@ function jsNonValue(f: SourceFile, span: Span): string | null {
  * The text that replaces the literal in its slot, or null with the reason. `cssVarFn` is the file's
  * binding for cssVar; `slot` says whether a JS or markup literal reaches CSS (null in a stylesheet).
  */
-function replacementFor(f: SourceFile, span: Span | null, pick: Pick, ctx: Context, cssVarFn: string | null, slot: Slot | null): { text: string | null; why?: string } {
+function replacementFor(f: SourceFile, span: Span | null, pick: Pick, ctx: Context, cssVarFn: string | null, slot: Slot | null): { text: string | null; why?: string | undefined } {
   if (!span) return { text: null, why: "not found on the line as written (channel triplet, numeric tuple, or a value split across lines): edit by hand" };
   if (span.slot === "class") {
     if (slot && !slot.ok) return { text: null, why: slot.why };
@@ -199,6 +201,7 @@ function slotOf(f: SourceFile, span: Span | null, ctx: Context): Slot | null {
   return null;
 }
 
+// FileProposal stays a TypeScript type: it uses the generic type `Omit<Row, "id">`.
 export interface FileProposal {
   rows: Array<Omit<Row, "id">>;
   /** Hits whose category was left out, per category. */
@@ -258,12 +261,13 @@ export function proposeFile(data: TokenData, f: SourceFile, hits: Hit[], opts: P
   return { rows, dropped };
 }
 
-export interface ScanInput {
-  root: string;
-  paths: string[];
-  exclude: string[];
-  ext?: string;
-}
+export const ScanInput = Schema.Struct({
+  root: Schema.mutableKey(Schema.String),
+  paths: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  exclude: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  ext: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type ScanInput = typeof ScanInput.Type
 
 /**
  * Runs scan-literals with hits over every path (one scan per path, so each report's file paths

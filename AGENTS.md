@@ -4,8 +4,8 @@ Edit `tokens/`, never `dist/`. Then run `bun run build && bun run check && bun r
 
 ## Test commands
 
-Run every command from the design-system root. The repo has no CI workflow and no
-typecheck script, so the commands below are the whole gate. Diff base for the
+Run every command from the design-system root. The repo has no CI workflow, so the
+commands below are the whole gate. Diff base for the
 changed-files gate: `origin/main`.
 
 ### Tier 1: every agent change
@@ -13,7 +13,7 @@ changed-files gate: `origin/main`.
 | Check | Command |
 | --- | --- |
 | Build outputs current | `bun run check` |
-| Typecheck | None. The repo has no `tsconfig.json`. |
+| Typecheck | `bun run typecheck` (the scripts and fixture servers, under the stack-port preset) |
 | Lint | None for repo code. `bun run lint:apps` lints the registered apps, not this repo. |
 | Focused tests on changed files | The command below |
 

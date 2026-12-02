@@ -14,12 +14,17 @@ import { basename, join, sep } from "node:path";
 
 import { cleanupRuns, stopAllApps } from "../scripts/lib/app-runner.ts";
 import { SYSTEM_BIN } from "../scripts/lib/system-bin.ts";
+import { Data, Effect, Schema } from "effect";
 
-export interface Leak {
-  pid: number;
-  port: number;
-  cwd: string;
-}
+/** A test left listeners behind. */
+class LeakError extends Data.TaggedError("LeakError")<{ readonly message: string }> {}
+
+export const Leak = Schema.Struct({
+  pid: Schema.mutableKey(Schema.Number),
+  port: Schema.mutableKey(Schema.Number),
+  cwd: Schema.mutableKey(Schema.String)
+})
+export type Leak = typeof Leak.Type
 
 /** Listeners on 46900-46999 whose cwd is inside `scratch`. */
 export function leakedListeners(scratch: string): Leak[] {
@@ -50,13 +55,20 @@ export function assertNoLeaks(scratch: string): void {
   const ownGroup = pgidOf(process.pid);
   for (const { pid } of leaks) {
     const pgid = pgidOf(pid);
-    try {
-      process.kill(Number.isInteger(pgid) && pgid > 1 && pgid !== ownGroup ? -pgid : pid, "SIGKILL");
-    } catch {
-      // already gone
-    }
+    killQuietly(Number.isInteger(pgid) && pgid > 1 && pgid !== ownGroup ? -pgid : pid);
   }
-  if (leaks.length) throw new Error(`left ${leaks.length} listener(s) behind: ${leaks.map((l) => `pid ${l.pid} on :${l.port} (cwd ${l.cwd})`).join(", ")}`);
+  Effect.runSync(Effect.gen(function* () {
+    if (leaks.length) return yield* new LeakError({ message: `left ${leaks.length} listener(s) behind: ${leaks.map((l) => `pid ${l.pid} on :${l.port} (cwd ${l.cwd})`).join(", ")}` });
+  }));
+}
+
+/** SIGKILL to `pid` (a negative pid: its group); one that is already gone is fine. */
+function killQuietly(pid: number): void {
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch {
+    // already gone
+  }
 }
 
 /** Every out dir under `scratch` (depth <= 4) that holds run records (`<out>/runs/*.json`). */

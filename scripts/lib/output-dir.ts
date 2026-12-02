@@ -11,6 +11,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { canonicalPath, safeOutputPath, type SafeOutputOptions, UnsafePathError } from "./safe-paths";
+import { Effect } from "effect";
 
 /** The top of the git working tree that holds `path` (canonical), or null when no ancestor has a `.git`. */
 export function gitCheckoutOf(path: string): string | null {
@@ -22,10 +23,12 @@ export function gitCheckoutOf(path: string): string | null {
 
 /** safeOutputPath, then refuses a destination inside any git checkout. Returns the canonical dir. */
 export function toolOutputDir(dest: string, opts: SafeOutputOptions = {}): string {
-  const dir = safeOutputPath(dest, opts);
-  const checkout = gitCheckoutOf(dir);
-  if (checkout !== null) {
-    throw new UnsafePathError(`${opts.label ?? "output dir"} ${dest} is inside the git checkout ${checkout}; write outputs outside any checkout ($DS_RUN or a temp dir)`);
-  }
-  return dir;
+  return Effect.runSync(Effect.gen(function* () {
+    const dir = safeOutputPath(dest, opts);
+    const checkout = gitCheckoutOf(dir);
+    if (checkout !== null) {
+      return yield* new UnsafePathError({ message: `${opts.label ?? "output dir"} ${dest} is inside the git checkout ${checkout}; write outputs outside any checkout ($DS_RUN or a temp dir)` });
+    }
+    return dir;
+  }));
 }

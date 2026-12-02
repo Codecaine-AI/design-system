@@ -18,23 +18,26 @@ import { isAbsolute, join, relative } from "node:path";
 import { gitEntryState, GitPinError, pinFor, pinnedGit } from "./git";
 import { type AppEntry, resolvePath, designSystemIn } from "./registry";
 import { canonicalPath } from "./safe-paths";
+import { Effect, Schema } from "effect";
+import { thrown } from "./thrown";
 
 /** Everything a shot's provenance records except the capture time. */
-export interface TreeState {
+export const TreeState = Schema.Struct({
   /** The app repo's HEAD, and the sha256 of its `git status --porcelain` output (uncommitted paths). */
-  appHead: string;
-  appStatusSha256: string;
+  appHead: Schema.mutableKey(Schema.String),
+  appStatusSha256: Schema.mutableKey(Schema.String),
   /** Uncommitted paths in the app repo. */
-  appDirty: number;
+  appDirty: Schema.mutableKey(Schema.Number),
   /** sha256 of the app repo's uncommitted content: `git diff --binary HEAD`, then each untracked file under the app's root and scan paths. */
-  appContentSha256: string;
+  appContentSha256: Schema.mutableKey(Schema.String),
   /** HEAD of the design-system the app renders with (inside the root). */
-  designSystemHead: string;
+  designSystemHead: Schema.mutableKey(Schema.String),
   /** sha256 of that design-system's dist/css/tokens.css. */
-  tokensCssSha256: string | null;
+  tokensCssSha256: Schema.mutableKey(Schema.NullOr(Schema.String)),
   /** sha256 over every file of that design-system's dist/, css/ and fonts/ (path and content). */
-  designSystemFilesSha256: string;
-}
+  designSystemFilesSha256: Schema.mutableKey(Schema.String)
+})
+export type TreeState = typeof TreeState.Type
 
 /**
  * The fields a B set must still match at diff time, with how a report names them: the app's commit and
@@ -48,7 +51,7 @@ export const GATED_FIELDS = [
 ] as const satisfies ReadonlyArray<readonly [keyof TreeState, string]>;
 
 /** The gated fields a recorded provenance does not match now (fields it does not record are not compared). */
-export function staleFields(recorded: Partial<TreeState>, now: TreeState): string[] {
+export function staleFields(recorded: { [K in keyof TreeState]?: TreeState[K] | undefined }, now: TreeState): string[] {
   return GATED_FIELDS.filter(([field]) => recorded[field] !== undefined && recorded[field] !== now[field]).map(([, label]) => label);
 }
 
@@ -59,12 +62,12 @@ const sha256Hex = (data: string | Uint8Array) => createHash("sha256").update(dat
  * that changed, or a repository first seen after an app started, throws: the caller must not trust it.
  */
 function pinOf(repo: string): ReturnType<typeof pinFor> | string {
-  try {
-    return pinFor(repo);
-  } catch (error) {
-    if (error instanceof GitPinError && /is in no git checkout/.test(error.message)) return error.message;
-    throw error;
-  }
+  return Effect.runSync(
+    Effect.try({ try: () => pinFor(repo), catch: thrown }).pipe(
+      // Any other pin failure: the caller must not trust the repository, so it stays a defect, as thrown.
+      Effect.catch(({ cause: error }) => (error instanceof GitPinError && /is in no git checkout/.test(error.message) ? Effect.succeed(error.message) : Effect.die(error))),
+    ),
+  );
 }
 
 /** git's trimmed stdout through the repo's pin, or "ERROR: ..." when git fails or `repo` is in no checkout. */
@@ -161,10 +164,11 @@ function designSystemFilesSha256(dsDir: string, warnings: Set<string>): string {
 }
 
 /** A repository a capture pinned (snapshot manifest `git`): its work tree and `.git` entry then. */
-export interface RecordedRepo {
-  workTree: string;
-  entry: string;
-}
+export const RecordedRepo = Schema.Struct({
+  workTree: Schema.mutableKey(Schema.String),
+  entry: Schema.mutableKey(Schema.String)
+})
+export type RecordedRepo = typeof RecordedRepo.Type
 
 /**
  * The repositories of a capture's manifest (`git`) whose `.git` entry is not what it was at capture: git

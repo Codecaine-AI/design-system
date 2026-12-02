@@ -173,7 +173,7 @@ const BUN_VALUE_OPTIONS = new Set(["--cwd", "--config", "-c", "--env-file", "--p
  * Why one bun invocation (`command` is bun or bunx) would auto-load .env, or null when it would not:
  * no --no-env-file at all, or one that comes `after` the script, package or file it hands it to.
  */
-function bunEnvFileGap(command: string, args: string[]): { after?: string } | null {
+function bunEnvFileGap(command: string, args: string[]): { after?: string | undefined } | null {
   let i = 0;
   let early = false;
   const options = () => {

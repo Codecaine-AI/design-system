@@ -26,63 +26,68 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { probeRole, type VerifySpec } from "../registry";
 import { type Assertion, fail, pass, type ResponseLog } from "./assertions";
+import { Schema } from "effect"
 
 export const FONT_FAMILIES = ["Inter", "IBM Plex Mono"] as const;
 
 /** Families the check may force-load when the route does not render them. Every other family is judged only on what the page loaded. */
 export const FORCED_WHEN_NOT_RENDERED: readonly string[] = ["IBM Plex Mono"];
 
-export interface FaceStatus {
-  weight: string;
-  style: string;
+export const FaceStatus = Schema.Struct({
+  weight: Schema.mutableKey(Schema.String),
+  style: Schema.mutableKey(Schema.String),
   /** FontFace.status: "unloaded", "loading", "loaded" or "error". */
-  status: string;
+  status: Schema.mutableKey(Schema.String),
   /** FontFace.unicodeRange; absent reads as the whole range (U+0-10FFFF). */
-  unicodeRange?: string;
-}
+  unicodeRange: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type FaceStatus = typeof FaceStatus.Type
 
 /** An @font-face rule: its descriptors, src, the resolved url()s, whether a local() source is listed, and its stylesheet. */
-export interface FontRule {
-  weight: string;
-  style: string;
-  src: string;
-  urls: string[];
-  local: boolean;
+export const FontRule = Schema.Struct({
+  weight: Schema.mutableKey(Schema.String),
+  style: Schema.mutableKey(Schema.String),
+  src: Schema.mutableKey(Schema.String),
+  urls: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  local: Schema.mutableKey(Schema.Boolean),
   /** href of the stylesheet that holds the rule, after following @import; null for an inline <style> or a constructed sheet. */
-  sheet: string | null;
+  sheet: Schema.mutableKey(Schema.NullOr(Schema.String)),
   /**
    * Whether the rule applies to the page: its sheet is enabled and its media list matches, every
    * @import on the way matches its media, every enclosing @media matches and every enclosing @supports
    * holds. An inactive rule (in `@media print`, say) puts no face in document.fonts.
    */
-  active: boolean;
+  active: Schema.mutableKey(Schema.Boolean),
   /** The unicode-range descriptor; absent or empty reads as the whole range. */
-  unicodeRange?: string;
-}
+  unicodeRange: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type FontRule = typeof FontRule.Type
 
-export interface FontReading {
-  family: string;
+export const FontReading = Schema.Struct({
+  family: Schema.mutableKey(Schema.String),
   /** The family's faces after document.fonts.ready (bounded), before the check forced any load. */
-  before: FaceStatus[];
+  before: Schema.mutableKey(Schema.mutable(Schema.Array(FaceStatus))),
   /** The faces after the check's forced load; the same as `before` when it forced nothing. */
-  after: FaceStatus[];
+  after: Schema.mutableKey(Schema.mutable(Schema.Array(FaceStatus))),
   /** The font the check force-loaded (`400 16px "IBM Plex Mono"`), or null. */
-  forced: string | null;
+  forced: Schema.mutableKey(Schema.NullOr(Schema.String)),
   /** Selectors of font-family probes on text elements whose computed font-family starts with this family. */
-  probedBy: string[];
+  probedBy: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** @font-face rules for the family, in cascade order. */
-  rules: FontRule[];
+  rules: Schema.mutableKey(Schema.mutable(Schema.Array(FontRule))),
   /** Stylesheets whose rules the page could not read (cross-origin). */
-  unreadableSheets: number;
-}
+  unreadableSheets: Schema.mutableKey(Schema.Number)
+})
+export type FontReading = typeof FontReading.Type
 
 /** Where a fetched font url() came from. */
-export interface FontSourceVerdict {
-  ok: boolean;
+export const FontSourceVerdict = Schema.Struct({
+  ok: Schema.mutableKey(Schema.Boolean),
   /** "the package's fonts/", "a copy of a package font", or why it does not count. */
-  how: string;
-  path?: string;
-}
+  how: Schema.mutableKey(Schema.String),
+  path: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type FontSourceVerdict = typeof FontSourceVerdict.Type
 
 /**
  * Judges a fetched font url() of the winning @font-face rule, given the stylesheet that holds that rule
@@ -120,12 +125,14 @@ export function forcedLoad(family: string, reading: Pick<FontReading, "before" |
   return !rendersFamily(reading) || rendersOnlyOtherFaces(reading) ? `400 16px "${family}"` : null;
 }
 
-export interface ReadFontsOptions {
-  families?: readonly string[];
+export const ReadFontsOptions = Schema.Struct({
+  families: Schema.mutableKey(Schema.optional(Schema.Array(Schema.String))),
   /** fontProbeSelectors(verify): text elements whose computed font-family can show IBM Plex Mono renders. */
-  textProbes?: string[];
-}
+  textProbes: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String))))
+})
+export type ReadFontsOptions = typeof ReadFontsOptions.Type
 
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /**
  * Reads each family's faces as the page left them (after document.fonts.ready, at most 10 s), then
  * force-loads the regular face of a family in FORCED_WHEN_NOT_RENDERED that the route does not render
@@ -134,6 +141,7 @@ export interface ReadFontsOptions {
  */
 export async function readFonts(page: any, opts: ReadFontsOptions = {}): Promise<FontReading[]> {
   const families = [...(opts.families ?? FONT_FAMILIES)];
+  // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
   const seen: Array<Pick<FontReading, "before" | "probedBy">> = await page.evaluate(
     async ({ names, selectors }: { names: string[]; selectors: string[] }) => {
       // Family names match case-insensitively, as the browser matches them.
@@ -153,6 +161,7 @@ export async function readFonts(page: any, opts: ReadFontsOptions = {}): Promise
     { names: families, selectors: opts.textProbes ?? [] },
   );
   const forced = families.map((family, i) => forcedLoad(family, seen[i]!));
+  // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
   const rest: Array<Pick<FontReading, "after" | "rules" | "unreadableSheets">> = await page.evaluate(
     async ({ names, loads }: { names: string[]; loads: string[] }) => {
       const clean = (family: string) => family.replace(/["']/g, "").trim().toLowerCase();
@@ -288,7 +297,12 @@ export function canonicalRange(descriptor: string | undefined): string | null {
   return merged.map(([lo, hi]) => `${lo.toString(16)}-${hi.toString(16)}`).join(",");
 }
 
-type Descriptors = { weight: string; style: string; unicodeRange?: string };
+const Descriptors = Schema.Struct({
+  weight: Schema.mutableKey(Schema.String),
+  style: Schema.mutableKey(Schema.String),
+  unicodeRange: Schema.mutableKey(Schema.optional(Schema.String))
+})
+type Descriptors = typeof Descriptors.Type
 
 /**
  * Whether two sets of descriptors name the same face: the same weight range, the same style (unset reads
@@ -312,6 +326,7 @@ const faceName = (face: Descriptors) => {
   return `${face.weight} ${face.style}${range === WHOLE_RANGE ? "" : ` (unicode-range ${face.unicodeRange})`}`;
 };
 
+// SourceCheck stays a TypeScript type: it intersects `{ ok: true; url: string; how: string } | { ok: false; message: string }`, which is not a struct of this file.
 /** One face's source verdict: the fetched url() the judge accepted, or why the face fails. Either way, what was read. */
 type SourceCheck = ({ ok: true; url: string; how: string } | { ok: false; message: string }) & { detail: Record<string, unknown> };
 

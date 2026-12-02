@@ -156,14 +156,14 @@ function checkContract(model: Model): void {
     for (const alias of aliases) {
       if (seen.has(alias.name)) problems.push(`host contract: --${alias.name} is listed twice`);
       seen.add(alias.name);
-      const themed = model.theme[model.themes[0]].get(alias.token);
+      const themed = model.theme[model.themes[0]!]!.get(alias.token);
       const token = themed ?? model.base.get(alias.token);
       if (!token) problems.push(`host contract: --${alias.name} reads ${alias.token}, which is not a token`);
       else if (alias.format === "length" ? token.type !== "dimension" || themed : token.type !== "color" || !themed) {
         problems.push(`host contract: --${alias.name} needs a ${alias.format === "length" ? "base dimension" : "theme color"}, but ${alias.token} is a ${themed ? "theme" : "base"} ${token.type}`);
       } else if (alias.opaque) {
         for (const theme of model.themes) {
-          const value = String(model.resolved.theme[theme].get(alias.token));
+          const value = String(model.resolved.theme[theme]!.get(alias.token));
           let alpha: number;
           try {
             alpha = evaluateColor(value).a;
@@ -182,7 +182,7 @@ function checkContract(model: Model): void {
 }
 
 /** dist/css/host-contract.css (`first` = the default theme) or host-contract-dark-first.css (`first` = "dark"). */
-export function renderHostContractCss(model: Model, first: string = model.themes[0]): string {
+export function renderHostContractCss(model: Model, first: string = model.themes[0]!): string {
   checkContract(model);
   const order = themeOrder(model, first);
   const rgbTokens = [...new Set(HOST_CONTRACT.flatMap(({ aliases }) => aliases.filter((a) => a.format === "rgb").map((a) => a.token)))];
@@ -215,7 +215,7 @@ export function renderHostContractCss(model: Model, first: string = model.themes
   for (const theme of order) {
     lines.push(`  /* ${theme} triplets */`);
     for (const token of rgbTokens) {
-      const value = model.resolved.theme[theme].get(token)!;
+      const value = model.resolved.theme[theme]!.get(token)!;
       let triplet: string;
       try {
         triplet = rgbTriplet(String(value));

@@ -210,11 +210,11 @@ function tailwindV4(ctx: AppContext, loads: Load[], entryRel: string): Finding[]
       }
     }
     if (!tws.length) continue;
-    const last = ls.indexOf(tws[tws.length - 1]);
+    const last = ls.indexOf(tws[tws.length - 1]!);
     const s2 = ls.findIndex((l, i) => i > last && l.kind === "tw-strict");
     const done = s2 !== -1 && ls.some((l, i) => i > s2 && l.kind === "tw-theme");
     if (done) good ??= id;
-    else unfinished.push(tws[0]);
+    else unfinished.push(tws[0]!);
   }
 
   if (good) {

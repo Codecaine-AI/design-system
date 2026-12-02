@@ -43,7 +43,8 @@
 import { existsSync } from "node:fs";
 import { join, posix } from "node:path";
 
-import { ensureTmpDir, parseFixtureArgs, runFixture } from "../lib/fixture-server";
+import { ensureTmpDir, parseFixtureArgs, FixtureServerError, fixtureStep, runFixture } from "../lib/fixture-server";
+import { Console, Effect } from "effect";
 
 const APP = "lascari-ai/personal-site";
 
@@ -65,10 +66,10 @@ const EMPTY_SEGMENT_OR_BACKSLASH = /\/\/|\\/;
  */
 function requestPath(target: string): string | null {
   const raw = target.split(/[?#]/, 1)[0];
-  if (!raw.startsWith("/") || EMPTY_SEGMENT_OR_BACKSLASH.test(raw)) return null;
+  if (!raw!.startsWith("/") || EMPTY_SEGMENT_OR_BACKSLASH.test(raw!)) return null;
   let decoded: string;
   try {
-    decoded = decodeURIComponent(raw);
+    decoded = decodeURIComponent(raw!);
   } catch {
     return null;
   }
@@ -103,21 +104,21 @@ export function readOnlyGuard(): Middleware {
   };
 }
 
-async function main() {
+const main = Effect.gen(function* () {
   const args = parseFixtureArgs(process.argv.slice(2));
   const port = args.ports.port;
-  if (!port) throw new Error("--port <n> is required");
+  if (!port) return yield* new FixtureServerError({ message: "--port <n> is required" });
   const appDir = join(args.root, APP);
-  if (!existsSync(join(appDir, "scripts/site-pages.mjs"))) throw new Error(`no personal-site checkout at ${appDir}`);
-  if (!existsSync(join(appDir, "node_modules/vite"))) throw new Error(`${appDir} has no node_modules (run npm ci there first)`);
+  if (!existsSync(join(appDir, "scripts/site-pages.mjs"))) return yield* new FixtureServerError({ message: `no personal-site checkout at ${appDir}` });
+  if (!existsSync(join(appDir, "node_modules/vite"))) return yield* new FixtureServerError({ message: `${appDir} has no node_modules (run npm ci there first)` });
 
-  const vite = await import(Bun.resolveSync("vite", appDir));
-  const tailwindcss = (await import(Bun.resolveSync("@tailwindcss/vite", appDir))).default;
-  const script = (name: string) => import(join(appDir, "scripts", name));
-  const { sitePages } = await script("site-pages.mjs");
-  const { inlineLandingLoader } = await script("inline-landing-loader.mjs");
-  const { externalLinks } = await script("external-links.mjs");
-  const { readResume, resumeContent } = await script("resume-pages.mjs");
+  const vite = yield* fixtureStep(() => import(Bun.resolveSync("vite", appDir)));
+  const tailwindcss = (yield* fixtureStep(() => import(Bun.resolveSync("@tailwindcss/vite", appDir)))).default;
+  const scriptStep = (name: string) => fixtureStep(() => import(join(appDir, "scripts", name)));
+  const { sitePages } = yield* scriptStep("site-pages.mjs");
+  const { inlineLandingLoader } = yield* scriptStep("inline-landing-loader.mjs");
+  const { externalLinks } = yield* scriptStep("external-links.mjs");
+  const { readResume, resumeContent } = yield* scriptStep("resume-pages.mjs");
 
   const cacheDir = ensureTmpDir(args.tmp, join(args.tmp, "personal-site-vite"));
   const fixture = {
@@ -136,7 +137,7 @@ async function main() {
     },
   };
 
-  const server = await vite.createServer({
+  const server = yield* fixtureStep<any>(() => vite.createServer({
     configFile: false,
     root: appDir,
     envDir: false,
@@ -150,10 +151,10 @@ async function main() {
     server: { host: "127.0.0.1", port, strictPort: true, watch: null },
     // The app's plugin order (vite.config.ts:14), minus every plugin that writes or proxies.
     plugins: [fixture, resumeContentPlugin, sitePages(), inlineLandingLoader(), externalLinks(), tailwindcss()],
-  });
-  await server.listen();
-  console.log(`personal-site fixture: Vite ${vite.version}, root ${appDir}, cache ${cacheDir}`);
-  console.log(`  Local:   http://127.0.0.1:${port}/`);
+  }));
+  yield* fixtureStep(() => server.listen());
+  yield* Console.log(`personal-site fixture: Vite ${vite.version}, root ${appDir}, cache ${cacheDir}`);
+  yield* Console.log(`  Local:   http://127.0.0.1:${port}/`);
 
   let closing = false;
   const stop = () => {
@@ -163,6 +164,6 @@ async function main() {
   };
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
-}
+});
 
 if (import.meta.main) await runFixture("personal-site fixture", main);

@@ -42,6 +42,8 @@ import { pinRepos } from "./lib/git";
 import { toolOutputDir } from "./lib/output-dir";
 import { DESIGN_SYSTEM_ROOT, getApp, lightSeed, lightSteps, loadRegistry, type AppEntry, type Registry, type RouteSpec, workspaceRoot, designSystemIn } from "./lib/registry";
 import { safeChildPath } from "./lib/safe-paths";
+import { Data, Effect, Schema } from "effect";
+import { envSetting } from "./lib/env";
 
 /** The connection classifier lives in scripts/lib/egress.ts (the runner samples with it). */
 export { foreignConnections, parseLsof, type Connection } from "./lib/egress";
@@ -62,44 +64,46 @@ export function summarizeBlocked(lines: string[]): Record<string, number> {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export interface RouteResult {
-  id: string;
-  theme: string;
-  url: string;
-  ok: boolean;
-  error?: string;
-  consoleErrors: string[];
-  probes?: Array<{ selector: string; property: string; token: string; found: boolean; matches: number; value: string | null }>;
-}
+export const RouteResult = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
+  theme: Schema.mutableKey(Schema.String),
+  url: Schema.mutableKey(Schema.String),
+  ok: Schema.mutableKey(Schema.Boolean),
+  error: Schema.mutableKey(Schema.optional(Schema.String)),
+  consoleErrors: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  probes: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.Struct({ selector: Schema.mutableKey(Schema.String), property: Schema.mutableKey(Schema.String), token: Schema.mutableKey(Schema.String), found: Schema.mutableKey(Schema.Boolean), matches: Schema.mutableKey(Schema.Number), value: Schema.mutableKey(Schema.NullOr(Schema.String)) })))))
+})
+export type RouteResult = typeof RouteResult.Type
 
-export interface ProofResult {
-  app: string;
-  date: string;
-  root: string;
-  method: string;
-  baseUrl?: string;
-  startedPorts: number[];
-  env: string[];
-  routes: RouteResult[];
-  blockedRequests: string[];
+export const ProofResult = Schema.Struct({
+  app: Schema.mutableKey(Schema.String),
+  date: Schema.mutableKey(Schema.String),
+  root: Schema.mutableKey(Schema.String),
+  method: Schema.mutableKey(Schema.String),
+  baseUrl: Schema.mutableKey(Schema.optional(Schema.String)),
+  startedPorts: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Number))),
+  env: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  routes: Schema.mutableKey(Schema.mutable(Schema.Array(RouteResult))),
+  blockedRequests: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Distinct origins the guard blocked, with counts (e.g. "http://127.0.0.1:47022": 18). */
-  blockedTargets?: Record<string, number>;
+  blockedTargets: Schema.mutableKey(Schema.optional(Schema.Record(Schema.String, Schema.mutableKey(Schema.Number)))),
   /** The runner's isolation violations: connections that left the run, owner ports listened on, failed samples. */
-  foreign: string[];
+  foreign: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Distinct sockets the runner's egress sampling saw. */
-  connectionsSeen: number;
+  connectionsSeen: Schema.mutableKey(Schema.Number),
   /** Egress sampling: samples taken and failures (any failure, or no sample, leaves the proof inconclusive). */
-  egress?: { samples: number; failures: string[] };
+  egress: Schema.mutableKey(Schema.optional(Schema.Struct({ samples: Schema.mutableKey(Schema.Number), failures: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) }))),
   /** Why the proof is inconclusive (egress unobserved), when it is. */
-  inconclusive?: string;
+  inconclusive: Schema.mutableKey(Schema.optional(Schema.String)),
   /** What the probe check covers: each probe selector matches exactly one element; computed values are not compared (verify:apps does). */
-  probeCheck?: "selectors only";
-  stoppedClean: boolean;
-  stopError?: string;
+  probeCheck: Schema.mutableKey(Schema.optional(Schema.Literal("selectors only"))),
+  stoppedClean: Schema.mutableKey(Schema.Boolean),
+  stopError: Schema.mutableKey(Schema.optional(Schema.String)),
   /** `.git` entries of the app's checkouts that changed while it ran (the proof then fails). */
-  gitChanged?: string[];
-  proven: boolean;
-}
+  gitChanged: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
+  proven: Schema.mutableKey(Schema.Boolean)
+})
+export type ProofResult = typeof ProofResult.Type
 
 /** Where the proof's runs keep their logs and run records. */
 export function proofRunsDir(outDir: string): string {
@@ -131,6 +135,7 @@ export function writeNew(dir: () => string, name: string, write: (tmp: string) =
 /** The open browser, so the signal handlers can close it. */
 let openBrowser: any;
 
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 async function prove(app: AppEntry, opts: { root: string; outDir: string; registry: Registry }): Promise<ProofResult> {
   const proofDir = () => proofPath(opts.outDir, opts.root);
   mkdirSync(proofDir(), { recursive: true });
@@ -208,6 +213,7 @@ async function prove(app: AppEntry, opts: { root: string; outDir: string; regist
   return result;
 }
 
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 async function loadRoute(browser: any, running: RunningApp, route: RouteSpec, theme: "light" | "dark", result: ProofResult): Promise<RouteResult> {
   const app = running.app;
   const url = new URL(route.path.replace(/^\//, ""), running.baseUrl + "/").toString();
@@ -254,7 +260,8 @@ async function loadRoute(browser: any, running: RunningApp, route: RouteSpec, th
       );
     }
     const ambiguous = (probes ?? []).filter((p) => p.matches !== 1);
-    if (ambiguous.length) throw new Error(`probe selectors must match exactly 1 element: ${ambiguous.map((p) => `${p.selector} (${p.matches})`).join(", ")}`);
+    // Reported like any other failure of the route: its first line, as String(error) prints it.
+    if (ambiguous.length) return { id: route.id, theme, url, ok: false, error: `Error: probe selectors must match exactly 1 element: ${ambiguous.map((p) => `${p.selector} (${p.matches})`).join(", ")}`, consoleErrors };
     return { id: route.id, theme, url: page.url(), ok: true, consoleErrors, probes };
   } catch (error) {
     return { id: route.id, theme, url, ok: false, error: String(error).split("\n")[0], consoleErrors };
@@ -264,6 +271,7 @@ async function loadRoute(browser: any, running: RunningApp, route: RouteSpec, th
   }
 }
 
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 async function applyDark(page: any, app: AppEntry, url: string) {
   const sw = app.verify!.darkSwitch;
   if (sw.kind === "attribute") {
@@ -286,15 +294,25 @@ async function applyDark(page: any, app: AppEntry, url: string) {
   }
 }
 
+/** A route a registry proof cannot drive: a selector that does not match exactly one element. */
+class ProveRouteError extends Data.TaggedError("ProveRouteError")<{ readonly message: string; readonly cause?: unknown }> {}
+
+/** One Playwright step: a rejection fails with ProveRouteError, the same message. */
+const step = <A>(evaluate: () => PromiseLike<A>): Effect.Effect<A, ProveRouteError> =>
+  Effect.tryPromise({ try: async () => evaluate(), catch: (cause) => new ProveRouteError({ message: cause instanceof Error ? cause.message : String(cause), cause }) });
+
 /** Locators are strict, the way snapshot and verify:apps use them: a selector must match exactly one element. */
-async function one(page: any, selector: string) {
-  const locator = page.locator(selector);
-  await locator.first().waitFor({ state: "attached", timeout: 30_000 });
-  const n = await locator.count();
-  if (n !== 1) throw new Error(`selector ${selector} matches ${n} elements, not exactly 1`);
-  return locator;
+function one(page: any, selector: string): Promise<any> {
+  return Effect.runPromise(Effect.gen(function* () {
+    const locator = page.locator(selector);
+    yield* step(() => locator.first().waitFor({ state: "attached", timeout: 30_000 }));
+    const n = yield* step<number>(() => locator.count());
+    if (n !== 1) return yield* new ProveRouteError({ message: `selector ${selector} matches ${n} elements, not exactly 1` });
+    return locator;
+  }));
 }
 
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 async function runStep(page: any, step: NonNullable<RouteSpec["steps"]>[number]) {
   switch (step.action) {
     case "click":
@@ -331,7 +349,7 @@ if (import.meta.main) {
   let apps: AppEntry[];
   try {
     // Never the owner's tree, never a git checkout (where a commit or `git clean` could pick proofs up).
-    outDir = toolOutputDir(flag("--out-dir") ?? process.env.DS_RUN ?? join(tmpdir(), "ds-rollout"), { root, label: "--out-dir" });
+    outDir = toolOutputDir(flag("--out-dir") ?? envSetting("DS_RUN") ?? join(tmpdir(), "ds-rollout"), { root, label: "--out-dir" });
     registry = validateLoadedRegistry(loadRegistry());
     apps = argv.map((id) => getApp(registry, id));
   } catch (error) {

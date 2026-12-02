@@ -8,11 +8,13 @@
  */
 
 import type { AppEntry, PassId, Requirement } from "../registry.ts";
+import { Schema } from "effect"
 
 /** Pass statuses the ledger uses. Any other text is kept as written and shown as is. */
 export const PASS_STATUSES = ["todo", "working", "review", "done", "blocked", "n/a"] as const;
 export type PassStatus = (typeof PASS_STATUSES)[number];
 
+// LedgerRow stays a TypeScript type: it uses the imported type PassId.
 export interface LedgerRow {
   id: string;
   wave: number | null;
@@ -33,27 +35,15 @@ export interface LedgerRow {
   extra: Record<string, string>;
 }
 
+// Ledger stays a TypeScript type: it uses LedgerRow, which stays a TypeScript type.
 export interface Ledger {
   rows: LedgerRow[];
   /** Input problems, one message each (missing section, unreadable cells, duplicate ids). */
   problems: string[];
 }
 
-type Field =
-  | "id"
-  | "wave"
-  | "dependsOn"
-  | "repo"
-  | "branch"
-  | "base"
-  | "start"
-  | "workers"
-  | "p1"
-  | "p2"
-  | "p3"
-  | "literals"
-  | "rounds"
-  | "blocked";
+const Field = Schema.Literals(["id", "wave", "dependsOn", "repo", "branch", "base", "start", "workers", "p1", "p2", "p3", "literals", "rounds", "blocked"])
+type Field = typeof Field.Type
 
 /** Which field a header names. Matching is on the normalized header's start, so "repo (mirror path)" is repo. */
 function fieldOf(header: string): Field | null {
@@ -113,15 +103,15 @@ function ledgerTable(markdown: string): { header: string; rows: string[] } | nul
   const start = lines.findIndex((l) => /^##\s+app_ledger\s*$/i.test(l.trim()));
   if (start === -1) return null;
   let i = start + 1;
-  while (i < lines.length && !lines[i].trim().startsWith("|")) {
-    if (/^#{1,2}\s/.test(lines[i])) return null;
+  while (i < lines.length && !lines[i]!.trim().startsWith("|")) {
+    if (/^#{1,2}\s/.test(lines[i]!)) return null;
     i++;
   }
   if (i >= lines.length) return null;
-  const header = lines[i];
+  const header = lines[i]!;
   const rows: string[] = [];
-  for (i++; i < lines.length && lines[i].trim().startsWith("|"); i++) {
-    if (!SEPARATOR.test(lines[i].trim())) rows.push(lines[i]);
+  for (i++; i < lines.length && lines[i]!.trim().startsWith("|"); i++) {
+    if (!SEPARATOR.test(lines[i]!.trim())) rows.push(lines[i]!);
   }
   return { header, rows };
 }
@@ -141,7 +131,7 @@ function parseLiterals(text: string, id: string, problems: string[]): LedgerRow[
     return { baseline: null, now: null };
   }
   return {
-    baseline: parseCount(parts[0], "literal baseline", id, problems),
+    baseline: parseCount(parts[0]!, "literal baseline", id, problems),
     now: parseCount(parts[1] ?? "", "literal count", id, problems),
   };
 }
@@ -210,15 +200,17 @@ export function parseLedger(markdown: string): Ledger {
 
 export const PASS_IDS: PassId[] = ["1", "2", "3"];
 
-export type AppState = "done" | "in flight" | "blocked" | "todo";
+export const AppState = Schema.Literals(["done", "in flight", "blocked", "todo"])
+export type AppState = typeof AppState.Type
 
-export interface PassCell {
+export const PassCell = Schema.Struct({
   /** Status text as the ledger has it ("n/a" when the registry marks the pass n/a); null when unrecorded. */
-  status: string | null;
-  applicable: boolean;
+  status: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  applicable: Schema.mutableKey(Schema.Boolean),
   /** The registry's reason when the pass is n/a. */
-  reason?: string;
-}
+  reason: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type PassCell = typeof PassCell.Type
 
 const ACTIVE = new Set(["working", "review", "done"]);
 const KNOWN = new Set<string>(PASS_STATUSES);

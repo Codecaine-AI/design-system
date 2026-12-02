@@ -10,12 +10,17 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { realHome, UnsafePathError } from "../scripts/lib/safe-paths.ts";
 import { sandboxUnavailable } from "../scripts/lib/sandbox.ts";
 import { defaultOutDir, pack, packOutput, readTgz, tgzProblems, tokensCssSha256 } from "../scripts/pack.ts";
 import { PKG, readJson, readText } from "./support.ts";
+
+/** pack.ts imports effect, a devDependency: a copy of the checkout resolves it through a link to the checkout's node_modules. */
+function linkDependencies(copy: string): void {
+  symlinkSync(dirname(dirname(Bun.resolveSync("effect/package.json", PKG))), join(copy, "node_modules"));
+}
 
 function run(command: string, args: string[], cwd: string, env: Record<string, string> = {}) {
   // COPYFILE_DISABLE: macOS tar would otherwise add ._* AppleDouble entries for extended attributes.
@@ -177,6 +182,7 @@ test("a stale build refuses to pack: exit 1, the stale file named, no tgz writte
   const dir = mkdtempSync(join(tmpdir(), "design-system-pack-stale-"));
   try {
     for (const path of ["package.json", "tokens", "scripts", "dist", "css", "fonts"]) cpSync(join(PKG, path), join(dir, path), { recursive: true });
+    linkDependencies(dir);
     // Fresh outputs in the copy first, so only the token edit below makes the build stale.
     expect(run(process.execPath, ["scripts/build.ts"], dir).status).toBe(0);
     const file = join(dir, "tokens/themes/light.tokens.json");
@@ -284,6 +290,7 @@ describe("owner-tree destinations", () => {
   let mirror: string;
   const copyCheckout = (to: string) => {
     for (const path of ["package.json", "tokens", "scripts", "dist", "css", "fonts", "templates", "AGENTS.md", "README.md"]) cpSync(join(PKG, path), join(to, path), { recursive: true });
+    linkDependencies(to);
     expect(run(process.execPath, ["scripts/build.ts"], to).status).toBe(0);
   };
 

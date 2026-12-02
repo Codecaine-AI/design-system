@@ -26,6 +26,7 @@ import { lexJs } from "../../scan-literals";
 import { DESIGN_SYSTEM_ROOT, resolvePath } from "../registry";
 import type { AppContext, Finding } from "./types";
 import { findTailwindConfig, isInside, lineAt, readText } from "./workspace";
+import { Schema } from "effect"
 
 // The config lookup lives in workspace.ts: the literal scan adds the same file (scanSetup).
 export { findTailwindConfig, TW_CONFIGS } from "./workspace";
@@ -37,6 +38,7 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 const PRESET_SPEC = `(?<q>["'])${esc(PRESET)}\\k<q>`;
 const IDENT = /^[A-Za-z_$][\w$]*/;
 
+// Lexed stays a TypeScript type: it uses the type Uint8Array, which has no Schema here.
 /** A config's source, lexed: comments blanked, string contents marked. */
 interface Lexed {
   text: string;
@@ -73,7 +75,7 @@ function closeOf(lx: Lexed, open: number): number {
 }
 
 const skipWs = (text: string, i: number) => {
-  while (i < text.length && /\s/.test(text[i])) i++;
+  while (i < text.length && /\s/.test(text[i]!)) i++;
   return i;
 };
 
@@ -84,7 +86,7 @@ function spansOf(lx: Lexed, open: number, close: number): Array<[number, number]
   let start = open + 1;
   const push = (a: number, b: number) => {
     a = skipWs(lx.text, a);
-    while (b > a && /\s/.test(lx.text[b - 1])) b--;
+    while (b > a && /\s/.test(lx.text[b - 1]!)) b--;
     if (b > a) out.push([a, b]);
   };
   for (let i = open + 1; i < close; i++) {
@@ -102,9 +104,8 @@ function spansOf(lx: Lexed, open: number, close: number): Array<[number, number]
 }
 
 /** One entry of an object literal: a spread, or a property (shorthand, `key: value` or a method). */
-type Entry =
-  | { kind: "spread"; start: number; expr: number }
-  | { kind: "prop"; start: number; key: string | null; value: number; computed?: true };
+const Entry = Schema.Union([Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("spread")), start: Schema.mutableKey(Schema.Number), expr: Schema.mutableKey(Schema.Number) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("prop")), start: Schema.mutableKey(Schema.Number), key: Schema.mutableKey(Schema.NullOr(Schema.String)), value: Schema.mutableKey(Schema.Number), computed: Schema.mutableKey(Schema.optional(Schema.Literal(true))) })])
+type Entry = typeof Entry.Type
 
 function entryAt(lx: Lexed, start: number): Entry {
   const { text } = lx;
@@ -125,7 +126,7 @@ function entryAt(lx: Lexed, start: number): Entry {
   } else {
     const m = /^(?:(?:get|set|async)\s+(?=[A-Za-z_$"'[]))?([A-Za-z_$][\w$]*|\d+)/.exec(text.slice(i, i + 200));
     if (!m) return { kind: "prop", start, key: null, value: start };
-    key = m[1];
+    key = m[1]!;
     i += m[0].length;
   }
   const j = skipWs(text, i);
@@ -134,7 +135,8 @@ function entryAt(lx: Lexed, start: number): Entry {
 }
 
 /** What an expression is once wrappers and bindings are followed. */
-type Value = { kind: "object" | "array"; open: number; close: number } | { kind: "other"; start: number };
+const Value = Schema.Union([Schema.Struct({ kind: Schema.mutableKey(Schema.Literals(["object", "array"])), open: Schema.mutableKey(Schema.Number), close: Schema.mutableKey(Schema.Number) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("other")), start: Schema.mutableKey(Schema.Number) })])
+type Value = typeof Value.Type
 
 /** Offset after the `=` of `name`'s declaration: the last top-level one, else the first. */
 function declOf(lx: Lexed, name: string): number | null {
@@ -179,10 +181,8 @@ function resolve(lx: Lexed, start: number, names?: Set<string>, seen = 0): Value
 }
 
 /** The effective value of one property: nothing sets it, an expression sets it last, or something unreadable could. */
-type Effective =
-  | { kind: "none" }
-  | { kind: "value"; at: number; why?: string }
-  | { kind: "unknown"; at: number; label: string };
+const Effective = Schema.Union([Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("none")) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("value")), at: Schema.mutableKey(Schema.Number), why: Schema.mutableKey(Schema.optional(Schema.String)) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("unknown")), at: Schema.mutableKey(Schema.Number), label: Schema.mutableKey(Schema.String) })])
+type Effective = typeof Effective.Type
 
 const NONE: Effective = { kind: "none" };
 const snippet = (lx: Lexed, a: number, b: number) => {
@@ -218,6 +218,7 @@ function propOf(lx: Lexed, obj: { open: number; close: number }, key: string, se
   return { ...result, count };
 }
 
+// Exported stays a TypeScript type: it uses the generic type `Set<string>`.
 /** The exported config: the last `module.exports =` / `export default` in code. */
 interface Exported {
   /** Offset of the statement. */
@@ -267,7 +268,7 @@ function effectiveProp(lx: Lexed, exp: Exported | null, key: string): Effective 
 
   const assign = new RegExp(`(?<![\\w$.])(${targets})\\s*(?:\\.\\s*${esc(key)}|\\[\\s*(["'\`])${esc(key)}\\2\\s*\\])\\s*=(?![=>])`, "g");
   for (const m of lx.text.matchAll(assign)) {
-    if (lx.inStr[m.index!] || !counts(m[1], m.index!)) continue;
+    if (lx.inStr[m.index!] || !counts(m[1]!, m.index!)) continue;
     events.push({ at: m.index!, eff: { kind: "value", at: skipWs(lx.text, m.index! + m[0].length), why: `the last write to ${key} wins` } });
   }
   for (const m of lx.text.matchAll(/(?<![\w$.])Object\s*\.\s*assign\s*\(/g)) {
@@ -289,7 +290,7 @@ function effectiveProp(lx: Lexed, exp: Exported | null, key: string): Effective 
     }
   }
   events.sort((x, y) => x.at - y.at);
-  return events.length ? events[events.length - 1].eff : NONE;
+  return events.length ? events[events.length - 1]!.eff : NONE;
 }
 
 /**
@@ -312,11 +313,12 @@ function presetEntry(lx: Lexed, a: number, b: number, bindings: Set<string>): bo
 
 const DEFAULT_MODULE = /(?<![\w$.])(?:require\s*\(\s*|import\s*\(\s*|from\s+|import\s+)(["'])(tailwindcss\/(?:colors|defaultTheme|defaultConfig|stubs\/[^"'\s]*|lib\/public\/(?:colors|default-theme|default-config))(?:\.js)?)\1/g;
 
-export interface ConfigProblem {
+export const ConfigProblem = Schema.Struct({
   /** Offset into the config's source. */
-  index: number;
-  message: string;
-}
+  index: Schema.mutableKey(Schema.Number),
+  message: Schema.mutableKey(Schema.String)
+})
+export type ConfigProblem = typeof ConfigProblem.Type
 
 /** Everything in a v3 config that keeps the preset from applying, in source order. `themeKeys`: the keys the preset's theme sets. */
 export function presetProblems(raw: string, themeKeys: ReadonlySet<string>): ConfigProblem[] {
@@ -330,7 +332,7 @@ export function presetProblems(raw: string, themeKeys: ReadonlySet<string>): Con
     new RegExp(`(?<![\\w$.])(?:const|let|var)\\s+([\\w$]+)\\s*=\\s*require\\(\\s*${PRESET_SPEC}\\s*\\)`, "g"),
     new RegExp(`(?<![\\w$.])import\\s+(?:\\*\\s+as\\s+)?([\\w$]+)\\s+from\\s+${PRESET_SPEC}`, "g"),
   ]) {
-    for (const m of text.matchAll(re)) if (!lx.inStr[m.index!]) bindings.add(m[1]);
+    for (const m of text.matchAll(re)) if (!lx.inStr[m.index!]) bindings.add(m[1]!);
   }
 
   const exp = exportedConfig(lx);
@@ -358,7 +360,7 @@ export function presetProblems(raw: string, themeKeys: ReadonlySet<string>): Con
 
   for (const m of text.matchAll(DEFAULT_MODULE)) {
     if (lx.inStr[m.index!]) continue;
-    const what = /colors/.test(m[2]) ? "palette" : "theme";
+    const what = /colors/.test(m[2]!) ? "palette" : "theme";
     problems.push({ index: m.index!, message: `loads ${m[2]}: it brings Tailwind's default ${what} back; use the design-system tokens` });
   }
 
@@ -382,7 +384,7 @@ export function presetProblems(raw: string, themeKeys: ReadonlySet<string>): Con
   }
   const targets = ["module\\s*\\.\\s*exports", "exports", ...[...(exp?.names ?? [])].map(esc)].join("|");
   for (const m of text.matchAll(new RegExp(`(?<![\\w$.])(?:${targets})\\s*\\.\\s*theme\\s*\\.\\s*([\\w$]+)\\s*=(?![=>])`, "g"))) {
-    if (!lx.inStr[m.index!] && owned(m[1])) problems.push({ index: m.index!, message: replaces(m[1]) });
+    if (!lx.inStr[m.index!] && owned(m[1]!)) problems.push({ index: m.index!, message: replaces(m[1]) });
   }
 
   return problems.sort((a, b) => a.index - b.index);

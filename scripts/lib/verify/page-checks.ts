@@ -10,11 +10,17 @@ import { type Assertion, fail, pass, type ResponseLog } from "./assertions";
 import { fontAssertions, fontProbeSelectors, type FontSourceJudge, readFonts } from "./fonts";
 import { checkSidebar } from "./sidebar";
 import { type BuildValues, buildValue, sameComputedValue, type Theme, tokenCssVar } from "./tokens";
+import { Data, Effect, Schema } from "effect";
+
+/** The registry's dark switch cannot be applied to the page. */
+class DarkSwitchError extends Data.TaggedError("DarkSwitchError")<{ readonly message: string }> {}
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /** Fonts settled and two frames painted; styles are final (the context disables transitions). */
 export async function settle(page: any): Promise<void> {
+  // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
   await page
     .evaluate(async () => {
       await Promise.race([document.fonts.ready, new Promise((resolve) => setTimeout(resolve, 10_000))]);
@@ -26,22 +32,24 @@ export async function settle(page: any): Promise<void> {
 
 // -- token probes ---------------------------------------------------------------
 
-export interface ProbeReading {
-  selector: string;
-  property: string;
-  token: string;
-  cssVar: string;
-  found: boolean;
+export const ProbeReading = Schema.Struct({
+  selector: Schema.mutableKey(Schema.String),
+  property: Schema.mutableKey(Schema.String),
+  token: Schema.mutableKey(Schema.String),
+  cssVar: Schema.mutableKey(Schema.String),
+  found: Schema.mutableKey(Schema.Boolean),
   /** The element's computed value. */
-  actual?: string;
+  actual: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The build's value, computed by a probe element in the element's scope. */
-  build?: string;
-  buildValue?: string;
+  build: Schema.mutableKey(Schema.optional(Schema.String)),
+  buildValue: Schema.mutableKey(Schema.optional(Schema.String)),
   /** var(--ds-<token>) computed by a probe element in the element's scope; what the app's tokens.css says. */
-  tokenVar?: string;
-  tokenDefined?: boolean;
-}
+  tokenVar: Schema.mutableKey(Schema.optional(Schema.String)),
+  tokenDefined: Schema.mutableKey(Schema.optional(Schema.Boolean))
+})
+export type ProbeReading = typeof ProbeReading.Type
 
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /**
  * Reads each probe in the browser. Both expected sides are computed by hidden probe elements placed
  * in the element's scope (inside it, or in its nearest HTML parent for void and SVG elements), so
@@ -101,13 +109,14 @@ export function probeAssertions(readings: ProbeReading[], theme: Theme, label: s
 /** Applies the registry's dark switch. Returns true when it reloaded or navigated the page. */
 export async function switchToDark(page: any, darkSwitch: VerifySpec["darkSwitch"]): Promise<boolean> {
   switch (darkSwitch.kind) {
-    case "attribute":
-      await page.evaluate((target: string | null) => {
+    case "attribute": {
+      const found: boolean = await page.evaluate((target: string | null) => {
         const element = target ? document.querySelector(target) : document.documentElement;
-        if (!element) throw new Error(`dark switch target ${target} is not on the page`);
-        element.setAttribute("data-theme", "dark");
+        element?.setAttribute("data-theme", "dark");
+        return element !== null;
       }, darkSwitch.target ?? null);
-      return false;
+      return Effect.runPromise(found ? Effect.succeed(false) : Effect.fail(new DarkSwitchError({ message: `dark switch target ${darkSwitch.target ?? null} is not on the page` })));
+    }
     case "storage":
       await page.evaluate(([key, value]: [string, string]) => localStorage.setItem(key, value), [darkSwitch.key, darkSwitch.value]);
       await page.reload({ waitUntil: "load", timeout: 60_000 });
@@ -127,6 +136,7 @@ export async function switchToDark(page: any, darkSwitch: VerifySpec["darkSwitch
   }
 }
 
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /** The theme markers on <html> and <body>, for the report. */
 export async function themeMarkers(page: any): Promise<Record<string, string | null>> {
   return page.evaluate(() => ({
@@ -147,7 +157,7 @@ export interface PageCheckOptions {
   /** Where a fetched font url() came from (font-source.ts): only the package's fonts/ (or a copy of them declared in its fonts.css) passes. */
   fontSource: FontSourceJudge;
   /** --pass; undefined means every check (final acceptance). */
-  pass?: PassId;
+  pass?: PassId | undefined;
   /** The route's waitFor and steps; re-run after anything that reloads the page. */
   prepare?: (page: any) => Promise<void>;
 }
@@ -169,6 +179,7 @@ export function verifySpecAssertion(app: Pick<AppEntry, "theme" | "verify">): As
 
 const probeKey = (p: { selector: string; property: string; token: string }) => `${p.selector}\u0000${p.property}\u0000${p.token}`;
 
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /**
  * Every runtime assertion on a page that shows the verify route: the spec covers every role, token
  * probes in the default theme (after the storage lightSwitch or the lightSteps, when the entry has one), web fonts, the
@@ -279,6 +290,7 @@ export async function checkPage(page: any, opts: PageCheckOptions): Promise<Asse
 
 // -- propagate ----------------------------------------------------------------------
 
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /**
  * --propagate: the page background computes to the sentinel. Uses the app's color.surface.page probes,
  * else body background-color.

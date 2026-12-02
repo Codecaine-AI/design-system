@@ -19,6 +19,11 @@ import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpat
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, normalize, relative, sep } from "node:path";
+import { Schema, Effect, Data } from "effect"
+import { envSetting } from "./env";
+
+/** A failure of playwright.ts: the message names what went wrong. */
+class PlaywrightError extends Data.TaggedError("PlaywrightError")<{ readonly message: string }> {}
 
 /** Where Playwright lives: Core's own node_modules (workspace-relative). */
 export const CORE_NODE_MODULES = "codecaine/core/node_modules";
@@ -86,15 +91,15 @@ export function treeHash(dirs: readonly string[]): string {
   return createHash("sha256").update(lines.sort().join("")).digest("hex");
 }
 
-export class PackageChanged extends Error {
-  override name = "PackageChanged";
-}
+/** The Playwright package changed on disk since it was first verified. */
+export class PackageChanged extends Data.TaggedError("PackageChanged")<{ readonly message: string }> {}
 
-interface Pin {
-  dirs: string[];
-  hash: string;
-  module: any;
-}
+const Pin = Schema.Struct({
+  dirs: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  hash: Schema.mutableKey(Schema.String),
+  module: Schema.mutableKey(Schema.Any)
+})
+type Pin = typeof Pin.Type
 
 const pinned = new Map<string, Pin>();
 /** Roots an app was started from (startApp): Playwright inside one of them must have been pinned before. */
@@ -106,8 +111,10 @@ export function noteAppStarted(root: string): void {
 }
 
 function check(pin: Pin, what: string): void {
-  const now = treeHash(pin.dirs);
-  if (now !== pin.hash) throw new PackageChanged(`${what} changed on disk since it was loaded (${pin.dirs.join(", ")}): refusing to use it; something wrote into it during the run`);
+  return Effect.runSync(Effect.gen(function* () {
+    const now = treeHash(pin.dirs);
+    if (now !== pin.hash) return yield* new PackageChanged({ message: `${what} changed on disk since it was loaded (${pin.dirs.join(", ")}): refusing to use it; something wrote into it during the run` });
+  }));
 }
 
 /**
@@ -117,22 +124,24 @@ function check(pin: Pin, what: string): void {
  * when a file changed, was added or removed.
  */
 export function pinPlaywright(root: string): any {
-  const key = realpathSync(root);
-  const known = pinned.get(`playwright ${key}`);
-  if (known) {
-    check(known, "Playwright");
-    return known.module;
-  }
-  if (startedRoots.has(key)) throw new Error(`Playwright in ${root} was not loaded before the first app from there started; refusing to load it now`);
-  const found = resolvePlaywright(root);
-  if (!("dirs" in found)) throw new Error(found.problem);
-  const hash = treeHash(found.dirs);
-  const module = createRequire(join(found.dirs[0]!, "package.json"))(found.dirs[0]!);
-  const pin = { dirs: found.dirs, hash, module };
-  // Hashed before and after the load: a change between the two would load a file the hash never saw.
-  check(pin, "Playwright");
-  pinned.set(`playwright ${key}`, pin);
-  return module;
+  return Effect.runSync(Effect.gen(function* () {
+    const key = realpathSync(root);
+    const known = pinned.get(`playwright ${key}`);
+    if (known) {
+      check(known, "Playwright");
+      return known.module;
+    }
+    if (startedRoots.has(key)) return yield* new PlaywrightError({ message: `Playwright in ${root} was not loaded before the first app from there started; refusing to load it now` });
+    const found = resolvePlaywright(root);
+    if (!("dirs" in found)) return yield* new PlaywrightError({ message: found.problem });
+    const hash = treeHash(found.dirs);
+    const module = createRequire(join(found.dirs[0]!, "package.json"))(found.dirs[0]!);
+    const pin = { dirs: found.dirs, hash, module };
+    // Hashed before and after the load: a change between the two would load a file the hash never saw.
+    check(pin, "Playwright");
+    pinned.set(`playwright ${key}`, pin);
+    return module;
+  }));
 }
 
 /** The Playwright module (pinned: see pinPlaywright). */
@@ -147,24 +156,26 @@ export function loadPlaywright(root: string): any {
  * computes it, without running any of its code in the tool. Opt-in Electron runs only.
  */
 export function pinElectron(appDir: string, writable: readonly string[] = []): string {
-  const dir = packageDir(join(appDir, "package.json"), "electron");
-  if (!dir) throw new Error(`the electron package does not resolve from ${appDir}`);
-  const inside = writable.map((path) => (existsSync(path) ? realpathSync(path) : path)).find((path) => within(dir, path));
-  if (inside) throw new Error(`the electron package resolves to ${dir}, inside ${inside}, which the run may write`);
-  const executable = () => {
-    const text = readFileSync(join(dir, "path.txt"), "utf8").trim();
-    const rel = normalize(text);
-    if (!text || isAbsolute(rel) || rel.startsWith("..")) throw new Error(`${dir}/path.txt names ${JSON.stringify(text)}, not a path inside its dist/`);
-    return join(dir, "dist", rel);
-  };
-  const known = pinned.get(`electron ${dir}`);
-  if (known) {
-    check(known, "Electron");
-    return executable();
-  }
-  const pin = { dirs: [dir], hash: treeHash([dir]), module: null };
-  pinned.set(`electron ${dir}`, pin);
-  return executable();
+  return Effect.runSync(Effect.gen(function* () {
+    const dir = packageDir(join(appDir, "package.json"), "electron");
+    if (!dir) return yield* new PlaywrightError({ message: `the electron package does not resolve from ${appDir}` });
+    const inside = writable.map((path) => (existsSync(path) ? realpathSync(path) : path)).find((path) => within(dir, path));
+    if (inside) return yield* new PlaywrightError({ message: `the electron package resolves to ${dir}, inside ${inside}, which the run may write` });
+    const executable = (): Effect.Effect<string, PlaywrightError> => {
+      const text = readFileSync(join(dir, "path.txt"), "utf8").trim();
+      const rel = normalize(text);
+      if (!text || isAbsolute(rel) || rel.startsWith("..")) return Effect.fail(new PlaywrightError({ message: `${dir}/path.txt names ${JSON.stringify(text)}, not a path inside its dist/` }));
+      return Effect.succeed(join(dir, "dist", rel));
+    };
+    const known = pinned.get(`electron ${dir}`);
+    if (known) {
+      check(known, "Electron");
+      return yield* executable();
+    }
+    const pin = { dirs: [dir], hash: treeHash([dir]), module: null };
+    pinned.set(`electron ${dir}`, pin);
+    return yield* executable();
+  }));
 }
 
 export function playwrightVersion(root: string): string {
@@ -193,10 +204,11 @@ export function resetPlaywrightPinsForTests(): void {
  * %LOCALAPPDATA% on Windows) + ms-playwright.
  */
 export function browserCache(home: string = homedir()): string {
-  if (process.env.PLAYWRIGHT_BROWSERS_PATH) return process.env.PLAYWRIGHT_BROWSERS_PATH;
+  const browsersPath = envSetting("PLAYWRIGHT_BROWSERS_PATH");
+  if (browsersPath) return browsersPath;
   if (process.platform === "darwin") return join(home, "Library/Caches/ms-playwright");
-  if (process.platform === "win32") return join(process.env.LOCALAPPDATA || join(home, "AppData/Local"), "ms-playwright");
-  return join(process.env.XDG_CACHE_HOME || join(home, ".cache"), "ms-playwright");
+  if (process.platform === "win32") return join(envSetting("LOCALAPPDATA") || join(home, "AppData/Local"), "ms-playwright");
+  return join(envSetting("XDG_CACHE_HOME") || join(home, ".cache"), "ms-playwright");
 }
 
 /** The headless shell's folder and executable inside chromium_headless_shell-<rev>, per platform (Playwright's own names). */
@@ -210,12 +222,14 @@ const HEADLESS_SHELL: Record<string, [string, string]> = {
 
 /** The headless shell executable inside a chromium_headless_shell-<rev> dir, for this platform. Throws on a platform Playwright has no build for. */
 export function headlessShellIn(dir: string): string {
-  // Playwright's names: every Windows host is win64, and a Mac that is not arm64 is mac-x64.
-  const arch = process.platform === "win32" || (process.platform === "darwin" && process.arch !== "arm64") ? "x64" : process.arch;
-  const platform = `${process.platform}-${arch}`;
-  const shell = HEADLESS_SHELL[platform];
-  if (!shell) throw new Error(`Playwright has no Chromium headless shell for ${platform}`);
-  return join(dir, ...shell);
+  return Effect.runSync(Effect.gen(function* () {
+    // Playwright's names: every Windows host is win64, and a Mac that is not arm64 is mac-x64.
+    const arch = process.platform === "win32" || (process.platform === "darwin" && process.arch !== "arm64") ? "x64" : process.arch;
+    const platform = `${process.platform}-${arch}`;
+    const shell = HEADLESS_SHELL[platform];
+    if (!shell) return yield* new PlaywrightError({ message: `Playwright has no Chromium headless shell for ${platform}` });
+    return join(dir, ...shell);
+  }));
 }
 
 /**
@@ -224,14 +238,16 @@ export function headlessShellIn(dir: string): string {
  * pinned or unchanged, when browsers.json names no plain revision, or when the shell is not installed.
  */
 export function headlessShellPath(root: string, home: string = homedir()): { path: string; dir: string } {
-  pinPlaywright(root);
-  const core = playwrightDirs(root)[1];
-  if (!core) throw new Error(`Playwright does not resolve from ${playwrightAnchor(root)}`);
-  const browsers = JSON.parse(readFileSync(join(core, "browsers.json"), "utf8")) as { browsers: Array<{ name: string; revision: string }> };
-  const shell = browsers.browsers.find((browser) => browser.name === "chromium-headless-shell");
-  if (!shell || !/^\d+$/.test(String(shell.revision))) throw new Error(`${core}/browsers.json names no chromium-headless-shell revision`);
-  const dir = join(browserCache(home), `chromium_headless_shell-${shell.revision}`);
-  const path = headlessShellIn(dir);
-  if (!existsSync(path)) throw new Error(`the Chromium headless shell is not installed at ${path}`);
-  return { path, dir: realpathSync(dir) };
+  return Effect.runSync(Effect.gen(function* () {
+    pinPlaywright(root);
+    const core = playwrightDirs(root)[1];
+    if (!core) return yield* new PlaywrightError({ message: `Playwright does not resolve from ${playwrightAnchor(root)}` });
+    const browsers = JSON.parse(readFileSync(join(core, "browsers.json"), "utf8")) as { browsers: Array<{ name: string; revision: string }> };
+    const shell = browsers.browsers.find((browser) => browser.name === "chromium-headless-shell");
+    if (!shell || !/^\d+$/.test(String(shell.revision))) return yield* new PlaywrightError({ message: `${core}/browsers.json names no chromium-headless-shell revision` });
+    const dir = join(browserCache(home), `chromium_headless_shell-${shell.revision}`);
+    const path = headlessShellIn(dir);
+    if (!existsSync(path)) return yield* new PlaywrightError({ message: `the Chromium headless shell is not installed at ${path}` });
+    return { path, dir: realpathSync(dir) };
+  }));
 }

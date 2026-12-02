@@ -29,6 +29,7 @@
 
 import { lexJs, stripCss, stripHtml, type FileKind } from "../../scan-literals";
 import { classContexts, htmlClassAttrSpans, type ClassContexts } from "./class-context";
+import { Schema } from "effect"
 
 const PRE = String.raw`(?<![\w\-/\[.$#@])!?`;
 const POST = String.raw`(?![\w-])`;
@@ -41,6 +42,7 @@ const COLOR_ROOTS =
 const CONTAINER_STEPS = "3xs|2xs|xs|sm|md|lg|xl|[2-7]xl";
 const CONTAINER_ROOTS = "max-w|min-w|w|basis|max-inline|min-inline|inline|columns";
 
+// Scale stays a TypeScript type: it uses the type RegExp, which has no Schema here.
 interface Scale {
   scale: string;
   re: RegExp;
@@ -76,12 +78,13 @@ const SCALES: Scale[] = [
 
 const CSS_TIME = /(?<![\w.-])\d*\.?\d+m?s(?![\w-])|cubic-bezier/;
 
-export interface TwHit {
-  className: string;
-  scale: string;
+export const TwHit = Schema.Struct({
+  className: Schema.mutableKey(Schema.String),
+  scale: Schema.mutableKey(Schema.String),
   /** Offset into the source. */
-  index: number;
-}
+  index: Schema.mutableKey(Schema.Number)
+})
+export type TwHit = typeof TwHit.Type
 
 /** Hits in `text`; `accept` sees the offset into `text`, `offset` maps it to the source. */
 function matchAll(text: string, accept: (index: number, s: Scale) => boolean, offset = 0): TwHit[] {
@@ -89,7 +92,7 @@ function matchAll(text: string, accept: (index: number, s: Scale) => boolean, of
   for (const s of SCALES) {
     for (const m of text.matchAll(s.re)) {
       const index = m.index! + (m[0].startsWith("!") ? 1 : 0);
-      if (accept(index, s)) hits.push({ className: m[1], scale: s.scale, index: offset + index });
+      if (accept(index, s)) hits.push({ className: m[1]!, scale: s.scale, index: offset + index });
     }
   }
   return hits;
@@ -115,8 +118,8 @@ function inJsStrings(src: string, ctx: ClassContexts, offset = 0): TwHit[] {
 function inApply(text: string, offset = 0): TwHit[] {
   const hits: TwHit[] = [];
   for (const m of text.matchAll(/@apply\s+([^;{}]+)/g)) {
-    const start = m.index! + m[0].length - m[1].length;
-    hits.push(...matchAll(m[1], () => true, offset + start));
+    const start = m.index! + m[0].length - m[1]!.length;
+    hits.push(...matchAll(m[1]!, () => true, offset + start));
   }
   return hits;
 }
@@ -130,8 +133,8 @@ export function findDefaultScaleClasses(src: string, kind: FileKind): TwHit[] {
     const ctx = classContexts(src, kind);
     const text = stripHtml(src);
     for (const [start, end] of htmlClassAttrSpans(text)) hits.push(...matchAll(text.slice(start, end), () => true, start));
-    for (const m of text.matchAll(/(<script\b[^>]*>)([\s\S]*?)<\/script>/gi)) hits.push(...inJsStrings(m[2], ctx, m.index! + m[1].length));
-    for (const m of text.matchAll(/(<style\b[^>]*>)([\s\S]*?)<\/style>/gi)) hits.push(...inApply(m[2], m.index! + m[1].length));
+    for (const m of text.matchAll(/(<script\b[^>]*>)([\s\S]*?)<\/script>/gi)) hits.push(...inJsStrings(m[2]!, ctx, m.index! + m[1]!.length));
+    for (const m of text.matchAll(/(<style\b[^>]*>)([\s\S]*?)<\/style>/gi)) hits.push(...inApply(m[2]!, m.index! + m[1]!.length));
   }
   return hits.sort((a, b) => a.index - b.index);
 }

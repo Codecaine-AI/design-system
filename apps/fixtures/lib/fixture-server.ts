@@ -14,17 +14,29 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "nod
 import { dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
 
 import { canonicalPath } from "../../../scripts/lib/safe-paths";
+import { Cause, Console, Data, Effect, Schema } from "effect";
 
-export interface FixtureArgs {
+/** A failure of fixture-server.ts: the message names what went wrong. */
+export class FixtureServerError extends Data.TaggedError("FixtureServerError")<{ readonly message: string; readonly cause?: unknown }> {}
+
+/** One Promise step of a fixture server (an import, a child's exit): a rejection fails with FixtureServerError, the same message. */
+export const fixtureStep = <A>(evaluate: () => PromiseLike<A>): Effect.Effect<A, FixtureServerError> =>
+  Effect.tryPromise({
+    try: async () => evaluate(),
+    catch: (cause) => new FixtureServerError({ message: cause instanceof Error ? cause.message : String(cause), cause }),
+  });
+
+export const FixtureArgs = Schema.Struct({
   /** The workspace tree whose repo content the fixture reads (absolute). */
-  root: string;
+  root: Schema.mutableKey(Schema.String),
   /** The run's temp dir, canonical (symlinks resolved); every write goes under it, outside any git checkout. */
-  tmp: string;
+  tmp: Schema.mutableKey(Schema.String),
   /** Named ports from `--<name>-port <n>` or `--port <n>` (as "port"). */
-  ports: Record<string, number>;
+  ports: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Number))),
   /** Other `--flag value` pairs. */
-  flags: Record<string, string>;
-}
+  flags: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.String)))
+})
+export type FixtureArgs = typeof FixtureArgs.Type
 
 /** The nearest ancestor of `path` (inclusive) that holds a `.git` entry, or null. */
 export function gitCheckoutOf(path: string): string | null {
@@ -39,33 +51,35 @@ export function gitCheckoutOf(path: string): string | null {
 
 /** Parse `--root <dir> --tmp <dir> [--<name>-port <n>]...`; throws with one message on bad input. */
 export function parseFixtureArgs(argv: string[], cwd: string = process.cwd()): FixtureArgs {
-  const flags: Record<string, string> = {};
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!;
-    if (!a.startsWith("--")) throw new Error(`unexpected argument "${a}"`);
-    const v = argv[i + 1];
-    if (v === undefined || v.startsWith("--")) throw new Error(`${a} needs a value`);
-    flags[a.slice(2)] = v;
-    i++;
-  }
-  if (!flags.root) throw new Error("--root <dir> is required");
-  if (!flags.tmp) throw new Error("--tmp <dir> is required");
-  const root = resolve(cwd, flags.root);
-  if (!isAbsolute(flags.tmp)) throw new Error(`--tmp must be absolute, got "${flags.tmp}" (was {tmp} substituted?)`);
-  // Canonical first: the checkout walk must follow the path a write would actually take.
-  const tmp = canonicalPath(flags.tmp);
-  const checkout = gitCheckoutOf(tmp);
-  if (checkout) throw new Error(`--tmp ${flags.tmp} (${tmp}) is inside the git checkout ${checkout}; fixtures never write into a repo`);
-  const ports: Record<string, number> = {};
-  for (const [key, value] of Object.entries(flags)) {
-    if (key !== "port" && !key.endsWith("-port")) continue;
-    const n = Number(value);
-    if (!Number.isInteger(n) || n <= 0 || n > 65535) throw new Error(`--${key}: invalid port "${value}"`);
-    ports[key === "port" ? "port" : key.slice(0, -"-port".length)] = n;
-  }
-  for (const key of ["root", "tmp"]) delete flags[key];
-  for (const key of Object.keys(flags)) if (key === "port" || key.endsWith("-port")) delete flags[key];
-  return { root, tmp, ports, flags };
+  return Effect.runSync(Effect.gen(function* () {
+    const flags: Record<string, string> = {};
+    for (let i = 0; i < argv.length; i++) {
+      const a = argv[i]!;
+      if (!a.startsWith("--")) return yield* new FixtureServerError({ message: `unexpected argument "${a}"` });
+      const v = argv[i + 1];
+      if (v === undefined || v.startsWith("--")) return yield* new FixtureServerError({ message: `${a} needs a value` });
+      flags[a.slice(2)] = v;
+      i++;
+    }
+    if (!flags.root) return yield* new FixtureServerError({ message: "--root <dir> is required" });
+    if (!flags.tmp) return yield* new FixtureServerError({ message: "--tmp <dir> is required" });
+    const root = resolve(cwd, flags.root);
+    if (!isAbsolute(flags.tmp)) return yield* new FixtureServerError({ message: `--tmp must be absolute, got "${flags.tmp}" (was {tmp} substituted?)` });
+    // Canonical first: the checkout walk must follow the path a write would actually take.
+    const tmp = canonicalPath(flags.tmp);
+    const checkout = gitCheckoutOf(tmp);
+    if (checkout) return yield* new FixtureServerError({ message: `--tmp ${flags.tmp} (${tmp}) is inside the git checkout ${checkout}; fixtures never write into a repo` });
+    const ports: Record<string, number> = {};
+    for (const [key, value] of Object.entries(flags)) {
+      if (key !== "port" && !key.endsWith("-port")) continue;
+      const n = Number(value);
+      if (!Number.isInteger(n) || n <= 0 || n > 65535) return yield* new FixtureServerError({ message: `--${key}: invalid port "${value}"` });
+      ports[key === "port" ? "port" : key.slice(0, -"-port".length)] = n;
+    }
+    for (const key of ["root", "tmp"]) delete flags[key];
+    for (const key of Object.keys(flags)) if (key === "port" || key.endsWith("-port")) delete flags[key];
+    return { root, tmp, ports, flags };
+  }));
 }
 
 /** Whether canonical `path` is canonical `dir` or inside it. */
@@ -75,11 +89,13 @@ function inside(path: string, dir: string): boolean {
 
 /** Create `dir` (and parents) and return its canonical path; refuses any path that resolves outside `tmp`. */
 export function ensureTmpDir(tmp: string, dir: string): string {
-  const full = canonicalPath(dir);
-  const root = canonicalPath(tmp);
-  if (!inside(full, root)) throw new Error(`refusing to write ${dir} (${full}): outside --tmp ${root}`);
-  mkdirSync(full, { recursive: true });
-  return full;
+  return Effect.runSync(Effect.gen(function* () {
+    const full = canonicalPath(dir);
+    const root = canonicalPath(tmp);
+    if (!inside(full, root)) return yield* new FixtureServerError({ message: `refusing to write ${dir} (${full}): outside --tmp ${root}` });
+    mkdirSync(full, { recursive: true });
+    return full;
+  }));
 }
 
 const TYPES: Record<string, string> = {
@@ -135,12 +151,14 @@ export function serveSite(siteDir: string, port: number, label: string) {
   return server;
 }
 
-/** Run `main`, printing one error line and exiting 1 on failure. */
-export async function runFixture(name: string, main: () => Promise<void>): Promise<void> {
-  try {
-    await main();
-  } catch (error) {
-    console.error(`${name}: ${error instanceof Error ? error.message : String(error)}`);
-    process.exit(1);
-  }
+/** The fixture server's one runner: runs `main`, and on any failure prints one error line and exits 1. */
+export function runFixture(name: string, main: Effect.Effect<void, FixtureServerError>): Promise<void> {
+  return Effect.runPromise(
+    main.pipe(
+      Effect.catchCause((cause) => {
+        const error = Cause.squash(cause);
+        return Console.error(`${name}: ${error instanceof Error ? error.message : String(error)}`).pipe(Effect.andThen(Effect.sync(() => process.exit(1))));
+      }),
+    ),
+  );
 }

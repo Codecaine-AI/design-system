@@ -53,6 +53,7 @@ function tokensLoad(app: AppEntry, root: string): { entry: string; exists: boole
   return { entry, exists: graph.entryExists, load: graph.loads.find((l) => kinds.includes(l.kind)) ?? null };
 }
 
+// PackageCheck stays a TypeScript type: it uses the imported type Assertion.
 export interface PackageCheck {
   /** Real path of the design-system package the app resolves (null for copy, host-css, or when it does not resolve). */
   dir: string | null;

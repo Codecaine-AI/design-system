@@ -40,6 +40,7 @@ import { TEMPLATE_APPSHELL, dsClassesIn } from "./design-system";
 import { importersOf, isPageFile, moduleBindings, subtreeOf, type ModuleGraph } from "./modules";
 import type { AppContext, CheckOutput, Finding } from "./types";
 import { lineAt, lineFinder, readText, realpathOrNull, type SourceFile } from "./workspace";
+import { Schema } from "effect"
 
 export const SHELL_CLASSES = ["ds-shell", "ds-sidebar", "ds-sidebar-toggle", "ds-workspace", "ds-topbar", "ds-main"];
 
@@ -48,6 +49,7 @@ const HTML_FILE = /\.html?$/i;
 /** Barrels followed between a module and the file that renders its component. */
 const MAX_BARRELS = 2;
 
+// Rendered stays a TypeScript type: it uses the imported type SourceFile.
 interface Rendered {
   source: SourceFile;
   /** Each ds-* class the file renders, at its first offset. */
@@ -70,13 +72,14 @@ function renderedSources(ctx: AppContext): Map<string, Rendered> {
 // ---------------------------------------------------------------------------
 // Is a file's component rendered?
 
-interface RenderInfo {
-  rendered: boolean;
+const RenderInfo = Schema.Struct({
+  rendered: Schema.mutableKey(Schema.Boolean),
   /** Modules that render the file's component with props or children: their imports can fill its slots. */
-  composers: string[];
+  composers: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** The first import that binds the file (or a barrel of it) without rendering anything from it. */
-  unrendered: { file: string; index: number; names: string[]; from: string } | null;
-}
+  unrendered: Schema.mutableKey(Schema.NullOr(Schema.Struct({ file: Schema.mutableKey(Schema.String), index: Schema.mutableKey(Schema.Number), names: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))), from: Schema.mutableKey(Schema.String) })))
+})
+type RenderInfo = typeof RenderInfo.Type
 
 const escape = (s: string) => s.replace(/\$/g, "\\$");
 const CALLS = "(?:createElement|h|jsxs?|jsxDEV|_jsxs?)";
@@ -246,10 +249,10 @@ export function checkShell(ctx: AppContext): CheckOutput {
   const copyDirs = new Set<string>();
   for (const s of ctx.sources()) {
     const m = s.abs.match(/^(.*\/_components\/AppShell)\//);
-    if (m) copyDirs.add(m[1]);
+    if (m) copyDirs.add(m[1]!);
   }
   const copies = [...copyDirs].map((d) => checkCopy(ctx, d, entryRel, staticOnly ? renderOf : null)).sort((a, b) => a.length - b.length);
-  if (copies.length && !copies[0].length) return { violations: [], warnings: [] };
+  if (copies.length && !copies[0]!.length) return { violations: [], warnings: [] };
 
   // Route 2: .ds-shell markup with its parts in its subtree or in that of a module that fills its slots.
   let best: { root: Rendered; missing: string[] } | null = null;
@@ -273,7 +276,7 @@ export function checkShell(ctx: AppContext): CheckOutput {
   }
 
   // Neither route passes: an AppShell folder is judged as a template copy, else the markup.
-  if (copies.length) return { violations: copies[0], warnings: [] };
+  if (copies.length) return { violations: copies[0]!, warnings: [] };
   if (unrendered) return { violations: [unrendered], warnings: [] };
   if (best) {
     const { source, classes } = best.root;

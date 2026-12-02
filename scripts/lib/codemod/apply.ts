@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { targetIn } from "./paths.ts";
 import { fileSha, lineSha, type Row, type Table } from "./table.ts";
 
+// ApplyResult stays a TypeScript type: it uses the imported type Row.
 export interface ApplyResult {
   applied: Row[];
   /** Approved rows that were not applied, with the reason. */
@@ -87,11 +88,11 @@ export function applyTable(table: Table, rootReal: string, opts: { dryRun?: bool
       }
       let text = lines[line - 1];
       for (const e of [...kept].reverse()) {
-        text = text.slice(0, e.pos) + e.row.replacement + text.slice(e.pos + e.row.literal.length);
+        text = text!.slice(0, e.pos) + e.row.replacement + text!.slice(e.pos + e.row.literal.length);
         result.applied.push(e.row);
       }
       if (text !== lines[line - 1]) {
-        lines[line - 1] = text;
+        lines[line - 1] = text!;
         changed = true;
       }
     }

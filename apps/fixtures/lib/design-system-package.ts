@@ -10,16 +10,18 @@ import { copyFileSync, cpSync, existsSync, lstatSync, realpathSync } from "node:
 import { basename, dirname, join } from "node:path";
 
 import { ensureTmpDir } from "./fixture-server";
+import { Effect, Data } from "effect";
+
+/** A failure of design-system-package.ts: the message names what went wrong. */
+class DesignSystemPackageError extends Data.TaggedError("DesignSystemPackageError")<{ readonly message: string }> {}
 
 /** The real directory of the design-system package that `fromDir` resolves (bun's resolution). Throws when it resolves none. */
 export function resolvedPackage(fromDir: string): string {
-  let manifest: string;
-  try {
-    manifest = Bun.resolveSync("@codecaine-ai/design-system/package.json", fromDir);
-  } catch (error) {
-    throw new Error(`${fromDir} resolves no @codecaine-ai/design-system (${String(error).split("\n")[0]}); install the workspace first`);
-  }
-  return realpathSync(dirname(manifest));
+  const manifest = Effect.try({
+    try: () => Bun.resolveSync("@codecaine-ai/design-system/package.json", fromDir),
+    catch: (error) => new DesignSystemPackageError({ message: `${fromDir} resolves no @codecaine-ai/design-system (${String(error).split("\n")[0]}); install the workspace first` }),
+  });
+  return realpathSync(dirname(Effect.runSync(manifest)));
 }
 
 /** Package files a host page links, package-relative, in load order: fonts.css, then tokens.css. */
@@ -30,16 +32,18 @@ export const HOST_STYLESHEETS = ["css/fonts.css", "dist/css/tokens.css"] as cons
  * the package layout. Returns the site-relative hrefs of `files`, in order.
  */
 export function copyPackageFiles(pkg: string, site: string, prefix: string, tmp: string, files: readonly string[] = HOST_STYLESHEETS): string[] {
-  const base = ensureTmpDir(tmp, join(site, prefix));
-  for (const rel of files) {
-    const from = join(pkg, rel);
-    if (!existsSync(from)) throw new Error(`the design-system package at ${pkg} has no ${rel}`);
-    ensureTmpDir(tmp, dirname(join(base, rel)));
-    copyFileSync(from, join(base, rel));
-  }
-  if (!existsSync(join(pkg, "fonts"))) throw new Error(`the design-system package at ${pkg} has no fonts/`);
-  cpSync(join(pkg, "fonts"), ensureTmpDir(tmp, join(base, "fonts")), { recursive: true });
-  return files.map((rel) => `${prefix}/${rel}`);
+  return Effect.runSync(Effect.gen(function* () {
+    const base = ensureTmpDir(tmp, join(site, prefix));
+    for (const rel of files) {
+      const from = join(pkg, rel);
+      if (!existsSync(from)) return yield* new DesignSystemPackageError({ message: `the design-system package at ${pkg} has no ${rel}` });
+      ensureTmpDir(tmp, dirname(join(base, rel)));
+      copyFileSync(from, join(base, rel));
+    }
+    if (!existsSync(join(pkg, "fonts"))) return yield* new DesignSystemPackageError({ message: `the design-system package at ${pkg} has no fonts/` });
+    cpSync(join(pkg, "fonts"), ensureTmpDir(tmp, join(base, "fonts")), { recursive: true });
+    return files.map((rel) => `${prefix}/${rel}`);
+  }));
 }
 
 /** What a host serves under its package prefix: package.json and the folders the package's exports reach. */
@@ -51,12 +55,14 @@ export const PACKAGE_SERVED = ["package.json", "css", "fonts", "dist"] as const;
  * skipped (no `.env`, nothing from outside the package). Returns the copy's root.
  */
 export function copyPackageTree(pkg: string, site: string, prefix: string, tmp: string): string {
-  const base = ensureTmpDir(tmp, join(site, prefix));
-  for (const rel of PACKAGE_SERVED) {
-    const from = join(pkg, rel);
-    if (!existsSync(from)) throw new Error(`the design-system package at ${pkg} has no ${rel}`);
-    if (lstatSync(from).isSymbolicLink()) throw new Error(`the design-system package at ${pkg}: ${rel} is a symlink`);
-    cpSync(from, join(base, rel), { recursive: true, filter: (path) => path === from || (!basename(path).startsWith(".") && !lstatSync(path).isSymbolicLink()) });
-  }
-  return base;
+  return Effect.runSync(Effect.gen(function* () {
+    const base = ensureTmpDir(tmp, join(site, prefix));
+    for (const rel of PACKAGE_SERVED) {
+      const from = join(pkg, rel);
+      if (!existsSync(from)) return yield* new DesignSystemPackageError({ message: `the design-system package at ${pkg} has no ${rel}` });
+      if (lstatSync(from).isSymbolicLink()) return yield* new DesignSystemPackageError({ message: `the design-system package at ${pkg}: ${rel} is a symlink` });
+      cpSync(from, join(base, rel), { recursive: true, filter: (path) => path === from || (!basename(path).startsWith(".") && !lstatSync(path).isSymbolicLink()) });
+    }
+    return base;
+  }));
 }

@@ -1,0 +1,19 @@
+{
+  "lane": "effect",
+  "exclude": [
+    "templates",
+    "test/fixtures",
+    "scripts/build.ts",
+    "scripts/lib/color.ts",
+    "scripts/lib/host-contract.ts",
+    "scripts/lib/tailwind-v3.ts"
+  ],
+  "reason": {
+    "templates": "The React app shell template is the UI unit; it stays on React until its UI batch (5.6)",
+    "test/fixtures": "Sample app, codemod and runner inputs that the lint, codemod and runner tests read as data; they hold the bad code the checks must catch",
+    "scripts/build.ts": "The token build runs in copies of the package that have no node_modules (the build tests' temp copies, verify:apps --propagate in an app's vendored copy), so it and its imports must import no package",
+    "scripts/lib/color.ts": "Imported by scripts/build.ts, so it must import no package (see scripts/build.ts)",
+    "scripts/lib/host-contract.ts": "Imported by scripts/build.ts, so it must import no package (see scripts/build.ts)",
+    "scripts/lib/tailwind-v3.ts": "Imported by scripts/build.ts, so it must import no package (see scripts/build.ts)"
+  }
+}

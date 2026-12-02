@@ -22,7 +22,12 @@ import { runStaticChecks } from "./static-checks";
 import { judgeRun } from "./judge";
 import { decodePng } from "../lib/png";
 import type { Action, AllowedFinding, AppConfig, Box, Finding, PageCheck, PageResult, PageSpec, RawFinding, Scorecard, Shot, ThemeSpec } from "./types";
+import { Effect, Data } from "effect";
 
+/** A failure of run.ts: the message names what went wrong. */
+class DesignScoreRunError extends Data.TaggedError("DesignScoreRunError")<{ readonly message: string; readonly cause?: unknown }> {}
+
+// RunOptions stays a TypeScript type: it uses the imported type AppConfig.
 export interface RunOptions {
   root: string;
   designSystem: string;
@@ -47,11 +52,13 @@ export interface RunOptions {
 
 /** Page ids picked by --pages: exact ids, or globs with `*` (docs-*). Unknown exact ids throw. */
 export function selectPages(pages: PageSpec[], wanted: string[] | null): PageSpec[] {
-  if (!wanted) return pages;
-  const unknown = wanted.filter((w) => !w.includes("*") && !pages.some((p) => p.id === w));
-  if (unknown.length) throw new Error(`unknown page ids: ${unknown.join(", ")} (config has ${pages.map((p) => p.id).join(", ")})`);
-  const res = wanted.map((w) => new RegExp("^" + w.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$"));
-  return pages.filter((p) => res.some((r) => r.test(p.id)));
+  return Effect.runSync(Effect.gen(function* () {
+    if (!wanted) return pages;
+    const unknown = wanted.filter((w) => !w.includes("*") && !pages.some((p) => p.id === w));
+    if (unknown.length) return yield* new DesignScoreRunError({ message: `unknown page ids: ${unknown.join(", ")} (config has ${pages.map((p) => p.id).join(", ")})` });
+    const res = wanted.map((w) => new RegExp("^" + w.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$"));
+    return pages.filter((p) => res.some((r) => r.test(p.id)));
+  }));
 }
 
 const RUNTIME_IDS = CHECKS.filter((c) => c.layer === "runtime").map((c) => c.id);
@@ -84,33 +91,45 @@ function capped(list: RawFinding[], cap: number): { kept: RawFinding[]; fails: n
   };
 }
 
-async function runActions(page: any, actions: Action[] = []): Promise<void> {
-  for (const a of actions) {
-    const required = a.required !== false;
-    try {
-      if (a.waitFor) await page.waitForSelector(a.waitFor, { state: "visible", timeout: 10_000 });
-      else if (a.click) await page.locator(a.click).first().click({ timeout: 5_000 });
-      else if (a.hover) await page.locator(a.hover).first().hover({ timeout: 5_000 });
-      else if (a.press) await page.keyboard.press(a.press);
-      else if (a.focus) await page.locator(a.focus).first().focus({ timeout: 5_000 });
-      else if (a.scrollTo) await page.locator(a.scrollTo).first().scrollIntoViewIfNeeded({ timeout: 5_000 });
-      else if (a.mouse) await page.mouse.move(a.mouse[0], a.mouse[1]);
-      else if (a.scroll) {
-        const [sel, top] = a.scroll;
-        const found = await page.evaluate(({ sel, top }: { sel: string; top: number }) => {
-          const el = document.querySelector(sel);
-          if (!el) return false;
-          el.scrollTop = top;
-          return true;
-        }, { sel, top });
-        if (!found) throw new Error(`no element matches ${sel}`);
-      }
-      else if (a.wait) await page.waitForTimeout(a.wait);
-    } catch (error) {
-      if (required) throw new Error(`action ${JSON.stringify(a)} failed: ${error instanceof Error ? error.message.split("\n")[0] : error}`);
-    }
-  }
+function runActions(page: any, actions: Action[] = []): Promise<void> {
+  return Effect.runPromise(runActionsEffect(page, actions));
 }
+
+/** One Playwright step: a rejection fails with DesignScoreRunError, the same message. */
+const scoreStep = <A>(evaluate: () => PromiseLike<A>): Effect.Effect<A, DesignScoreRunError> =>
+  Effect.tryPromise({ try: async () => evaluate(), catch: (cause) => new DesignScoreRunError({ message: cause instanceof Error ? cause.message : String(cause), cause }) });
+
+const runActionsEffect = (page: any, actions: Action[]): Effect.Effect<void, DesignScoreRunError> =>
+  Effect.gen(function* () {
+    for (const a of actions) {
+      const required = a.required !== false;
+      const attempt = Effect.gen(function* () {
+        if (a.waitFor) yield* scoreStep(() => page.waitForSelector(a.waitFor, { state: "visible", timeout: 10_000 }));
+        else if (a.click) yield* scoreStep(() => page.locator(a.click).first().click({ timeout: 5_000 }));
+        else if (a.hover) yield* scoreStep(() => page.locator(a.hover).first().hover({ timeout: 5_000 }));
+        else if (a.press) yield* scoreStep(() => page.keyboard.press(a.press));
+        else if (a.focus) yield* scoreStep(() => page.locator(a.focus).first().focus({ timeout: 5_000 }));
+        else if (a.scrollTo) yield* scoreStep(() => page.locator(a.scrollTo).first().scrollIntoViewIfNeeded({ timeout: 5_000 }));
+        else if (a.mouse) yield* scoreStep(() => page.mouse.move(a.mouse![0], a.mouse![1]));
+        else if (a.scroll) {
+          const [sel, top] = a.scroll;
+          const found = yield* scoreStep<boolean>(() =>
+            page.evaluate(({ sel, top }: { sel: string; top: number }) => {
+              const el = document.querySelector(sel);
+              if (!el) return false;
+              el.scrollTop = top;
+              return true;
+            }, { sel, top }),
+          );
+          if (!found) return yield* new DesignScoreRunError({ message: `no element matches ${sel}` });
+        }
+        else if (a.wait) yield* scoreStep(() => page.waitForTimeout(a.wait));
+      });
+      // A required action that fails fails the page; an optional one is skipped.
+      if (required) yield* attempt.pipe(Effect.mapError((error) => new DesignScoreRunError({ message: `action ${JSON.stringify(a)} failed: ${error.message.split("\n")[0]}` })));
+      else yield* Effect.ignore(attempt);
+    }
+  });
 
 function urlFor(base: string, path: string, theme: ThemeSpec): string {
   const url = new URL(path, base.endsWith("/") ? base : base + "/");
@@ -118,6 +137,7 @@ function urlFor(base: string, path: string, theme: ThemeSpec): string {
   return url.toString();
 }
 
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /**
  * Keeps a scored context read-only: anything but a GET, HEAD or OPTIONS request is aborted, and every
  * WebSocket is closed before it reaches its server (no connectToServer). Each one goes into `blocked`.
@@ -136,13 +156,16 @@ export async function guardReadOnly(ctx: any, blocked: string[]): Promise<void> 
   });
 }
 
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 export async function runScore(opts: RunOptions): Promise<{ dir: string; scorecard: Scorecard }> {
   const { config } = opts;
   // Playwright reads a timeout of 0 as no limit, so a page could hang the run. Checked here, where the CLI and the fixtures meet.
-  for (const p of config.pages) {
-    const ms = p.waitForTimeoutMs;
-    if (ms !== undefined && !(Number.isInteger(ms) && ms > 0)) throw new Error(`page "${p.id}": waitForTimeoutMs must be a whole number of ms above 0, not ${JSON.stringify(ms)}`);
-  }
+  Effect.runSync(Effect.gen(function* () {
+    for (const p of config.pages) {
+      const ms = p.waitForTimeoutMs;
+      if (ms !== undefined && !(Number.isInteger(ms) && ms > 0)) return yield* new DesignScoreRunError({ message: `page "${p.id}": waitForTimeoutMs must be a whole number of ms above 0, not ${JSON.stringify(ms)}` });
+    }
+  }));
   const startedAt = new Date();
   const runId = stamp(startedAt) + (opts.label ? `-${safe(opts.label)}` : "");
   const dir = join(opts.outRoot, safe(config.app), runId);
@@ -160,7 +183,7 @@ export async function runScore(opts: RunOptions): Promise<{ dir: string; scoreca
     viewports = viewports.slice(0, 1);
   }
   const pages = selectPages(config.pages, opts.pages);
-  if (!pages.length) throw new Error(`no pages to score (config has ${config.pages.map((p) => p.id).join(", ")})`);
+  Effect.runSync(pages.length ? Effect.void : Effect.fail(new DesignScoreRunError({ message: `no pages to score (config has ${config.pages.map((p) => p.id).join(", ")})` })));
   const repo = config.repo ? resolve(opts.root, config.repo) : null;
 
   // Static checks: once per run.
@@ -195,6 +218,7 @@ export async function runScore(opts: RunOptions): Promise<{ dir: string; scoreca
   const shotsCache = new ShotCache();
   const blockedAll: string[] = [];
 
+  // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
   const newContext = async (theme: ThemeSpec, themeName: string, viewport: { width: number; height: number }, reducedMotion: "reduce" | "no-preference", recorder: boolean) => {
     const ctx = await browser.newContext({
       viewport,
@@ -220,35 +244,34 @@ export async function runScore(opts: RunOptions): Promise<{ dir: string; scoreca
     return ctx;
   };
 
-  const open = async (ctx: any, spec: PageSpec, theme: ThemeSpec) => {
-    const page = await ctx.newPage();
+  const open = (ctx: any, spec: PageSpec, theme: ThemeSpec): Promise<any> => Effect.runPromise(Effect.gen(function* () {
+    const page = yield* scoreStep<any>(() => ctx.newPage());
     for (const m of spec.mock ?? []) {
       // Page routes run before the context's write guard; anything but a GET falls through to it.
-      await page.route((url: URL) => url.pathname === m.path, async (route: any) => {
+      // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
+      yield* scoreStep(() => page.route((url: URL) => url.pathname === m.path, async (route: any) => {
         if (route.request().method() !== "GET") return route.fallback();
         const response = await route.fetch();
         const json = { ...(await response.json()), ...m.merge };
         for (const [key, items] of Object.entries(m.append ?? {})) json[key] = [...(Array.isArray(json[key]) ? json[key] : []), ...items];
         await route.fulfill({ response, json });
-      });
+      }));
     }
-    await page.goto(urlFor(opts.baseUrl, spec.path, theme), { waitUntil: "load", timeout: 30_000 });
-    if (spec.waitFor) await page.waitForSelector(spec.waitFor, { state: "visible", timeout: spec.waitForTimeoutMs ?? 15_000 });
+    yield* scoreStep(() => page.goto(urlFor(opts.baseUrl, spec.path, theme), { waitUntil: "load", timeout: 30_000 }));
+    if (spec.waitFor) yield* scoreStep(() => page.waitForSelector(spec.waitFor, { state: "visible", timeout: spec.waitForTimeoutMs ?? 15_000 }));
     if (config.loading?.length) {
-      await page
-        .waitForFunction((texts: string[]) => !texts.some((t) => document.body.innerText.includes(t)), config.loading, { timeout: 20_000 })
-        .catch(() => {
-          throw new Error(`still loading after 20s ("${config.loading!.join('", "')}" shows)`);
-        });
+      yield* scoreStep(() => page.waitForFunction((texts: string[]) => !texts.some((t) => document.body.innerText.includes(t)), config.loading, { timeout: 20_000 })).pipe(
+        Effect.mapError(() => new DesignScoreRunError({ message: `still loading after 20s ("${config.loading!.join('", "')}" shows)` })),
+      );
     }
-    await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    await page.waitForTimeout(settle);
+    yield* scoreStep(() => page.evaluate(() => document.fonts.ready.then(() => undefined)));
+    yield* scoreStep(() => page.waitForTimeout(settle));
     if (theme.assert) {
-      const ok = await page.$(theme.assert);
-      if (!ok) throw new Error(`theme not applied: ${theme.assert} does not match`);
+      const ok = yield* scoreStep(() => page.$(theme.assert));
+      if (!ok) return yield* new DesignScoreRunError({ message: `theme not applied: ${theme.assert} does not match` });
     }
     return page;
-  };
+  }));
 
   const writeCrop = (rel: string, png: Uint8Array | null): string | undefined => {
     if (!png) return undefined;
@@ -258,6 +281,7 @@ export async function runScore(opts: RunOptions): Promise<{ dir: string; scoreca
     return rel;
   };
 
+  // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
   const scorePage = async (spec: PageSpec): Promise<PageResult> => {
     const checks: Record<string, PageCheck> = {};
     const shots: Shot[] = [];
@@ -307,7 +331,9 @@ export async function runScore(opts: RunOptions): Promise<{ dir: string; scoreca
               skipped = `${spec.optional} (${error instanceof Error ? error.message.split("\n")[0] : error})`;
               continue;
             }
-            throw error;
+            // Recorded like every other failure of this theme and viewport (the catch below).
+            errors.push(`${themeName} ${vpName}: ${error instanceof Error ? error.message.split("\n")[0] : error}`);
+            continue;
           }
           await page.waitForTimeout(spec.settleMs ?? settle);
           const shotRel = `shots/${safe(spec.id)}__${themeName}__${vpName}.png`;
@@ -493,6 +519,7 @@ export async function runScore(opts: RunOptions): Promise<{ dir: string; scoreca
 
   try {
     const queue = [...pages];
+    // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
     const workers = Array.from({ length: Math.max(1, Math.min(opts.jobs, queue.length)) }, async () => {
       for (let spec = queue.shift(); spec; spec = queue.shift()) results.push(await scorePage(spec));
     });

@@ -56,6 +56,7 @@ const PROVENANCE: ShotProvenance = { ...treeState(TREE, snapshotApp()), captured
 
 const RUN: RunRecord = { mode: "browser", startedAt: "2026-10-05T11:59:00.000Z", finishedAt: "2026-10-05T12:01:00.000Z", blockedRequests: [], expectedBlocked: [] };
 
+// Shot stays a TypeScript type: it uses the type Uint8Array, which has no Schema here.
 interface Shot {
   key: string;
   png: Uint8Array | null;
@@ -74,6 +75,7 @@ interface Shot {
   blocked?: string[];
 }
 
+// SetOptions stays a TypeScript type: it uses the imported type AppEntry.
 interface SetOptions {
   /** expectedKeys; default every shot's key. null leaves the field out (an older manifest). */
   expected?: string[] | null;
@@ -101,6 +103,7 @@ function registryApp(keys: string[], routes: Record<string, Partial<RouteSpec>> 
   });
 }
 
+// Work stays a TypeScript type: it uses the imported type AppEntry.
 interface Work {
   out: string;
   registry: string;
@@ -154,6 +157,7 @@ function cli(w: Work, args: string[], script = "snapshot-diff.ts", exact = true)
   };
 }
 
+// DiffOptions stays a TypeScript type: it uses Shot, which stays a TypeScript type.
 interface DiffOptions {
   a?: Shot[];
   setA?: SetOptions;

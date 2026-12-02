@@ -28,6 +28,10 @@ import { dirname, join, sep } from "node:path";
 import { appsHaveStarted, discoverRepo, gitAt, gitDirsOf, gitEntryState, pinFor } from "./git";
 import { resolvePath, type AppEntry } from "./registry";
 import { canonicalPath } from "./safe-paths";
+import { Schema, Effect, Data } from "effect"
+
+/** A failure of checkouts.ts: the message names what went wrong. */
+class CheckoutsError extends Data.TaggedError("CheckoutsError")<{ readonly message: string }> {}
 
 export { gitDirsOf };
 
@@ -55,17 +59,19 @@ export function nestedCheckouts(dir: string): string[] {
   return find([dir, "-mindepth", "2", "(", "-name", "node_modules", "-prune", ")", "-o", "(", "-name", ".git", "-print", "-prune", ")"]).map((path) => canonicalPath(dirname(path)));
 }
 
-export interface AppScope {
+export const AppScope = Schema.Struct({
   /** The dirs under --root a run of the app may write: its own checkouts (or its own folder, fallback). */
-  writable: string[];
+  writable: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Which of `writable` are git checkouts (their `.git` entries stay read-only). */
-  checkouts: string[];
+  checkouts: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Inside `writable`, never writable: other repositories' checkouts nested there, git dirs inside --root. */
-  readOnly: string[];
+  readOnly: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Set when a dir of the app is in no checkout inside --root: the folder used instead. */
-  fallback?: string;
-}
+  fallback: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type AppScope = typeof AppScope.Type
 
+// ScopedApp stays a TypeScript type: it intersects `Pick<AppEntry, "id" | "repo" | "root" | "scan">`, which is not a struct of this file.
 /**
  * The write scope of an app run (decision 29): the checkouts holding the app's repo, root, scan paths and
  * run.cwd (a launcher in another repository, such as agent-kernel's example that hosts the trace-viewer
@@ -89,40 +95,43 @@ export function appDirs(root: string, app: ScopedApp): string[] {
 }
 
 export function appScope(root: string, app: ScopedApp): AppScope {
-  const realRoot = canonicalPath(root);
-  const dirs = appDirs(root, app);
-  const own = new Set<string>();
-  let fallback: string | undefined;
-  for (const dir of dirs) {
-    const top = toplevel(dir);
-    if (top && inside(top, realRoot) && top !== realRoot) own.add(top);
-    else {
-      const folder = canonicalPath(resolvePath(root, app.repo ?? app.root));
-      if (folder === realRoot || !inside(folder, realRoot))
-        throw new Error(`${app.id}: ${dir} is in no git checkout inside ${realRoot}, and the app's own folder ${folder} is ${folder === realRoot ? "--root itself" : "outside --root"}; a run may not write there`);
-      fallback = folder;
+  return Effect.runSync(Effect.gen(function* () {
+    const realRoot = canonicalPath(root);
+    const dirs = appDirs(root, app);
+    const own = new Set<string>();
+    let fallback: string | undefined;
+    for (const dir of dirs) {
+      const top = toplevel(dir);
+      if (top && inside(top, realRoot) && top !== realRoot) own.add(top);
+      else {
+        const folder = canonicalPath(resolvePath(root, app.repo ?? app.root));
+        if (folder === realRoot || !inside(folder, realRoot))
+          return yield* new CheckoutsError({ message: `${app.id}: ${dir} is in no git checkout inside ${realRoot}, and the app's own folder ${folder} is ${folder === realRoot ? "--root itself" : "outside --root"}; a run may not write there` });
+        fallback = folder;
+      }
     }
-  }
-  if (own.size === 0 && !fallback) throw new Error(`${app.id}: none of its repo, root or scan paths exists under ${realRoot}`);
-  const checkouts = [...own].sort();
-  const writable = [...new Set([...checkouts, ...(fallback && !checkouts.some((top) => inside(fallback!, top)) ? [fallback] : [])])].sort();
-  const readOnly = new Set<string>();
-  const nested = new Set<string>();
-  for (const dir of writable) for (const sub of nestedCheckouts(dir)) if (!own.has(sub)) nested.add(sub);
-  for (const sub of nested) if (![...own].some((top) => top !== sub && inside(top, sub))) readOnly.add(sub);
-  for (const dir of [...checkouts, ...nested]) for (const gitDir of gitDirsOf(dir)) if (inside(gitDir, realRoot)) readOnly.add(gitDir);
-  return { writable, checkouts, readOnly: [...readOnly].sort(), ...(fallback ? { fallback } : {}) };
+    if (own.size === 0 && !fallback) return yield* new CheckoutsError({ message: `${app.id}: none of its repo, root or scan paths exists under ${realRoot}` });
+    const checkouts = [...own].sort();
+    const writable = [...new Set([...checkouts, ...(fallback && !checkouts.some((top) => inside(fallback!, top)) ? [fallback] : [])])].sort();
+    const readOnly = new Set<string>();
+    const nested = new Set<string>();
+    for (const dir of writable) for (const sub of nestedCheckouts(dir)) if (!own.has(sub)) nested.add(sub);
+    for (const sub of nested) if (![...own].some((top) => top !== sub && inside(top, sub))) readOnly.add(sub);
+    for (const dir of [...checkouts, ...nested]) for (const gitDir of gitDirsOf(dir)) if (inside(gitDir, realRoot)) readOnly.add(gitDir);
+    return { writable, checkouts, readOnly: [...readOnly].sort(), ...(fallback ? { fallback } : {}) };
+  }));
 }
 
-export interface WriteScope {
+export const WriteScope = Schema.Struct({
   /** Every checkout whose `git status` is compared, with its git dir (absolute, recorded before any run). */
-  checkouts: string[];
-  gitDirs: Record<string, string>;
+  checkouts: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  gitDirs: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.String))),
   /** Top-most dirs `find` walks: also the only dirs (with the run's temp dir) a run may write. */
-  scan: string[];
+  scan: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Nested checkouts `find` skips and the run may not write (the app touches none of them). */
-  prune: string[];
-}
+  prune: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type WriteScope = typeof WriteScope.Type
 
 /**
  * The checkouts a test:apps run touches: those holding `dirs`, every checkout nested in those and (unless
@@ -131,39 +140,41 @@ export interface WriteScope {
  * inside --root: the write check needs one.
  */
 export function writeScope(root: string, dirs: string[], opts: { enclosing?: boolean } = {}): WriteScope {
-  const realRoot = canonicalPath(root);
-  const touched = new Set<string>();
-  for (const dir of dirs) {
-    const top = toplevel(dir);
-    if (!top || !inside(top, realRoot) || top === realRoot) throw new Error(`${dir} is in no git checkout inside ${realRoot}; the write check needs one`);
-    touched.add(top);
-  }
-  const enclosing = new Set<string>();
-  if (opts.enclosing !== false) {
-    for (const top of touched) {
-      for (let parent = dirname(top); inside(parent, realRoot) && parent !== realRoot; parent = dirname(parent)) {
-        const outer = toplevel(parent);
-        if (!outer || !inside(outer, realRoot) || outer === realRoot) break;
-        enclosing.add(outer);
-        parent = outer;
+  return Effect.runSync(Effect.gen(function* () {
+    const realRoot = canonicalPath(root);
+    const touched = new Set<string>();
+    for (const dir of dirs) {
+      const top = toplevel(dir);
+      if (!top || !inside(top, realRoot) || top === realRoot) return yield* new CheckoutsError({ message: `${dir} is in no git checkout inside ${realRoot}; the write check needs one` });
+      touched.add(top);
+    }
+    const enclosing = new Set<string>();
+    if (opts.enclosing !== false) {
+      for (const top of touched) {
+        for (let parent = dirname(top); inside(parent, realRoot) && parent !== realRoot; parent = dirname(parent)) {
+          const outer = toplevel(parent);
+          if (!outer || !inside(outer, realRoot) || outer === realRoot) break;
+          enclosing.add(outer);
+          parent = outer;
+        }
       }
     }
-  }
-  const nested = new Set<string>();
-  for (const top of touched) for (const dir of nestedCheckouts(top)) nested.add(dir);
-  const own = new Set([...touched, ...nested]);
-  const prune = new Set<string>();
-  for (const outer of enclosing) for (const dir of nestedCheckouts(outer)) if (!own.has(dir) && !enclosing.has(dir) && ![...own].some((o) => inside(o, dir))) prune.add(dir);
-  const all = [...new Set([...touched, ...enclosing])].sort();
-  const scan = all.filter((dir) => !all.some((other) => other !== dir && inside(dir, other)));
-  const checkouts = [...new Set([...all, ...nested])].sort();
-  const gitDirs: Record<string, string> = {};
-  for (const dir of checkouts) {
-    const repo = discoverRepo(dir);
-    if (!repo) throw new Error(`${dir}: git cannot read its git dir`);
-    gitDirs[dir] = repo.gitDir;
-  }
-  return { checkouts, gitDirs, scan, prune: [...prune].sort() };
+    const nested = new Set<string>();
+    for (const top of touched) for (const dir of nestedCheckouts(top)) nested.add(dir);
+    const own = new Set([...touched, ...nested]);
+    const prune = new Set<string>();
+    for (const outer of enclosing) for (const dir of nestedCheckouts(outer)) if (!own.has(dir) && !enclosing.has(dir) && ![...own].some((o) => inside(o, dir))) prune.add(dir);
+    const all = [...new Set([...touched, ...enclosing])].sort();
+    const scan = all.filter((dir) => !all.some((other) => other !== dir && inside(dir, other)));
+    const checkouts = [...new Set([...all, ...nested])].sort();
+    const gitDirs: Record<string, string> = {};
+    for (const dir of checkouts) {
+      const repo = discoverRepo(dir);
+      if (!repo) return yield* new CheckoutsError({ message: `${dir}: git cannot read its git dir` });
+      gitDirs[dir] = repo.gitDir;
+    }
+    return { checkouts, gitDirs, scan, prune: [...prune].sort() };
+  }));
 }
 
 /** What a run must not change in a checkout's git setup: each `.git` entry (git.ts gitEntryState). */

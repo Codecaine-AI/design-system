@@ -1,3 +1,5 @@
+import { Schema } from "effect"
+
 /**
  * The in-page probe for the DOM-measured runtime checks. `probePage` runs inside the page (page.evaluate),
  * so it must stay self-contained: no imports, no outer helpers.
@@ -8,31 +10,33 @@
  * background inside the same faded group as the text) is skipped.
  */
 
-export interface ProbeOptions {
-  ignore: string[];
-  handles: string[];
+export const ProbeOptions = Schema.Struct({
+  ignore: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  handles: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Spacing values (px) that are on the grid besides multiples of 4: the space tokens (2, 6). */
-  spaceTokens: number[];
+  spaceTokens: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Number))),
   /** The design system's radius tokens (px) other than none and pill: nested pairs both on one of them pass R-concentric-radius. */
-  baseRadii?: number[];
-}
+  baseRadii: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.Number))))
+})
+export type ProbeOptions = typeof ProbeOptions.Type
 
-export interface ProbeFinding {
-  check: string;
-  severity: "fail" | "warn";
-  selector: string;
-  box: { x: number; y: number; w: number; h: number };
-  other?: { selector: string; box: { x: number; y: number; w: number; h: number } } | null;
-  measured: string;
-  expected: string;
-  message?: string;
-  guides?: { axis: "x" | "y"; a: number; b: number };
+export const ProbeFinding = Schema.Struct({
+  check: Schema.mutableKey(Schema.String),
+  severity: Schema.mutableKey(Schema.Literals(["fail", "warn"])),
+  selector: Schema.mutableKey(Schema.String),
+  box: Schema.mutableKey(Schema.Struct({ x: Schema.mutableKey(Schema.Number), y: Schema.mutableKey(Schema.Number), w: Schema.mutableKey(Schema.Number), h: Schema.mutableKey(Schema.Number) })),
+  other: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.Struct({ selector: Schema.mutableKey(Schema.String), box: Schema.mutableKey(Schema.Struct({ x: Schema.mutableKey(Schema.Number), y: Schema.mutableKey(Schema.Number), w: Schema.mutableKey(Schema.Number), h: Schema.mutableKey(Schema.Number) })) })))),
+  measured: Schema.mutableKey(Schema.String),
+  expected: Schema.mutableKey(Schema.String),
+  message: Schema.mutableKey(Schema.optional(Schema.String)),
+  guides: Schema.mutableKey(Schema.optional(Schema.Struct({ axis: Schema.mutableKey(Schema.Literals(["x", "y"])), a: Schema.mutableKey(Schema.Number), b: Schema.mutableKey(Schema.Number) }))),
   /** Dedupe key: one finding per key. */
-  key?: string;
+  key: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Grouped findings: how many elements it stands for, and the group (component) key. */
-  count?: number;
-  group?: string;
-}
+  count: Schema.mutableKey(Schema.optional(Schema.Number)),
+  group: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type ProbeFinding = typeof ProbeFinding.Type
 
 export function probePage(o: ProbeOptions): { findings: ProbeFinding[]; stats: Record<string, number> } {
   const vw = window.innerWidth;

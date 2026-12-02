@@ -75,6 +75,10 @@ import { DESIGN_SYSTEM_ROOT, getApp, loadRegistry, REGISTRY_PATH, resolvePath, t
 import { safeAppId, safeChildPath, safeOutputPath, safeTempBase } from "./lib/safe-paths";
 import { EPHEMERAL_PORTS, runPolicy, sandboxCommand, sandboxUnavailable, SANDBOX_EXEC, type SandboxPolicy } from "./lib/sandbox";
 import { SYSTEM_BIN, SYSTEM_PATH } from "./lib/system-bin";
+import { Schema, Effect, Data } from "effect"
+
+/** A failure of test-apps.ts: the message names what went wrong. */
+class TestAppsError extends Data.TaggedError("TestAppsError")<{ readonly message: string }> {}
 
 export type { WriteScope };
 
@@ -99,15 +103,16 @@ export function isBuildCache(path: string): boolean {
 // Reading results
 // ---------------------------------------------------------------------------
 
-export interface ParsedResult {
+export const ParsedResult = Schema.Struct({
   /** Which reader recognized the output. */
-  parser: "bun" | "vitest" | "unittest" | "tsc" | "none";
-  pass?: number;
-  fail?: number;
-  errors?: number;
+  parser: Schema.mutableKey(Schema.Literals(["bun", "vitest", "unittest", "tsc", "none"])),
+  pass: Schema.mutableKey(Schema.optional(Schema.Number)),
+  fail: Schema.mutableKey(Schema.optional(Schema.Number)),
+  errors: Schema.mutableKey(Schema.optional(Schema.Number)),
   /** Failing test names or tsc errors, sorted and unique. */
-  failing: string[];
-}
+  failing: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type ParsedResult = typeof ParsedResult.Type
 
 const uniqueSorted = (items: string[]) => [...new Set(items)].sort();
 
@@ -188,15 +193,16 @@ export function fewerTests(parsed: ParsedResult, baseline: TestBaseline | undefi
   return `ran ${ran} test(s) (pass + fail${counted ? "" : `; the output has no test summary (reader: ${parsed.parser})`}), the baseline ran ${expected}`;
 }
 
-export interface Verdict {
-  ok: boolean;
+export const Verdict = Schema.Struct({
+  ok: Schema.mutableKey(Schema.Boolean),
   /** Why it failed, one line each. */
-  reasons: string[];
+  reasons: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Failing names not in the baseline. */
-  newFailures: string[];
+  newFailures: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Baseline failures that passed this time. */
-  fixed: string[];
-}
+  fixed: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type Verdict = typeof Verdict.Type
 
 /**
  * Compares one command's exit and parsed result with its recorded baseline (see the header). `cmd` is the
@@ -249,23 +255,26 @@ const inside = (path: string, dir: string) => path === dir || path.startsWith(di
  * folder is in no git checkout inside --root: the write check needs one.
  */
 export function appWriteScope(root: string, app: AppEntry): WriteScope {
-  const own = appScope(root, app);
-  if (own.fallback) throw new Error(`${own.fallback} is in no git checkout inside ${realpathSync(root)}; the write check needs one`);
-  const gitDirs: Record<string, string> = {};
-  for (const dir of own.checkouts) {
-    const repo = discoverRepo(dir);
-    if (!repo) throw new Error(`${dir}: git cannot read its git dir`);
-    gitDirs[dir] = repo.gitDir;
-  }
-  return { checkouts: own.checkouts, gitDirs, scan: own.writable, prune: own.readOnly };
+  return Effect.runSync(Effect.gen(function* () {
+    const own = appScope(root, app);
+    if (own.fallback) return yield* new TestAppsError({ message: `${own.fallback} is in no git checkout inside ${realpathSync(root)}; the write check needs one` });
+    const gitDirs: Record<string, string> = {};
+    for (const dir of own.checkouts) {
+      const repo = discoverRepo(dir);
+      if (!repo) return yield* new TestAppsError({ message: `${dir}: git cannot read its git dir` });
+      gitDirs[dir] = repo.gitDir;
+    }
+    return { checkouts: own.checkouts, gitDirs, scan: own.writable, prune: own.readOnly };
+  }));
 }
 
-export interface WriteReport {
+export const WriteReport = Schema.Struct({
   /** Writes outside the build caches: these fail the run. root-relative. */
-  unexpected: string[];
+  unexpected: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Writes inside the build caches (listed only). root-relative. */
-  caches: string[];
-}
+  caches: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type WriteReport = typeof WriteReport.Type
 
 /**
  * Files and symlinks under the scope modified or changed after `marker`, plus folders whose entries
@@ -347,53 +356,59 @@ export function writeReport(
  * test command could reach a service the run did not start.
  */
 export function listeningPorts(): number[] {
-  const out = spawnSync(TOOLS.netstat, ["-an", "-p", "tcp"], { encoding: "utf8", timeout: 15_000, maxBuffer: 64 << 20 });
-  if (out.status !== 0 || out.error) throw new Error(`netstat failed (${out.error?.message ?? `exit ${out.status}`}); without a listener snapshot nothing runs`);
-  const ports = new Set<number>();
-  for (const line of (out.stdout ?? "").split("\n")) {
-    const cols = line.trim().split(/\s+/);
-    if (!cols[0]?.startsWith("tcp") || !line.includes("LISTEN")) continue;
-    const port = Number(/[.:](\d+)$/.exec(cols[3] ?? "")?.[1]);
-    if (Number.isInteger(port) && port > 0) ports.add(port);
-  }
-  return [...ports].sort((a, b) => a - b);
+  return Effect.runSync(Effect.gen(function* () {
+    const out = spawnSync(TOOLS.netstat, ["-an", "-p", "tcp"], { encoding: "utf8", timeout: 15_000, maxBuffer: 64 << 20 });
+    if (out.status !== 0 || out.error) return yield* new TestAppsError({ message: `netstat failed (${out.error?.message ?? `exit ${out.status}`}); without a listener snapshot nothing runs` });
+    const ports = new Set<number>();
+    for (const line of (out.stdout ?? "").split("\n")) {
+      const cols = line.trim().split(/\s+/);
+      if (!cols[0]?.startsWith("tcp") || !line.includes("LISTEN")) continue;
+      const port = Number(/[.:](\d+)$/.exec(cols[3] ?? "")?.[1]);
+      if (Number.isInteger(port) && port > 0) ports.add(port);
+    }
+    return [...ports].sort((a, b) => a - b);
+  }));
 }
 
-export interface PlannedCommand {
+export const PlannedCommand = Schema.Struct({
   /** "tests.safe[<i>]" or "commands.<name>": the key of its baseline. */
-  label: string;
-  cmd: string;
+  label: Schema.mutableKey(Schema.String),
+  cmd: Schema.mutableKey(Schema.String),
   /** Workspace-relative. */
-  cwd: string;
-}
+  cwd: Schema.mutableKey(Schema.String)
+})
+export type PlannedCommand = typeof PlannedCommand.Type
 
-export interface Plan {
+export const Plan = Schema.Struct({
   /** What runs, in order. */
-  commands: PlannedCommand[];
+  commands: Schema.mutableKey(Schema.mutable(Schema.Array(PlannedCommand))),
   /** Named commands the entry does not set, one line each ("commands.build: not set in apps.json (skipped)"). */
-  skipped: string[];
-}
+  skipped: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type Plan = typeof Plan.Type
 
 /**
  * The commands a run executes: every tests.safe entry (unless `tests` is false), then each named command the
  * entry sets. A named command the entry does not set is skipped, not refused (`--commands typecheck,build`
  * fits every app); a name that is not a named command (install among them) throws.
  */
-export function plannedCommands(app: AppEntry, opts: { tests?: boolean; commands?: string[] } = {}): Plan {
-  const commands: PlannedCommand[] = [];
-  const skipped: string[] = [];
-  if (opts.tests !== false) (app.tests?.safe ?? []).forEach((test, i) => commands.push({ label: `tests.safe[${i}]`, cmd: test.cmd, cwd: test.cwd }));
-  for (const name of opts.commands ?? []) {
-    if (!(NAMED_COMMANDS as readonly string[]).includes(name)) throw new Error(`--commands: "${name}" is not one of ${NAMED_COMMANDS.join(", ")} (install never runs here)`);
-    const cmd = app.commands?.[name as NamedCommand];
-    if (cmd) commands.push({ label: `commands.${name}`, cmd, cwd: app.commands.cwd });
-    else skipped.push(`commands.${name}: not set in apps.json (skipped)`);
-  }
-  return { commands, skipped };
+export function plannedCommands(app: AppEntry, opts: { tests?: boolean | undefined; commands?: string[] | undefined } = {}): Plan {
+  return Effect.runSync(Effect.gen(function* () {
+    const commands: PlannedCommand[] = [];
+    const skipped: string[] = [];
+    if (opts.tests !== false) (app.tests?.safe ?? []).forEach((test, i) => commands.push({ label: `tests.safe[${i}]`, cmd: test.cmd, cwd: test.cwd }));
+    for (const name of opts.commands ?? []) {
+      if (!(NAMED_COMMANDS as readonly string[]).includes(name)) return yield* new TestAppsError({ message: `--commands: "${name}" is not one of ${NAMED_COMMANDS.join(", ")} (install never runs here)` });
+      const cmd = app.commands?.[name as NamedCommand];
+      if (cmd) commands.push({ label: `commands.${name}`, cmd, cwd: app.commands.cwd });
+      else skipped.push(`commands.${name}: not set in apps.json (skipped)`);
+    }
+    return { commands, skipped };
+  }));
 }
 
 /** Why a run has nothing to execute, with the --commands the entry does set (if any). */
-export function nothingToRun(app: AppEntry, opts: { tests?: boolean; commands?: string[] } = {}): string {
+export function nothingToRun(app: AppEntry, opts: { tests?: boolean | undefined; commands?: string[] | undefined } = {}): string {
   const asked = opts.commands ?? [];
   const others = NAMED_COMMANDS.filter((name) => app.commands?.[name] && !asked.includes(name));
   const tests = opts.tests === false ? "--no-tests" : `${app.id} has no tests.safe command`;
@@ -408,13 +423,15 @@ export function nothingToRun(app: AppEntry, opts: { tests?: boolean; commands?: 
 
 /** Fixtures are design-system-relative; apps/fixtures/<id>/<rest> lands at <tmp>/<rest>, anything else at <tmp>/<basename>. No .env files. */
 function copyFixtures(app: AppEntry, tmp: string) {
-  const prefix = `apps/fixtures/${app.id}/`;
-  for (const rel of app.runProfile?.fixtures ?? []) {
-    const src = resolve(DESIGN_SYSTEM_ROOT, rel);
-    if (!inside(src, DESIGN_SYSTEM_ROOT)) throw new Error(`${app.id}: fixture ${rel} is outside design-system`);
-    if (!existsSync(src)) throw new Error(`${app.id}: fixture ${rel} does not exist`);
-    cpSync(src, rel.startsWith(prefix) ? join(tmp, rel.slice(prefix.length)) : join(tmp, basename(rel)), { recursive: true, filter: (path) => !basename(path).startsWith(".env") });
-  }
+  return Effect.runSync(Effect.gen(function* () {
+    const prefix = `apps/fixtures/${app.id}/`;
+    for (const rel of app.runProfile?.fixtures ?? []) {
+      const src = resolve(DESIGN_SYSTEM_ROOT, rel);
+      if (!inside(src, DESIGN_SYSTEM_ROOT)) return yield* new TestAppsError({ message: `${app.id}: fixture ${rel} is outside design-system` });
+      if (!existsSync(src)) return yield* new TestAppsError({ message: `${app.id}: fixture ${rel} does not exist` });
+      cpSync(src, rel.startsWith(prefix) ? join(tmp, rel.slice(prefix.length)) : join(tmp, basename(rel)), { recursive: true, filter: (path) => !basename(path).startsWith(".env") });
+    }
+  }));
 }
 
 /** The command dies with this tool: a watchdog in its group kills the group at EOF on fd 3, which only this process holds open. */
@@ -458,6 +475,7 @@ function killTagged(tag: string): number[] {
   return pids;
 }
 
+// CommandResult stays a TypeScript type: it uses the imported type TestBaseline.
 export interface CommandResult extends PlannedCommand {
   /** The command after placeholder substitution. */
   expanded: string;
@@ -469,7 +487,7 @@ export interface CommandResult extends PlannedCommand {
   timedOut: boolean;
   seconds: number;
   parsed: ParsedResult;
-  baseline?: TestBaseline;
+  baseline?: TestBaseline | undefined;
   verdict: Verdict;
   writes: WriteReport;
   ok: boolean;
@@ -478,6 +496,7 @@ export interface CommandResult extends PlannedCommand {
   proposedBaseline: TestBaseline;
 }
 
+// AppReport stays a TypeScript type: it uses the imported type WriteScope.
 export interface AppReport {
   app: string;
   root: string;
@@ -493,13 +512,14 @@ export interface AppReport {
   reportPath?: string;
 }
 
+// TestAppOptions stays a TypeScript type: it uses the imported type Registry.
 export interface TestAppOptions {
   root: string;
   outDir: string;
   registry: Registry;
   tests?: boolean;
   commands?: string[];
-  timeoutMs?: number;
+  timeoutMs?: number | undefined;
 }
 
 function stamp(): string {
@@ -531,6 +551,7 @@ export function commandPolicy(
   };
 }
 
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 async function runOne(app: AppEntry, planned: PlannedCommand, opts: TestAppOptions & { dir: string; scope: WriteScope }): Promise<CommandResult> {
   const root = opts.root;
   const tmp = mkdtempSync(join(safeTempBase(), `ds-test-${app.id}-`));
@@ -578,6 +599,7 @@ async function runOne(app: AppEntry, planned: PlannedCommand, opts: TestAppOptio
     // so the tool looks, and kills the group at the first one.
     const exposed: string[] = [];
     let running = true;
+    // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
     const watch = (async () => {
       while (running && child.pid) {
         const members = groupMembers(child.pid);
@@ -636,10 +658,13 @@ async function runOne(app: AppEntry, planned: PlannedCommand, opts: TestAppOptio
   }
 }
 
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /** Runs one app's planned commands (see the header) and writes its report. Never throws for a failing command. */
 export async function testApp(app: AppEntry, opts: TestAppOptions): Promise<AppReport> {
   safeAppId(app.id);
-  if (!existsSync(opts.root)) throw new Error(`--root ${opts.root} does not exist`);
+  Effect.runSync(Effect.gen(function* () {
+    if (!existsSync(opts.root)) return yield* new TestAppsError({ message: `--root ${opts.root} does not exist` });
+  }));
   // Canonical, as git and find print paths: the write check compares them with it.
   const root = realpathSync(resolve(opts.root));
   const outDir = safeOutputPath(opts.outDir, { root, label: "--out-dir" });
@@ -672,16 +697,17 @@ export async function testApp(app: AppEntry, opts: TestAppOptions): Promise<AppR
 const USAGE =
   "usage: bun run test:apps [--root <dir>] [--registry <apps.json>] [--out-dir <dir>] [--commands typecheck,build] [--no-tests] [--timeout <seconds>] [--json] <app>...";
 
-export interface CliOptions {
-  root: string;
-  registry: string;
-  outDir: string;
-  apps: string[];
-  commands: string[];
-  tests: boolean;
-  timeoutMs?: number;
-  json: boolean;
-}
+export const CliOptions = Schema.Struct({
+  root: Schema.mutableKey(Schema.String),
+  registry: Schema.mutableKey(Schema.String),
+  outDir: Schema.mutableKey(Schema.String),
+  apps: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  commands: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  tests: Schema.mutableKey(Schema.Boolean),
+  timeoutMs: Schema.mutableKey(Schema.optional(Schema.Number)),
+  json: Schema.mutableKey(Schema.Boolean)
+})
+export type CliOptions = typeof CliOptions.Type
 
 /**
  * The out dir when --out-dir is not given: $DS_RUN, else `ds-rollout` under the temp base, which must pass
@@ -693,38 +719,39 @@ export function defaultOutDir(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env): CliOptions {
-  const outDir = argv.includes("--out-dir") ? undefined : defaultOutDir(env);
-  const opts: CliOptions = {
-    root: workspaceRoot(),
-    registry: REGISTRY_PATH,
-    outDir: outDir ?? "",
-    apps: [],
-    commands: [],
-    tests: true,
-    json: false,
-  };
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]!;
-    const value = () => {
-      const v = argv[++i];
-      if (v === undefined || v.startsWith("--")) throw new Error(`${arg} needs a value\n${USAGE}`);
-      return v;
+  return Effect.runSync(Effect.gen(function* () {
+    const outDir = argv.includes("--out-dir") ? undefined : defaultOutDir(env);
+    const opts: CliOptions = {
+      root: workspaceRoot(),
+      registry: REGISTRY_PATH,
+      outDir: outDir ?? "",
+      apps: [],
+      commands: [],
+      tests: true,
+      json: false,
     };
-    if (arg === "--root") opts.root = resolve(value());
-    else if (arg === "--registry") opts.registry = resolve(value());
-    else if (arg === "--out-dir") opts.outDir = resolve(value());
-    else if (arg === "--commands") opts.commands = value().split(",").map((s) => s.trim()).filter(Boolean);
-    else if (arg === "--no-tests") opts.tests = false;
-    else if (arg === "--timeout") opts.timeoutMs = Number(value()) * 1000;
-    else if (arg === "--json") opts.json = true;
-    else if (arg.startsWith("-")) throw new Error(`unknown option ${arg}\n${USAGE}`);
-    else opts.apps.push(arg);
-  }
-  if (opts.apps.length === 0) throw new Error(`name at least one app\n${USAGE}`);
-  if (opts.timeoutMs !== undefined && !(opts.timeoutMs > 0)) throw new Error(`--timeout needs a number of seconds\n${USAGE}`);
-  for (const name of opts.commands)
-    if (!(NAMED_COMMANDS as readonly string[]).includes(name)) throw new Error(`--commands: "${name}" is not one of ${NAMED_COMMANDS.join(", ")} (install never runs here)\n${USAGE}`);
-  return opts;
+    for (let i = 0; i < argv.length; i++) {
+      const arg = argv[i]!;
+      const value = (): Effect.Effect<string, TestAppsError> => {
+        const v = argv[++i];
+        return v === undefined || v.startsWith("--") ? Effect.fail(new TestAppsError({ message: `${arg} needs a value\n${USAGE}` })) : Effect.succeed(v);
+      };
+      if (arg === "--root") opts.root = resolve(yield* value());
+      else if (arg === "--registry") opts.registry = resolve(yield* value());
+      else if (arg === "--out-dir") opts.outDir = resolve(yield* value());
+      else if (arg === "--commands") opts.commands = (yield* value()).split(",").map((s) => s.trim()).filter(Boolean);
+      else if (arg === "--no-tests") opts.tests = false;
+      else if (arg === "--timeout") opts.timeoutMs = Number((yield* value())) * 1000;
+      else if (arg === "--json") opts.json = true;
+      else if (arg.startsWith("-")) return yield* new TestAppsError({ message: `unknown option ${arg}\n${USAGE}` });
+      else opts.apps.push(arg);
+    }
+    if (opts.apps.length === 0) return yield* new TestAppsError({ message: `name at least one app\n${USAGE}` });
+    if (opts.timeoutMs !== undefined && !(opts.timeoutMs > 0)) return yield* new TestAppsError({ message: `--timeout needs a number of seconds\n${USAGE}` });
+    for (const name of opts.commands)
+      if (!(NAMED_COMMANDS as readonly string[]).includes(name)) return yield* new TestAppsError({ message: `--commands: "${name}" is not one of ${NAMED_COMMANDS.join(", ")} (install never runs here)\n${USAGE}` });
+    return opts;
+  }));
 }
 
 function describe(result: CommandResult): string[] {
@@ -738,6 +765,7 @@ function describe(result: CommandResult): string[] {
   return lines;
 }
 
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 export async function cli(argv: string[] = process.argv.slice(2)): Promise<number> {
   if (argv.includes("--help") || argv.includes("-h")) {
     console.log(USAGE);

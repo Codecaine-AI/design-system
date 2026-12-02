@@ -5,17 +5,19 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Schema } from "effect"
 
 /** The six check areas, plus `writing` (copy rules) and `judge` (taste rules for the screenshot judge). */
 export const RULE_AREAS = ["layout", "typography", "color", "motion", "interaction", "accessibility", "writing", "judge"] as const;
 export type RuleArea = (typeof RULE_AREAS)[number];
 
-export interface RuleRef {
-  id: string;
-  title?: string;
-  area?: string;
-  check?: string | string[] | null;
-}
+export const RuleRef = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
+  title: Schema.mutableKey(Schema.optional(Schema.String)),
+  area: Schema.mutableKey(Schema.optional(Schema.String)),
+  check: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.Union([Schema.String, Schema.mutable(Schema.Array(Schema.String))]))))
+})
+export type RuleRef = typeof RuleRef.Type
 
 /** check id -> rule ids, from a list of rules. */
 export function rulesByCheck(rules: { rules?: RuleRef[] }): Map<string, string[]> {

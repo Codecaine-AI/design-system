@@ -15,17 +15,25 @@
 import { readFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 
-import { safeSegment, UnsafePathError } from "./safe-paths";
+import { segmentRefusal } from "./safe-paths";
+import { Schema, Effect, Data } from "effect"
+
+/** A failure of registry.ts: the message names what went wrong. */
+class RegistryError extends Data.TaggedError("RegistryError")<{ readonly message: string }> {}
 
 /** A check or gate that applies, or does not apply for a stated reason. */
-export type Requirement = { required: true } | { required: false; reason: string };
+export const Requirement = Schema.Union([Schema.Struct({ required: Schema.mutableKey(Schema.Literal(true)) }), Schema.Struct({ required: Schema.mutableKey(Schema.Literal(false)), reason: Schema.mutableKey(Schema.String) })])
+export type Requirement = typeof Requirement.Type
 
 export const LINT_CHECK_IDS = ["resolution", "wiring", "literals", "names", "shell", "structure"] as const;
 export type CheckId = (typeof LINT_CHECK_IDS)[number];
-export type PassId = "1" | "2" | "3";
-export type GateId = "lint" | "verify" | "snapshot" | "pixelDiff" | "tests";
+export const PassId = Schema.Literals(["1", "2", "3"])
+export type PassId = typeof PassId.Type
+export const GateId = Schema.Literals(["lint", "verify", "snapshot", "pixelDiff", "tests"])
+export type GateId = typeof GateId.Type
 
-export type RunMode = "browser" | "electron" | "static" | "none";
+export const RunMode = Schema.Literals(["browser", "electron", "static", "none"])
+export type RunMode = typeof RunMode.Type
 
 /**
  * How the app consumes @codecaine-ai/design-system.
@@ -37,60 +45,58 @@ export type RunMode = "browser" | "electron" | "static" | "none";
  * - relative-import: CSS `@import` of the package files by relative path
  * - copy: built CSS copied into the app (no package manager), checked by tokens.css hash
  */
-export type ConsumeVia =
-  | "workspace"
-  | "link"
-  | "npm-file"
-  | "vendor-tgz"
-  | "host-css"
-  | "relative-import"
-  | "copy";
+export const ConsumeVia = Schema.Literals(["workspace", "link", "npm-file", "vendor-tgz", "host-css", "relative-import", "copy"])
+export type ConsumeVia = typeof ConsumeVia.Type
 
-export type ThemeRule = "light-dark" | "dark-first";
+export const ThemeRule = Schema.Literals(["light-dark", "dark-first"])
+export type ThemeRule = typeof ThemeRule.Type
 
-export interface ScanSpec {
+export const ScanSpec = Schema.Struct({
   /** Workspace-relative files or directories, from the audit's "Reproduce the counts". */
-  paths: string[];
+  paths: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Passed to scan-literals as --exclude. */
-  exclude: string[];
+  exclude: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Passed to scan-literals as --ext (for example "+md"). */
-  ext?: string;
-}
+  ext: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type ScanSpec = typeof ScanSpec.Type
 
-export interface RouteSpec {
-  id: string;
+export const RouteSpec = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
   /** URL path (browser/static) or a named window/view (electron). */
-  path: string;
+  path: Schema.mutableKey(Schema.String),
   /** Themes to capture; defaults to the app's theme rule (light+dark, or dark only for dark-first). */
-  themes?: Array<"light" | "dark">;
-  viewport?: { width: number; height: number };
+  themes: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.Literals(["light", "dark"]))))),
+  viewport: Schema.mutableKey(Schema.optional(Schema.Struct({ width: Schema.mutableKey(Schema.Number), height: Schema.mutableKey(Schema.Number) }))),
   /** CSS selector that must be visible before capture. */
-  waitFor?: string;
+  waitFor: Schema.mutableKey(Schema.optional(Schema.String)),
   /**
    * Navigation/view-only steps to reach the state (click a tab, open a panel). Never submit, save, delete, sync or send.
    * `check` and `uncheck` set a checkbox or switch (an input, or an element with role checkbox or switch and
    * aria-checked) to that state, the way Playwright's setChecked does: a no-op when it is already there.
    */
-  steps?: Array<{ action: StepAction; target?: string; value?: string | number }>;
+  steps: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.Struct({ action: Schema.mutableKey(Schema.suspend(() => StepAction)), target: Schema.mutableKey(Schema.optional(Schema.String)), value: Schema.mutableKey(Schema.optional(Schema.Union([Schema.String, Schema.Number]))) }))))),
   /**
    * Why this route's light visits skip verify.lightSteps: a page without the theme control (a playground
    * that draws both themes itself). Set only with verify.lightSteps.
    */
-  skipLightSteps?: string;
+  skipLightSteps: Schema.mutableKey(Schema.optional(Schema.String)),
   /** CSS selectors whose boxes are masked in diffs. */
-  masks?: string[];
+  masks: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
   /** false = captured but never fails a pixel gate. Requires a reason. */
-  gating?: boolean;
-  reason?: string;
+  gating: Schema.mutableKey(Schema.optional(Schema.Boolean)),
+  reason: Schema.mutableKey(Schema.optional(Schema.String)),
   /**
    * true: the route looks different in dark. `snapshot:diff --exact` fails a gating route whose dark shot
    * in the judged set (B) is byte-identical to its light shot. Otherwise identical shots are only a warning.
    */
-  darkDiffers?: boolean;
-}
+  darkDiffers: Schema.mutableKey(Schema.optional(Schema.Boolean))
+})
+export type RouteSpec = typeof RouteSpec.Type
 
 /** The actions a registry step may take (STEP_ACTIONS). */
-export type StepAction = "click" | "press" | "hover" | "scroll" | "wait" | "check" | "uncheck";
+export const StepAction = Schema.Literals(["click", "press", "hover", "scroll", "wait", "check", "uncheck"])
+export type StepAction = typeof StepAction.Type
 export const STEP_ACTIONS: readonly StepAction[] = ["click", "press", "hover", "scroll", "wait", "check", "uncheck"];
 /** Actions that act on one element and need its selector as `target`. */
 const TARGET_ACTIONS: readonly StepAction[] = ["click", "hover", "check", "uncheck"];
@@ -114,97 +120,105 @@ export function stepsProblems(steps: unknown, where: string): string[] {
   return problems;
 }
 
-export interface RunProfile {
+export const RunProfile = Schema.Struct({
   /** Extra environment for every process the app starts. */
-  env: Record<string, string>;
+  env: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.String))),
   /** Variables removed from the inherited environment (service URLs, tokens, credentials). */
-  unsetEnv: string[];
+  unsetEnv: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** HOME, XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_STATE_HOME, XDG_CACHE_HOME point at a fresh temp dir per run. */
-  tempHome: true;
+  tempHome: Schema.mutableKey(Schema.Literal(true)),
   /** Fixture inputs, design-system-relative (for example "apps/fixtures/<id>/..."). Copied into the temp dir. */
-  fixtures: string[];
+  fixtures: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** CLI flags that isolate the app (for example docs-cli --standalone --root <fixture>). */
-  flags: string[];
+  flags: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Named ports the run assigns; the runner substitutes {port:<name>} in commands. */
-  ports: Record<string, number>;
+  ports: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Number))),
   /** Local ports the app may contact besides its own (none by default). */
-  allowedLocalPorts?: number[];
-  proof: {
-    status: "proven" | "unproven";
-    /** How the profile was shown not to reach the owner's services (docs service :4820, kernel :4840, real data). */
-    method: string;
-    date?: string;
-  };
-}
+  allowedLocalPorts: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.Number)))),
+  proof: Schema.mutableKey(Schema.Struct({
+  status: Schema.mutableKey(Schema.Literals(["proven", "unproven"])),
+  /** How the profile was shown not to reach the owner's services (docs service :4820, kernel :4840, real data). */
+  method: Schema.mutableKey(Schema.String),
+  date: Schema.mutableKey(Schema.optional(Schema.String))
+}))
+})
+export type RunProfile = typeof RunProfile.Type
 
-export interface RunSpec {
-  mode: RunMode;
+export const RunSpec = Schema.Struct({
+  mode: Schema.mutableKey(RunMode),
   /** Required when mode is "none". */
-  reason?: string;
+  reason: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Working directory for start, workspace-relative. */
-  cwd?: string;
+  cwd: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The dev server's web root (Vite `root`), workspace-relative, when it differs from cwd. Served `/src/...` URLs map under it. Default: cwd. */
-  serveRoot?: string;
+  serveRoot: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Command that serves the app; may use {port:<name>} and {tmp}. */
-  start?: string;
+  start: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Regex with one capture group that reads the bound URL or port from server output. */
-  readyPattern?: string;
+  readyPattern: Schema.mutableKey(Schema.optional(Schema.String)),
   /** electron: path of the built main entry, workspace-relative, and the build command that produces it. */
-  electron?: { build: string; main: string };
+  electron: Schema.mutableKey(Schema.optional(Schema.Struct({ build: Schema.mutableKey(Schema.String), main: Schema.mutableKey(Schema.String) }))),
   /** static: directory to serve after `commands.build`, workspace-relative. */
-  staticDir?: string;
-}
+  staticDir: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type RunSpec = typeof RunSpec.Type
 
-export interface Commands {
+export const Commands = Schema.Struct({
   /** Every command runs from `cwd` (workspace-relative), with run.env sourced and the run profile applied. */
-  cwd: string;
-  install?: string;
-  build?: string;
-  typecheck?: string;
-}
+  cwd: Schema.mutableKey(Schema.String),
+  install: Schema.mutableKey(Schema.optional(Schema.String)),
+  build: Schema.mutableKey(Schema.optional(Schema.String)),
+  typecheck: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type Commands = typeof Commands.Type
 
-export interface TestSpec {
+export const TestSpec = Schema.Struct({
   /** Commands that are safe to run under the run profile. */
-  safe: Array<{ cmd: string; cwd: string }>;
+  safe: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Struct({ cmd: Schema.mutableKey(Schema.String), cwd: Schema.mutableKey(Schema.String) })))),
   /** Commands that must not run, with the reason. */
-  unsafe?: Array<{ cmd: string; reason: string }>;
+  unsafe: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.Struct({ cmd: Schema.mutableKey(Schema.String), reason: Schema.mutableKey(Schema.String) }))))),
   /**
    * What `bun run test:apps` recorded for each command, keyed by its label: "tests.safe[<i>]",
    * "commands.typecheck", "commands.build". test:apps fails a later run on a failure the baseline does
    * not list. Recorded only from a test:apps report by the managing agent, never by an app worker; a
    * baseline that changes later needs a reason in `exceptions`.
    */
-  baselines?: Record<string, TestBaseline>;
-}
+  baselines: Schema.mutableKey(Schema.optional(Schema.Record(Schema.String, Schema.mutableKey(Schema.suspend(() => TestBaseline)))))
+})
+export type TestSpec = typeof TestSpec.Type
 
 /** One command's recorded result (see TestSpec.baselines). */
-export interface TestBaseline {
+export const TestBaseline = Schema.Struct({
   /** The registry command it was recorded for; when the entry's command changes, test:apps fails the stale baseline. */
-  cmd?: string;
+  cmd: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The command's exit status. */
-  exit: number;
+  exit: Schema.mutableKey(Schema.Number),
   /** Test counts, when the output had a summary test:apps reads (bun test, vitest, unittest). */
-  pass?: number;
-  fail?: number;
+  pass: Schema.mutableKey(Schema.optional(Schema.Number)),
+  fail: Schema.mutableKey(Schema.optional(Schema.Number)),
   /** Errors outside tests (bun "N errors", unittest ERROR entries count as failing instead). */
-  errors?: number;
+  errors: Schema.mutableKey(Schema.optional(Schema.Number)),
   /** Failing tests by name, or tsc errors as "<file>: <TScode>: <message>" (no line numbers), sorted. */
-  failing?: string[];
+  failing: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
   /** YYYY-MM-DD of the recorded run. */
-  date: string;
+  date: Schema.mutableKey(Schema.String),
   /** How it was recorded: test:apps, the root, sandboxed, and how many runs the failing list unites. */
-  method: string;
-}
+  method: Schema.mutableKey(Schema.String)
+})
+export type TestBaseline = typeof TestBaseline.Type
 
-export interface Exception {
-  what: string;
-  reason: string;
-}
+export const Exception = Schema.Struct({
+  what: Schema.mutableKey(Schema.String),
+  reason: Schema.mutableKey(Schema.String)
+})
+export type Exception = typeof Exception.Type
 
 /** The chrome roles verify:apps needs a probe for: page background, a panel, text, a border. */
-export type ProbeRole = "page" | "panel" | "text" | "border";
+export const ProbeRole = Schema.Literals(["page", "panel", "text", "border"])
+export type ProbeRole = typeof ProbeRole.Type
 export const PROBE_ROLES: readonly ProbeRole[] = ["page", "panel", "text", "border"];
 
+// ThemeSwitch stays a TypeScript type: it uses the generic type `NonNullable<RouteSpec["steps"]>`.
 /** How the tools put an app in one theme (verify.darkSwitch, verify.lightSwitch). */
 export type ThemeSwitch =
   /** Sets data-theme to the theme on `target` (default html). */
@@ -239,7 +253,12 @@ export function lightSteps(app: { theme?: { rule?: ThemeRule }; verify?: { light
 }
 
 /** verify.lightSwitch: a stored value only (see VerifySpec.lightSwitch for why). */
-export type LightSwitch = { kind: "storage"; key: string; value: string };
+export const LightSwitch = Schema.Struct({
+  kind: Schema.mutableKey(Schema.Literal("storage")),
+  key: Schema.mutableKey(Schema.String),
+  value: Schema.mutableKey(Schema.String)
+})
+export type LightSwitch = typeof LightSwitch.Type
 
 /**
  * verify.lightSwitch's problems, one message each. Only `storage` is accepted: it is written before the
@@ -270,6 +289,7 @@ export function lightSeed(app: { theme?: { rule?: ThemeRule }; verify?: { lightS
   return { kind: "storage", key: sw.key, value: sw.value };
 }
 
+// VerifySpec stays a TypeScript type: it uses ThemeSwitch, which stays a TypeScript type.
 /** How verify:apps proves the app is connected (runtime check). */
 export interface VerifySpec {
   /** Route id to verify on; default the first route. */
@@ -318,6 +338,7 @@ export interface VerifySpec {
   sidebar?: { toggle?: string; storageKey?: string };
 }
 
+// AppEntry stays a TypeScript type: it uses a record key `PassId`.
 export interface AppEntry {
   id: string;
   name: string;
@@ -371,18 +392,20 @@ export interface AppEntry {
 }
 
 /** Allowlist file shape (apps/allowlists/<id>.json). */
-export interface Allowlist {
+export const Allowlist = Schema.Struct({
   /**
    * Hard literal hits that stay. `file` is a workspace-relative glob; `match` is a regex
    * over the hit's literal text (omit to match any); `category` is a scan-literals hard
    * category and `kind` a color split (definition, fallback, inline). An entry matches a hit
    * when every field it sets matches. The linter owns the exact semantics.
    */
-  literals: Array<{ file: string; match?: string; category?: string; kind?: "definition" | "fallback" | "inline"; reason: string }>;
+  literals: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Struct({ file: Schema.mutableKey(Schema.String), match: Schema.mutableKey(Schema.optional(Schema.String)), category: Schema.mutableKey(Schema.optional(Schema.String)), kind: Schema.mutableKey(Schema.optional(Schema.Literals(["definition", "fallback", "inline"]))), reason: Schema.mutableKey(Schema.String) })))),
   /** Tailwind default-scale classes that stay. `className` is a regex over the class. */
-  twClasses: Array<{ file: string; className: string; reason: string }>;
-}
+  twClasses: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Struct({ file: Schema.mutableKey(Schema.String), className: Schema.mutableKey(Schema.String), reason: Schema.mutableKey(Schema.String) }))))
+})
+export type Allowlist = typeof Allowlist.Type
 
+// Registry stays a TypeScript type: it uses AppEntry, which stays a TypeScript type.
 export interface Registry {
   $schema?: string;
   version: 1;
@@ -522,9 +545,11 @@ export function loadRegistry(path: string = REGISTRY_PATH): Registry {
 }
 
 export function getApp(registry: Registry, id: string): AppEntry {
-  const app = registry.apps.find((a) => a.id === id);
-  if (!app) throw new Error(`apps.json: no app "${id}"`);
-  return app;
+  return Effect.runSync(Effect.gen(function* () {
+    const app = registry.apps.find((a) => a.id === id);
+    if (!app) return yield* new RegistryError({ message: `apps.json: no app "${id}"` });
+    return app;
+  }));
 }
 
 /** Resolve a workspace-relative registry path against a root tree. */
@@ -539,13 +564,7 @@ export function resolveStaticServeRoot(root: string, app: Pick<AppEntry, "root" 
 
 /** safeSegment's refusal as a message, or null when `name` is one safe path segment. */
 function unsafeSegment(name: unknown, label: string): string | null {
-  try {
-    safeSegment(name as string, label);
-    return null;
-  } catch (error) {
-    if (error instanceof UnsafePathError) return error.message;
-    throw error;
-  }
+  return segmentRefusal(name, label);
 }
 
 /** Structural problems in the registry, one message each. Empty when valid. */

@@ -64,6 +64,7 @@ function tree(port = 46976) {
   writeRegistry(registry, [entry]);
   return { root, app, registry, out: join(root, "out") };
 }
+// Tree stays a TypeScript type: it uses the generic type `ReturnType<typeof tree>`.
 type Tree = ReturnType<typeof tree>;
 
 const argv = (t: Tree, script: string, args: string[]) => [process.execPath, join(DESIGN_SYSTEM_ROOT, "scripts", script), "--app", "demo", "--out-dir", t.out, "--registry", t.registry, ...args];

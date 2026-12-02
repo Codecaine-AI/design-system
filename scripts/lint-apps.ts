@@ -68,6 +68,10 @@ import { loadDesignSystem } from "./lib/lint/design-system";
 import { exitCode, formatText, lintApps, registryDirOf } from "./lib/lint/run";
 import type { PassNumber } from "./lib/lint/types";
 import { realpathOrNull } from "./lib/lint/workspace";
+import { Effect, Data } from "effect";
+
+/** A failure of lint-apps.ts: the message names what went wrong. */
+class LintAppsError extends Data.TaggedError("LintAppsError")<{ readonly message: string }> {}
 
 const USAGE = `Usage: bun run lint:apps [--root <dir>] [--pass <1|2|3>] [--json] [--out-dir <dir>] [--registry <apps.json>] [app...]
 
@@ -85,6 +89,7 @@ build, an --out-dir in the owner's tree or in any git checkout, a lint/ or repor
 under --out-dir that is a symlink).
 `;
 
+// Args stays a TypeScript type: it uses the imported type PassNumber.
 interface Args {
   root: string;
   pass: PassNumber | null;
@@ -108,42 +113,45 @@ export function gitCheckoutOf(dir: string): string | null {
  * validated as children of it, so a symlinked `lint/` cannot carry the write elsewhere.
  */
 export function reportPath(outDir: string, root: string, stamp: string): string {
-  const base = safeOutputPath(outDir, { root, label: "--out-dir" });
-  const checkout = gitCheckoutOf(base);
-  if (checkout) throw new Error(`--out-dir ${outDir} is inside the git checkout ${checkout}; write reports outside any checkout (the run folder or a temp dir)`);
-  return safeChildPath({ base, root, label: "--out-dir" }, "lint", `${stamp}.json`);
+  return Effect.runSync(Effect.gen(function* () {
+    const base = safeOutputPath(outDir, { root, label: "--out-dir" });
+    const checkout = gitCheckoutOf(base);
+    if (checkout) return yield* new LintAppsError({ message: `--out-dir ${outDir} is inside the git checkout ${checkout}; write reports outside any checkout (the run folder or a temp dir)` });
+    return safeChildPath({ base, root, label: "--out-dir" }, "lint", `${stamp}.json`);
+  }));
 }
 
 export function parseArgs(argv: string[]): Args {
-  const args: Args = { root: workspaceRoot(), pass: null, json: false, outDir: null, registry: REGISTRY_PATH, apps: [] };
-  const value = (i: number, flag: string) => {
-    const v = argv[i + 1];
-    if (v === undefined || v.startsWith("--")) throw new Error(`${flag} needs a value`);
-    return v;
-  };
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    switch (a) {
-      case "--root": args.root = resolve(value(i++, a)); break;
-      case "--pass": {
-        const v = value(i++, a);
-        if (!["1", "2", "3"].includes(v)) throw new Error("--pass takes 1, 2 or 3");
-        args.pass = Number(v) as PassNumber;
-        break;
+  return Effect.runSync(Effect.gen(function* () {
+    const args: Args = { root: workspaceRoot(), pass: null, json: false, outDir: null, registry: REGISTRY_PATH, apps: [] };
+    const value = (i: number, flag: string): Effect.Effect<string, LintAppsError> => {
+      const v = argv[i + 1];
+      return v === undefined || v.startsWith("--") ? Effect.fail(new LintAppsError({ message: `${flag} needs a value` })) : Effect.succeed(v);
+    };
+    for (let i = 0; i < argv.length; i++) {
+      const a = argv[i];
+      switch (a) {
+        case "--root": args.root = resolve(yield* value(i++, a)); break;
+        case "--pass": {
+          const v = yield* value(i++, a);
+          if (!["1", "2", "3"].includes(v)) return yield* new LintAppsError({ message: "--pass takes 1, 2 or 3" });
+          args.pass = Number(v) as PassNumber;
+          break;
+        }
+        case "--json": args.json = true; break;
+        case "--out-dir": args.outDir = resolve(yield* value(i++, a)); break;
+        case "--registry": args.registry = resolve(yield* value(i++, a)); break;
+        case "-h":
+        case "--help":
+          process.stdout.write(USAGE);
+          process.exit(0);
+        default:
+          if (a!.startsWith("-")) return yield* new LintAppsError({ message: `unknown option ${a}` });
+          args.apps.push(a!);
       }
-      case "--json": args.json = true; break;
-      case "--out-dir": args.outDir = resolve(value(i++, a)); break;
-      case "--registry": args.registry = resolve(value(i++, a)); break;
-      case "-h":
-      case "--help":
-        process.stdout.write(USAGE);
-        process.exit(0);
-      default:
-        if (a.startsWith("-")) throw new Error(`unknown option ${a}`);
-        args.apps.push(a);
     }
-  }
-  return args;
+    return args;
+  }));
 }
 
 function main() {

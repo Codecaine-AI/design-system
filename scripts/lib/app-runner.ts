@@ -86,6 +86,21 @@ import { DESIGN_SYSTEM_ROOT, resolvePath, validateRegistry, type AppEntry, type 
 import { safeAppId, safeOutputPath, safeTempBase } from "./safe-paths";
 import { SYSTEM_BIN, SYSTEM_PATH } from "./system-bin";
 import { BROWSER_PROFILE_PARAM, browserPolicy, runPolicy, SANDBOX_EXEC, sandboxCommand, sandboxProfile, sandboxUnavailable, writeProfileFile, type SandboxPolicy } from "./sandbox";
+import { Cause, Console, Data, Effect, Schema } from "effect";
+import { envSetting, envSettingEffect } from "./env";
+
+/** A run that cannot start, stop or be guarded: the message names the app and what went wrong. */
+class AppRunnerError extends Data.TaggedError("AppRunnerError")<{ readonly message: string; readonly cause?: unknown }> {}
+
+/**
+ * One Promise step of the runner (a child's exit, Playwright, a kill). A rejection fails with
+ * AppRunnerError: the same message, the original as its cause.
+ */
+const step = <A>(evaluate: () => PromiseLike<A>): Effect.Effect<A, AppRunnerError> =>
+  Effect.tryPromise({
+    try: async () => evaluate(),
+    catch: (cause) => (cause instanceof AppRunnerError ? cause : new AppRunnerError({ message: cause instanceof Error ? cause.message : String(cause), cause })),
+  });
 
 /** The owner's ports (scripts/lib/owner.ts). No run binds or contacts them, whatever its profile says. */
 export { OWNER_PORTS };
@@ -148,12 +163,14 @@ export interface RunningApp {
   egress?: EgressStats;
 }
 
-export interface EgressStats {
-  samples: number;
-  failures: string[];
-  connections: number;
-}
+export const EgressStats = Schema.Struct({
+  samples: Schema.mutableKey(Schema.Number),
+  failures: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  connections: Schema.mutableKey(Schema.Number)
+})
+export type EgressStats = typeof EgressStats.Type
 
+// StartOptions stays a TypeScript type: it uses the imported type Registry.
 export interface StartOptions {
   root: string;
   outDir: string;
@@ -173,79 +190,87 @@ export interface StartOptions {
    * The registry `app` was loaded from. Its index there fixes the app's port block (47000 + 10 x index);
    * without it the block is the aligned ten-port block of the profile's first port.
    */
-  registry?: Registry;
+  registry?: Registry | undefined;
 }
 
 // -- placeholders, env, fixtures ---------------------------------------------
 
-export interface PlaceholderContext {
-  root: string;
-  tmp: string;
-  ports: Record<string, number>;
-}
+export const PlaceholderContext = Schema.Struct({
+  root: Schema.mutableKey(Schema.String),
+  tmp: Schema.mutableKey(Schema.String),
+  ports: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Number)))
+})
+export type PlaceholderContext = typeof PlaceholderContext.Type
 
 /** Substitutes {tmp}, {root}, {ds} and {port:<name>}. An unknown port name throws; other braces stay as written. */
 export function expandPlaceholders(text: string, ctx: PlaceholderContext): string {
-  return text
-    .replace(/\{port:([A-Za-z0-9_-]+)\}/g, (_, name: string) => {
-      const port = ctx.ports[name];
-      if (port === undefined) throw new Error(`placeholder {port:${name}}: the run profile has no port named "${name}"`);
-      return String(port);
-    })
-    .replaceAll("{tmp}", ctx.tmp)
-    .replaceAll("{root}", ctx.root)
-    .replaceAll("{ds}", DESIGN_SYSTEM_ROOT);
-}
-
-/** The allowlisted inherited variables, with HOME, TMPDIR and the XDG dirs inside `tmp`. Browsers get exactly this. */
-export function sanitizedEnv(tmp: string): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined && (ENV_ALLOWLIST.has(key) || key.startsWith("BUN_INSTALL"))) env[key] = value;
+  const unknown = [...text.matchAll(/\{port:([A-Za-z0-9_-]+)\}/g)].map((m) => m[1]!).find((name) => ctx.ports[name] === undefined);
+  return Effect.runSync(Effect.gen(function* () {
+      if (unknown !== undefined) return yield* new AppRunnerError({ message: `placeholder {port:${unknown}}: the run profile has no port named "${unknown}"` });
+      return expandKnownPlaceholders(text, ctx);
+    }));
   }
-  env.HOME = tmp;
-  // Temp files go to the run's own dir: the sandbox denies writes to the shared system temp dirs.
-  env.TMPDIR = tmp;
-  env.XDG_CONFIG_HOME = join(tmp, ".config");
-  env.XDG_DATA_HOME = join(tmp, ".local", "share");
-  env.XDG_STATE_HOME = join(tmp, ".local", "state");
-  env.XDG_CACHE_HOME = join(tmp, ".cache");
-  return env;
-}
 
-/**
- * sanitizedEnv, then BUN_OPTIONS=--no-env-file (the sandbox denies `.env` reads, and bun exits 1 without a
- * word when it cannot read one in its cwd), then runProfile.env, then runProfile.unsetEnv removed.
- */
-export function profileEnv(app: AppEntry, opts: { root: string; tmp: string }): Record<string, string> {
-  const env = sanitizedEnv(opts.tmp);
-  const ctx = { root: opts.root, tmp: opts.tmp, ports: app.runProfile?.ports ?? {} };
-  for (const [key, value] of Object.entries(app.runProfile?.env ?? {})) env[key] = expandPlaceholders(value, ctx);
-  if (!/(^|\s)--no-env-file(\s|$)/.test(env.BUN_OPTIONS ?? "")) env.BUN_OPTIONS = ["--no-env-file", env.BUN_OPTIONS].filter(Boolean).join(" ");
-  for (const key of app.runProfile?.unsetEnv ?? []) delete env[key];
-  return env;
-}
-
-function isInside(path: string, dir: string): boolean {
-  return path === dir || path.startsWith(dir.endsWith(sep) ? dir : dir + sep);
-}
-
-function copyFixtures(app: AppEntry, tmp: string) {
-  const prefix = `apps/fixtures/${app.id}/`;
-  for (const rel of app.runProfile.fixtures ?? []) {
-    const src = resolve(DESIGN_SYSTEM_ROOT, rel);
-    if (!isInside(src, DESIGN_SYSTEM_ROOT)) throw new Error(`${app.id}: fixture ${rel} is outside design-system`);
-    if (!existsSync(src)) throw new Error(`${app.id}: fixture ${rel} does not exist (${src})`);
-    const dest = rel.startsWith(prefix) ? join(tmp, rel.slice(prefix.length)) : join(tmp, basename(rel));
-    cpSync(src, dest, { recursive: true, filter: (path) => !basename(path).startsWith(".env") });
+  function expandKnownPlaceholders(text: string, ctx: PlaceholderContext): string {
+    return text
+      .replace(/\{port:([A-Za-z0-9_-]+)\}/g, (_, name: string) => String(ctx.ports[name]))
+      .replaceAll("{tmp}", ctx.tmp)
+      .replaceAll("{root}", ctx.root)
+      .replaceAll("{ds}", DESIGN_SYSTEM_ROOT);
   }
+
+  /** The allowlisted inherited variables, with HOME, TMPDIR and the XDG dirs inside `tmp`. Browsers get exactly this. */
+  export function sanitizedEnv(tmp: string): Record<string, string> {
+    const env: Record<string, string> = {};
+    for (const [key, value] of Object.entries(process.env)) {
+      if (value !== undefined && (ENV_ALLOWLIST.has(key) || key.startsWith("BUN_INSTALL"))) env[key] = value;
+    }
+    env.HOME = tmp;
+    // Temp files go to the run's own dir: the sandbox denies writes to the shared system temp dirs.
+    env.TMPDIR = tmp;
+    env.XDG_CONFIG_HOME = join(tmp, ".config");
+    env.XDG_DATA_HOME = join(tmp, ".local", "share");
+    env.XDG_STATE_HOME = join(tmp, ".local", "state");
+    env.XDG_CACHE_HOME = join(tmp, ".cache");
+    return env;
+  }
+
+  /**
+   * sanitizedEnv, then BUN_OPTIONS=--no-env-file (the sandbox denies `.env` reads, and bun exits 1 without a
+   * word when it cannot read one in its cwd), then runProfile.env, then runProfile.unsetEnv removed.
+   */
+  export function profileEnv(app: AppEntry, opts: { root: string; tmp: string }): Record<string, string> {
+    const env = sanitizedEnv(opts.tmp);
+    const ctx = { root: opts.root, tmp: opts.tmp, ports: app.runProfile?.ports ?? {} };
+    for (const [key, value] of Object.entries(app.runProfile?.env ?? {})) env[key] = expandPlaceholders(value, ctx);
+    if (!/(^|\s)--no-env-file(\s|$)/.test(env.BUN_OPTIONS ?? "")) env.BUN_OPTIONS = ["--no-env-file", env.BUN_OPTIONS].filter(Boolean).join(" ");
+    for (const key of app.runProfile?.unsetEnv ?? []) delete env[key];
+    return env;
+  }
+
+  function isInside(path: string, dir: string): boolean {
+    return path === dir || path.startsWith(dir.endsWith(sep) ? dir : dir + sep);
+  }
+
+  function copyFixtures(app: AppEntry, tmp: string) {
+    return Effect.runSync(Effect.gen(function* () {
+    const prefix = `apps/fixtures/${app.id}/`;
+    for (const rel of app.runProfile.fixtures ?? []) {
+      const src = resolve(DESIGN_SYSTEM_ROOT, rel);
+      if (!isInside(src, DESIGN_SYSTEM_ROOT)) return yield* new AppRunnerError({ message: `${app.id}: fixture ${rel} is outside design-system` });
+      if (!existsSync(src)) return yield* new AppRunnerError({ message: `${app.id}: fixture ${rel} does not exist (${src})` });
+      const dest = rel.startsWith(prefix) ? join(tmp, rel.slice(prefix.length)) : join(tmp, basename(rel));
+      cpSync(src, dest, { recursive: true, filter: (path) => !basename(path).startsWith(".env") });
+    }
+  }));
 }
 
 /** A run's port block: ten ports from `start`. Registry apps get 47000 + 10 x their index; tool tests use 46900-46999. */
-export interface PortBlock {
-  start: number;
-  size: number;
-}
+export const PortBlock = Schema.Struct({
+  start: Schema.mutableKey(Schema.Number),
+  size: Schema.mutableKey(Schema.Number)
+})
+export type PortBlock = typeof PortBlock.Type
 
 /** Tool tests' ports (TOOLING_CONTRACT.md); a profile living only here is a test stand-in, not a registry app. */
 export const TEST_PORT_RANGE = { min: 46900, max: 46999 } as const;
@@ -264,12 +289,14 @@ function alignedBlock(app: AppEntry): PortBlock | null {
  * port to share it. Null when the profile names no port at all.
  */
 export function profileBlock(app: AppEntry, registry?: Registry): PortBlock | null {
-  if (!registry) return alignedBlock(app);
-  const named = Object.values(app.runProfile?.ports ?? {});
-  if (named.length && named.every((port) => Number.isInteger(port) && port >= TEST_PORT_RANGE.min && port <= TEST_PORT_RANGE.max)) return alignedBlock(app);
-  const index = registry.apps.findIndex((entry) => entry.id === app.id);
-  if (index < 0) throw new Error(`${app.id}: not in the registry it was started from`);
-  return { start: PROFILE_PORTS.min + PROFILE_PORTS.block * index, size: PROFILE_PORTS.block };
+  return Effect.runSync(Effect.gen(function* () {
+    if (!registry) return alignedBlock(app);
+    const named = Object.values(app.runProfile?.ports ?? {});
+    if (named.length && named.every((port) => Number.isInteger(port) && port >= TEST_PORT_RANGE.min && port <= TEST_PORT_RANGE.max)) return alignedBlock(app);
+    const index = registry.apps.findIndex((entry) => entry.id === app.id);
+    if (index < 0) return yield* new AppRunnerError({ message: `${app.id}: not in the registry it was started from` });
+    return { start: PROFILE_PORTS.min + PROFILE_PORTS.block * index, size: PROFILE_PORTS.block };
+  }));
 }
 
 /**
@@ -296,8 +323,10 @@ export function profilePortProblems(app: AppEntry, block: PortBlock | null): str
 }
 
 function checkProfilePorts(app: AppEntry, block: PortBlock | null) {
-  const problems = profilePortProblems(app, block);
-  if (problems.length) throw new Error(problems.join("; "));
+  return Effect.runSync(Effect.gen(function* () {
+    const problems = profilePortProblems(app, block);
+    if (problems.length) return yield* new AppRunnerError({ message: problems.join("; ") });
+  }));
 }
 
 /**
@@ -325,21 +354,25 @@ export function registryProblems(registry: Registry): string[] {
  * problem registryProblems finds, else returns the registry. `source` names the file in the error.
  */
 export function validateLoadedRegistry(registry: Registry, source = "apps.json"): Registry {
-  const problems = registryProblems(registry);
-  if (problems.length) throw new Error(`${source}: ${problems.length} registry problem(s); run registry:check:\n  ${problems.join("\n  ")}`);
-  return registry;
+  return Effect.runSync(Effect.gen(function* () {
+    const problems = registryProblems(registry);
+    if (problems.length) return yield* new AppRunnerError({ message: `${source}: ${problems.length} registry problem(s); run registry:check:\n  ${problems.join("\n  ")}` });
+    return registry;
+  }));
 }
 
 // -- processes ----------------------------------------------------------------
 
 /** A process and its identity: pid plus start time, so a reused pid is never mistaken for it. */
-export interface ProcInfo {
-  pid: number;
-  ppid: number;
-  pgid: number;
-  started: string;
-}
+export const ProcInfo = Schema.Struct({
+  pid: Schema.mutableKey(Schema.Number),
+  ppid: Schema.mutableKey(Schema.Number),
+  pgid: Schema.mutableKey(Schema.Number),
+  started: Schema.mutableKey(Schema.String)
+})
+export type ProcInfo = typeof ProcInfo.Type
 
+// RootProc stays a TypeScript type: it uses the type NodeJS.Signals, which has no Schema here.
 /** A process the run started: its pid and its start time, and the child handle when this process spawned it. */
 export interface RootProc {
   pid: number;
@@ -550,13 +583,15 @@ function signalRootGroups(roots: readonly RootProc[], sig: NodeJS.Signals) {
   }
 }
 
-export interface KillResult {
+export const KillResult = Schema.Struct({
   /** Every run process is gone, read from a working process table. False when `ps` failed or some survived. */
-  confirmed: boolean;
+  confirmed: Schema.mutableKey(Schema.Boolean),
   /** Run processes still alive at the end (empty when unknown). */
-  left: ProcInfo[];
-}
+  left: Schema.mutableKey(Schema.mutable(Schema.Array(ProcInfo)))
+})
+export type KillResult = typeof KillResult.Type
 
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /**
  * Stops a run's processes: SIGTERM, wait, SIGKILL, to the roots' descendants and process groups, plus
  * `known` processes seen earlier (a descendant that left its group). Every process is revalidated by
@@ -658,7 +693,7 @@ function spawnLogged(cmd: string, cwd: string, env: Record<string, string>, logP
  * Runs one command to completion in its own process group; kills strays it left behind. While it runs,
  * its root is in `roots`, so a stop() (Ctrl-C) during a build stops the build too.
  */
-async function runToExit(
+function runToExit(
   cmd: string,
   cwd: string,
   env: Record<string, string>,
@@ -667,23 +702,23 @@ async function runToExit(
   roots: RootProc[],
   policy: SandboxPolicy | null,
   known: () => readonly ProcInfo[] = () => [],
-): Promise<number> {
-  const proc = spawnLogged(cmd, cwd, env, logPath, policy);
-  const pid = proc.child.pid;
-  if (!pid) throw new Error(`failed to spawn ${cmd}`);
-  const root = rootProc(pid, proc.child);
-  roots.push(root);
-  try {
-    const deadline = Date.now() + timeoutMs;
-    while (proc.exited() === null && Date.now() < deadline) await sleep(100);
-    // Strays the command left in its group: the sampler saw them while the root ran (known).
-    await killRun([root], 2_000, known());
-  } finally {
-    roots.splice(roots.indexOf(root), 1);
-  }
-  const code = proc.exited();
-  if (code === null) throw new Error(`timed out after ${timeoutMs} ms: ${cmd} (see ${logPath})`);
-  return code;
+): Effect.Effect<number, AppRunnerError> {
+  return Effect.gen(function* () {
+    const proc = spawnLogged(cmd, cwd, env, logPath, policy);
+    const pid = proc.child.pid;
+    if (!pid) return yield* new AppRunnerError({ message: `failed to spawn ${cmd}` });
+    const root = rootProc(pid, proc.child);
+    roots.push(root);
+    yield* Effect.gen(function* () {
+      const deadline = Date.now() + timeoutMs;
+      while (proc.exited() === null && Date.now() < deadline) yield* step(() => sleep(100));
+      // Strays the command left in its group: the sampler saw them while the root ran (known).
+      yield* step(() => killRun([root], 2_000, known()));
+    }).pipe(Effect.ensuring(Effect.sync(() => roots.splice(roots.indexOf(root), 1))));
+    const code = proc.exited();
+    if (code === null) return yield* new AppRunnerError({ message: `timed out after ${timeoutMs} ms: ${cmd} (see ${logPath})` });
+    return code;
+  });
 }
 
 // -- ready URL ----------------------------------------------------------------
@@ -710,13 +745,13 @@ interface Internal {
   /** Every run process seen so far, by pid (identity revalidated before use). */
   known: Map<number, ProcInfo>;
   /** static mode without run.start: the port of the built-in server (in this process) while it serves. */
-  staticPort?: number;
+  staticPort?: number | undefined;
   /** The run's current listeners, as last read. */
-  portCache?: { at: number; ports: Set<number> };
+  portCache?: { at: number; ports: Set<number> } | undefined;
   /** Every socket egress sampling saw ("pid local->remote"). */
   sockets: Set<string>;
   /** Electron only, while its launch is in flight or after a stop() that raced it: kill it synchronously. */
-  lateKill?: () => void;
+  lateKill?: (() => void) | undefined;
 }
 const internals = new WeakMap<RunningApp, Internal>();
 /**
@@ -727,6 +762,7 @@ const live = new Set<RunningApp>();
 /** Set by the signal and crash handlers and at exit: no new run may start. */
 let shuttingDown = false;
 
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /**
  * For CLI signal handlers: stop every app this process started and has not stopped, and wait for stops
  * already in flight (a tool's own stop() racing the signal), so nothing is left when the process exits.
@@ -885,6 +921,7 @@ function captureProcesses(internal: Internal, persist: () => void): ProcInfo[] |
   return procs;
 }
 
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /** One egress sample: the run's processes, their identities, their TCP sockets; violations recorded. */
 async function sampleEgress(running: RunningApp, internal: Internal, egress: EgressStats, persist: () => void) {
   const procs = captureProcesses(internal, persist);
@@ -939,11 +976,13 @@ function appCwd(app: AppEntry, root: string, cwd: string | undefined): string {
 
 /** A served URL the run may contact while it starts: loopback, one of the app's profile ports, never an owner port. */
 function checkReadyUrl(app: AppEntry, ready: { baseUrl: string; port: number }, ports: Record<string, number>) {
-  const url = new URL(ready.baseUrl);
-  if (!isLoopbackHost(url.hostname)) throw new Error(`${app.id}: the ready URL ${ready.baseUrl} is not a loopback address; check run.readyPattern`);
-  if (OWNER_PORTS.includes(ready.port)) throw new Error(`${app.id}: the ready URL ${ready.baseUrl} is on owner port ${ready.port}`);
-  if (!Object.values(ports).includes(ready.port))
-    throw new Error(`${app.id}: the ready URL ${ready.baseUrl} is not on one of its profile ports (${JSON.stringify(ports)}); check run.readyPattern`);
+  return Effect.runSync(Effect.gen(function* () {
+    const url = new URL(ready.baseUrl);
+    if (!isLoopbackHost(url.hostname)) return yield* new AppRunnerError({ message: `${app.id}: the ready URL ${ready.baseUrl} is not a loopback address; check run.readyPattern` });
+    if (OWNER_PORTS.includes(ready.port)) return yield* new AppRunnerError({ message: `${app.id}: the ready URL ${ready.baseUrl} is on owner port ${ready.port}` });
+    if (!Object.values(ports).includes(ready.port))
+      return yield* new AppRunnerError({ message: `${app.id}: the ready URL ${ready.baseUrl} is not on one of its profile ports (${JSON.stringify(ports)}); check run.readyPattern` });
+  }));
 }
 
 /** The Playwright loader app-runner's electron preload wraps (from the playwright-core that Playwright uses). */
@@ -983,20 +1022,39 @@ function blockPorts(block: PortBlock | null): number[] {
   return block ? Array.from({ length: block.size }, (_, i) => block.start + i) : [];
 }
 
-export async function startApp(app: AppEntry, opts: StartOptions): Promise<RunningApp> {
-  if (shuttingDown) throw new Error(`${app?.id}: this process is shutting down; no new runs`);
+/**
+ * The end of a stop: an unconfirmed kill keeps the run in `live` and its record for --cleanup; a confirmed
+ * one removes both, then ports still bound (not by this run's processes) fail the stop.
+ */
+function confirmStopped(running: RunningApp, stop: { unconfirmed: string; busy: string[]; recordPath: string }): void {
+  Effect.runSync(Effect.gen(function* () {
+    const id = running.app.id;
+    if (stop.unconfirmed) return yield* new AppRunnerError({ message: `${id}: could not confirm the run stopped (${stop.unconfirmed}); its record ${stop.recordPath} stays for --cleanup` });
+    // Confirmed: the run leaves `live` (the exit hook has nothing more to kill) and its record goes.
+    live.delete(running);
+    rmSync(stop.recordPath, { force: true });
+    if (stop.busy.length) return yield* new AppRunnerError({ message: `${id}: ports still bound after stop, not by this run's processes: ${stop.busy.join(", ")}` });
+  }));
+}
+
+export function startApp(app: AppEntry, opts: StartOptions): Promise<RunningApp> {
+  return Effect.runPromise(startAppEffect(app, opts));
+}
+
+const startAppEffect = (app: AppEntry, opts: StartOptions): Effect.Effect<RunningApp, AppRunnerError> => Effect.gen(function* () {
+  if (shuttingDown) return yield* new AppRunnerError({ message: `${app?.id}: this process is shutting down; no new runs` });
   const mode = app.run?.mode;
   if (!mode || mode === "none")
-    throw new Error(`${app.id}: run mode none (${app.run?.reason ?? "no reason given"}): no screenshots and no runtime checks`);
-  if (!app.runProfile) throw new Error(`${app.id}: no run profile`);
+    return yield* new AppRunnerError({ message: `${app.id}: run mode none (${app.run?.reason ?? "no reason given"}): no screenshots and no runtime checks` });
+  if (!app.runProfile) return yield* new AppRunnerError({ message: `${app.id}: no run profile` });
   safeAppId(app.id);
-  if (mode === "electron" && process.env[ELECTRON_OPT_IN] !== "1")
-    throw new Error(
-      `${app.id}: Electron runs are refused (decision 23): cfprefsd writes the owner's ~/Library/Preferences/com.github.Electron.plist, which the sandbox cannot stop; set ${ELECTRON_OPT_IN}=1 only where that is acceptable`,
-    );
+  if (mode === "electron" && (yield* envSettingEffect(ELECTRON_OPT_IN)) !== "1")
+    return yield* new AppRunnerError({
+      message: `${app.id}: Electron runs are refused (decision 23): cfprefsd writes the owner's ~/Library/Preferences/com.github.Electron.plist, which the sandbox cannot stop; set ${ELECTRON_OPT_IN}=1 only where that is acceptable`,
+    });
   const unproven = app.runProfile.proof?.status !== "proven";
   if (unproven && !opts.allowUnproven)
-    throw new Error(`${app.id}: run profile is ${app.runProfile.proof?.status ?? "missing"}; only a proven profile runs`);
+    return yield* new AppRunnerError({ message: `${app.id}: run profile is ${app.runProfile.proof?.status ?? "missing"}; only a proven profile runs` });
   const root = resolve(opts.root);
   const outDir = safeOutputPath(opts.outDir, { root, label: `${app.id}: outDir` });
   const timeoutMs = opts.timeoutMs ?? 180_000;
@@ -1004,16 +1062,16 @@ export async function startApp(app: AppEntry, opts: StartOptions): Promise<Runni
   checkProfilePorts(app, block);
   OWN_PGID(); // read while `ps` works, before any signal may need it
   const noSandbox = sandboxUnavailable();
-  if (noSandbox && !opts.allowUnsandboxed) throw new Error(`${app.id}: refusing to start without the OS sandbox: ${noSandbox}`);
+  if (noSandbox && !opts.allowUnsandboxed) return yield* new AppRunnerError({ message: `${app.id}: refusing to start without the OS sandbox: ${noSandbox}` });
   // Every port the sandbox lets the run reach (the whole block and allowedLocalPorts, named or not) must be
   // free now: a listener there is a service the run did not start (decision 22), and the run could reach it.
   const allowedPorts = [...new Set([...blockPorts(block), ...(app.runProfile.allowedLocalPorts ?? [])])].sort((a, b) => a - b);
   const busy = busyPorts([...new Set([...allowedPorts, ...Object.values(app.runProfile.ports ?? {})])]);
-  if (busy === null) throw new Error(`${app.id}: cannot check whether its ports ${allowedPorts.join(", ")} are free (lsof failed)`);
+  if (busy === null) return yield* new AppRunnerError({ message: `${app.id}: cannot check whether its ports ${allowedPorts.join(", ")} are free (lsof failed)` });
   if (busy.size) {
     const named = new Map(Object.entries(app.runProfile.ports ?? {}).map(([name, port]) => [port, name]));
     const list = [...busy].map(([port, pids]) => `${named.has(port) ? `${named.get(port)}=` : ""}${port} (pid ${pids.join(", ")})`);
-    throw new Error(`${app.id}: port(s) the run may reach are in use: ${list.join(", ")}; a previous run may still be up, or another service listens in the app's block`);
+    return yield* new AppRunnerError({ message: `${app.id}: port(s) the run may reach are in use: ${list.join(", ")}; a previous run may still be up, or another service listens in the app's block` });
   }
   // Decision 29: the run writes only the app's own checkouts (and its temp dir). Read before anything
   // starts, with the repositories every git call of this tool is pinned to and Playwright loaded and hashed.
@@ -1025,11 +1083,10 @@ export async function startApp(app: AppEntry, opts: StartOptions): Promise<Runni
   if (playwrightDirs(root).length || mode === "electron") pinPlaywright(root);
   // Electron (opt-in) too: resolved, its package hashed, before anything of the run starts.
   if (mode === "electron") {
-    try {
-      pinElectron(resolvePath(root, app.root), scope.writable);
-    } catch (error) {
-      throw new Error(`${app.id}: the electron package does not resolve from ${app.root}, or may not be used: ${String(error).split("\n")[0]}`);
-    }
+    yield* Effect.try({
+      try: () => pinElectron(resolvePath(root, app.root), scope.writable),
+      catch: (error) => new AppRunnerError({ message: `${app.id}: the electron package does not resolve from ${app.root}, or may not be used: ${String(error).split("\n")[0]}`, cause: error }),
+    });
   }
   installRunSignalHandlers();
   installExitHook();
@@ -1043,7 +1100,7 @@ export async function startApp(app: AppEntry, opts: StartOptions): Promise<Runni
   appendFileSync(logPath, `# ${app.id} run mode ${mode}, root ${root}, tmp ${tmp}\n`);
   if (unproven) {
     const warning = `!!! ${app.id}: RUNNING AN UNPROVEN PROFILE (allowUnproven). Use only to prove the profile; never for gates.`;
-    console.error(warning);
+    yield* Console.error(warning);
     appendFileSync(logPath, `${warning}\n`);
   }
   const policy = noSandbox
@@ -1064,7 +1121,7 @@ export async function startApp(app: AppEntry, opts: StartOptions): Promise<Runni
   );
   if (noSandbox) {
     const warning = `!!! ${app.id}: RUNNING WITHOUT THE OS SANDBOX (allowUnsandboxed): ${noSandbox}. Proof/debug only; never for gates.`;
-    console.error(warning);
+    yield* Console.error(warning);
     appendFileSync(logPath, `${warning}\n`);
   } else {
     appendFileSync(logPath, `# sandbox profile:\n${sandboxProfile(policy!)}`);
@@ -1119,6 +1176,7 @@ export async function startApp(app: AppEntry, opts: StartOptions): Promise<Runni
   };
   let sampling = true;
   let wake: (() => void) | undefined;
+  // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
   const sampleOnce = async () => {
     try {
       // Adopt Electron from its launcher's pid file only while it is still our child: a pid read after
@@ -1142,6 +1200,7 @@ export async function startApp(app: AppEntry, opts: StartOptions): Promise<Runni
     rmSync(tmp, { recursive: true, force: true });
     rmSync(toolDir, { recursive: true, force: true });
   };
+  // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
   const doStop = async () => {
     sampling = false;
     wake?.();
@@ -1188,11 +1247,7 @@ export async function startApp(app: AppEntry, opts: StartOptions): Promise<Runni
       logPath,
       `\n# stopped${unconfirmed ? ` (NOT CONFIRMED: ${unconfirmed})` : ""}${busy.length ? `; still bound: ${busy.join(", ")}` : "; ports free"}; ${egress.samples} egress samples\n`,
     );
-    if (unconfirmed) throw new Error(`${app.id}: could not confirm the run stopped (${unconfirmed}); its record ${recordPath} stays for --cleanup`);
-    // Confirmed: the run leaves `live` (the exit hook has nothing more to kill) and its record goes.
-    live.delete(running);
-    rmSync(recordPath, { force: true });
-    if (busy.length) throw new Error(`${app.id}: ports still bound after stop, not by this run's processes: ${busy.join(", ")}`);
+    confirmStopped(running, { unconfirmed, busy, recordPath });
   };
 
   const running: RunningApp = {
@@ -1214,6 +1269,7 @@ export async function startApp(app: AppEntry, opts: StartOptions): Promise<Runni
   internals.set(running, internal);
   live.add(running);
   // Sampling starts before the first spawn, so nothing a run process does at startup goes unobserved.
+  // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
   const sampler = (async () => {
     while (sampling) {
       await sampleOnce();
@@ -1221,11 +1277,9 @@ export async function startApp(app: AppEntry, opts: StartOptions): Promise<Runni
     }
   })();
   /** After every await: a stop() that ran meanwhile (Ctrl-C) aborts the start before it creates more. */
-  const stillStarting = () => {
-    if (stopping) throw new Error(`${app.id}: stopped while starting`);
-  };
+  const stillStarting = Effect.suspend(() => (stopping ? Effect.fail(new AppRunnerError({ message: `${app.id}: stopped while starting` })) : Effect.void));
 
-  try {
+  return yield* Effect.gen(function* () {
     // From here on no repository may be pinned (git.ts), and no Playwright from this root loaded
     // (playwright.ts): every one a tool reads was recorded above.
     markAppsStarted();
@@ -1238,7 +1292,7 @@ export async function startApp(app: AppEntry, opts: StartOptions): Promise<Runni
     appendFileSync(logPath, `# env keys: ${Object.keys(env).sort().join(" ")}\n`);
 
     if (mode === "browser" || (mode === "static" && app.run.start)) {
-      if (!app.run.start || !app.run.readyPattern) throw new Error(`${app.id}: run mode ${mode} needs run.start and run.readyPattern`);
+      if (!app.run.start || !app.run.readyPattern) return yield* new AppRunnerError({ message: `${app.id}: run mode ${mode} needs run.start and run.readyPattern` });
       let cmd = expand(app.run.start);
       const flagText = flags.map(shellQuote).join(" ");
       cmd = cmd.includes("{flags}") ? cmd.replaceAll("{flags}", flagText) : flagText ? `${cmd} ${flagText}` : cmd;
@@ -1249,42 +1303,44 @@ export async function startApp(app: AppEntry, opts: StartOptions): Promise<Runni
           ? resolvePath(root, expand(app.run.staticDir))
           : cwd;
       const proc = spawnLogged(cmd, cwd, env, logPath, policy);
-      if (!proc.child.pid) throw new Error(`${app.id}: failed to spawn ${cmd}`);
+      if (!proc.child.pid) return yield* new AppRunnerError({ message: `${app.id}: failed to spawn ${cmd}` });
       adopt(proc.child.pid, proc.child);
       const deadline = Date.now() + timeoutMs;
       let ready: ReturnType<typeof readyUrl> = null;
       while (!(ready = readyUrl(proc.output(), app.run.readyPattern))) {
-        if (proc.exited() !== null) throw new Error(`${app.id}: start command exited (code ${proc.exited()}) before it printed a ready URL; see ${logPath}`);
-        if (Date.now() > deadline) throw new Error(`${app.id}: no output matched readyPattern ${app.run.readyPattern} within ${timeoutMs} ms; see ${logPath}`);
-        await sleep(100);
-        stillStarting();
+        if (proc.exited() !== null) return yield* new AppRunnerError({ message: `${app.id}: start command exited (code ${proc.exited()}) before it printed a ready URL; see ${logPath}` });
+        if (Date.now() > deadline) return yield* new AppRunnerError({ message: `${app.id}: no output matched readyPattern ${app.run.readyPattern} within ${timeoutMs} ms; see ${logPath}` });
+        yield* step(() => sleep(100));
+        yield* stillStarting;
       }
       // Before the first request: the URL must be the app's own loopback profile port.
       checkReadyUrl(app, ready, ports);
       running.baseUrl = ready.baseUrl;
       while (true) {
-        if (proc.exited() !== null) throw new Error(`${app.id}: start command exited (code ${proc.exited()}); see ${logPath}`);
-        if (Date.now() > deadline) throw new Error(`${app.id}: ${ready.baseUrl} did not answer within ${timeoutMs} ms; see ${logPath}`);
-        const answered = await fetch(`${ready.baseUrl}/`, { redirect: "manual", signal: AbortSignal.timeout(2_000) }).then(
-          () => true,
-          () => false,
+        if (proc.exited() !== null) return yield* new AppRunnerError({ message: `${app.id}: start command exited (code ${proc.exited()}); see ${logPath}` });
+        if (Date.now() > deadline) return yield* new AppRunnerError({ message: `${app.id}: ${ready.baseUrl} did not answer within ${timeoutMs} ms; see ${logPath}` });
+        const answered = yield* step(() =>
+          fetch(`${ready!.baseUrl}/`, { redirect: "manual", signal: AbortSignal.timeout(2_000) }).then(
+            () => true,
+            () => false,
+          ),
         );
-        stillStarting();
+        yield* stillStarting;
         if (answered) break;
-        await sleep(200);
+        yield* step(() => sleep(200));
       }
       if (!ownPorts(running, 0).has(ready.port))
-        throw new Error(`${app.id}: ${ready.baseUrl} is not served by this run's processes (they listen on ${running.startedPorts.join(", ") || "nothing"})`);
+        return yield* new AppRunnerError({ message: `${app.id}: ${ready.baseUrl} is not served by this run's processes (they listen on ${running.startedPorts.join(", ") || "nothing"})` });
     } else if (mode === "static") {
-      if (!app.run.staticDir) throw new Error(`${app.id}: run mode static needs run.staticDir (or run.start)`);
-      if (!app.commands?.build) throw new Error(`${app.id}: run mode static needs commands.build`);
-      const code = await runToExit(expand(app.commands.build), appCwd(app, root, app.commands.cwd), env, logPath, timeoutMs, roots, policy, knownProcs);
-      stillStarting();
-      if (code !== 0) throw new Error(`${app.id}: build exited ${code}; see ${logPath}`);
+      if (!app.run.staticDir) return yield* new AppRunnerError({ message: `${app.id}: run mode static needs run.staticDir (or run.start)` });
+      if (!app.commands?.build) return yield* new AppRunnerError({ message: `${app.id}: run mode static needs commands.build` });
+      const code = yield* runToExit(expand(app.commands.build), appCwd(app, root, app.commands.cwd), env, logPath, timeoutMs, roots, policy, knownProcs);
+      yield* stillStarting;
+      if (code !== 0) return yield* new AppRunnerError({ message: `${app.id}: build exited ${code}; see ${logPath}` });
       const dir = resolvePath(root, expand(app.run.staticDir));
-      if (!existsSync(dir)) throw new Error(`${app.id}: staticDir ${dir} does not exist after the build`);
+      if (!existsSync(dir)) return yield* new AppRunnerError({ message: `${app.id}: staticDir ${dir} does not exist after the build` });
       const port = ports.http ?? ports.ui ?? ports.web ?? Object.values(ports)[0];
-      if (port === undefined) throw new Error(`${app.id}: run mode static needs a profile port`);
+      if (port === undefined) return yield* new AppRunnerError({ message: `${app.id}: run mode static needs a profile port` });
       const dirReal = realpathSync(dir);
       server = Bun.serve({ hostname: "127.0.0.1", port, fetch: (request) => serveStatic(dir, dirReal, request, served) });
       internal.staticPort = port;
@@ -1295,20 +1351,18 @@ export async function startApp(app: AppEntry, opts: StartOptions): Promise<Runni
       running.servedFiles = () => [...served].sort();
       appendFileSync(logPath, `# serving ${dir} on ${running.baseUrl}\n`);
     } else if (mode === "electron") {
-      if (!app.run.electron) throw new Error(`${app.id}: run mode electron needs run.electron`);
+      if (!app.run.electron) return yield* new AppRunnerError({ message: `${app.id}: run mode electron needs run.electron` });
       const cwd = appCwd(app, root, app.run.cwd);
-      const code = await runToExit(expand(app.run.electron.build), cwd, env, logPath, timeoutMs, roots, policy, knownProcs);
-      stillStarting();
-      if (code !== 0) throw new Error(`${app.id}: electron build exited ${code}; see ${logPath}`);
+      const code = yield* runToExit(expand(app.run.electron.build), cwd, env, logPath, timeoutMs, roots, policy, knownProcs);
+      yield* stillStarting;
+      if (code !== 0) return yield* new AppRunnerError({ message: `${app.id}: electron build exited ${code}; see ${logPath}` });
       const main = resolvePath(root, app.run.electron.main);
-      if (!existsSync(main)) throw new Error(`${app.id}: electron main ${main} does not exist after the build`);
-      let executablePath: string;
-      try {
-        // Hashed on first use, checked on every later one (playwright.ts pinElectron).
-        executablePath = pinElectron(resolvePath(root, app.root), scope.writable);
-      } catch (error) {
-        throw new Error(`${app.id}: the electron package does not resolve from ${app.root}, or changed: ${String(error).split("\n")[0]}`);
-      }
+      if (!existsSync(main)) return yield* new AppRunnerError({ message: `${app.id}: electron main ${main} does not exist after the build` });
+      // Hashed on first use, checked on every later one (playwright.ts pinElectron).
+      const executablePath = yield* Effect.try({
+        try: () => pinElectron(resolvePath(root, app.root), scope.writable),
+        catch: (error) => new AppRunnerError({ message: `${app.id}: the electron package does not resolve from ${app.root}, or changed: ${String(error).split("\n")[0]}`, cause: error }),
+      });
       const launcher = electronLauncher(toolDir, executablePath, policy);
       electronPidFile = launcher.pidFile;
       // A stop() or exit while the launch is in flight kills Electron from its pid file (it is our child).
@@ -1318,9 +1372,8 @@ export async function startApp(app: AppEntry, opts: StartOptions): Promise<Runni
       };
       const { _electron } = loadPlaywright(root);
       const listenersBefore = new Map(SIGNALS.map((sig) => [sig, new Set(process.listeners(sig))]));
-      let launched: Promise<any> | undefined;
-      try {
-        launched = _electron.launch({
+      const launch = () => {
+        const launched: Promise<any> = _electron.launch({
           executablePath: launcher.path,
           // Playwright adds its loader only without executablePath; ours loads it and holds `ready` (below).
           // Electron ignores $HOME on macOS: the loader moves userData & co. under {tmp}/electron-user-data,
@@ -1339,54 +1392,66 @@ export async function startApp(app: AppEntry, opts: StartOptions): Promise<Runni
           (app) => app,
           () => undefined,
         );
-        electronApp = await launched;
-      } finally {
+        return launched;
+      };
+      electronApp = yield* step(launch).pipe(
         // Playwright's Electron launcher installs its own signal handlers regardless of the options above;
         // they exit before stopAllApps runs. Remove exactly the ones the launch added.
-        for (const sig of SIGNALS) for (const fn of process.listeners(sig)) if (!listenersBefore.get(sig)!.has(fn)) process.off(sig, fn as any);
-      }
+        Effect.ensuring(Effect.sync(() => {
+          for (const sig of SIGNALS) for (const fn of process.listeners(sig)) if (!listenersBefore.get(sig)!.has(fn)) process.off(sig, fn as any);
+        })),
+      );
       const child = electronApp.process();
       if (stopping) {
         // stop() ran while Electron launched and has already finished: nothing tracks this process. End it
         // here, then let the stop's leftovers (the temp dirs Electron may have recreated) go too.
-        await Promise.race([electronApp.close().catch(() => undefined), sleep(5_000)]);
-        if (child?.pid) await killRun([rootProc(child.pid, child)], 2_000);
+        yield* step(() => Promise.race([electronApp.close().catch(() => undefined), sleep(5_000)]));
+        if (child?.pid) yield* step(() => killRun([rootProc(child.pid, child)], 2_000));
         removeScratch();
-        throw new Error(`${app.id}: stopped while starting (Electron was launching; it is stopped)`);
+        return yield* new AppRunnerError({ message: `${app.id}: stopped while starting (Electron was launching; it is stopped)` });
       }
-      try {
-        if (child?.pid) adopt(child.pid, child);
-      } catch (error) {
-        throw new Error(`${app.id}: could not adopt Electron (pid ${child?.pid}): ${String(error).split("\n")[0]}`);
-      }
+      yield* Effect.try({
+        try: () => {
+          if (child?.pid) adopt(child.pid, child);
+        },
+        catch: (error) => new AppRunnerError({ message: `${app.id}: could not adopt Electron (pid ${child?.pid}): ${String(error).split("\n")[0]}`, cause: error }),
+      });
       internal.lateKill = undefined;
       child?.stdout?.on("data", (chunk: Buffer) => appendFileSync(logPath, chunk));
       child?.stderr?.on("data", (chunk: Buffer) => appendFileSync(logPath, chunk));
       running.serveRoot = app.run.serveRoot ? resolvePath(root, expand(app.run.serveRoot)) : cwd;
       running.electron = { app: electronApp, window: () => electronApp.firstWindow({ timeout: timeoutMs }) };
-      running.blocked = await installGuard(electronApp.context(), running);
-      stillStarting();
+      running.blocked = yield* installGuardEffect(electronApp.context(), running);
+      yield* stillStarting;
       // Only now may the app emit `ready` and open windows: their first loads go through the guard.
-      await electronApp.evaluate(() => (globalThis as any).__ds_release());
+      yield* step(() => electronApp.evaluate(() => (globalThis as any).__ds_release()));
     } else {
-      throw new Error(`${app.id}: unknown run mode ${String(mode)}`);
+      return yield* new AppRunnerError({ message: `${app.id}: unknown run mode ${String(mode)}` });
     }
 
     refreshStartedPorts(running);
     captureProcesses(internal, persist);
     // One more egress sample at ready, so a listener beyond loopback (or a stray connection) made during the
     // start is never missed between two samples.
-    await sampleOnce();
-    if (running.violations?.length) throw new Error(`${app.id}: ${running.violations.join("; ")}`);
+    yield* step(sampleOnce);
+    if (running.violations?.length) return yield* new AppRunnerError({ message: `${app.id}: ${running.violations.join("; ")}` });
     appendFileSync(logPath, `# ready${running.baseUrl ? ` at ${running.baseUrl}` : ""}; listening on ${running.startedPorts.join(", ")}\n`);
     return running;
-  } catch (error) {
-    await running.stop().catch((stopError) => appendFileSync(logPath, `# stop after failed start: ${stopError}\n`));
-    // A run stopped for an isolation violation (a listener beyond loopback) says why.
-    if (running.violations?.length && !String(error).includes(running.violations[0]!)) throw new Error(`${String(error instanceof Error ? error.message : error)}; ${running.violations.join("; ")}`);
-    throw error;
-  }
-}
+  }).pipe(
+    // Any failure, a defect too, stops what the start created before it is reported.
+    Effect.catchCause((cause) =>
+      Effect.gen(function* () {
+        yield* step(() => running.stop().catch((stopError) => appendFileSync(logPath, `# stop after failed start: ${stopError}\n`)));
+        const error = Cause.squash(cause);
+        // A run stopped for an isolation violation (a listener beyond loopback) says why.
+        if (running.violations?.length && !String(error).includes(running.violations[0]!)) {
+          return yield* new AppRunnerError({ message: `${String(error instanceof Error ? error.message : error)}; ${running.violations.join("; ")}`, cause: error });
+        }
+        return yield* Effect.failCause(cause);
+      }),
+    ),
+  );
+});
 
 function serveStatic(dir: string, dirReal: string, request: Request, served: Set<string>): Response {
   let pathname: string;
@@ -1600,9 +1665,21 @@ const ROUTE_FETCH_TIMEOUT_MS = 60_000;
  * sandbox (launchBrowser) refuses any hop of theirs to a port outside the run, and every hop the browser
  * takes itself (seen in the request events) to a URL the guard would block is a violation too.
  */
-export async function installGuard(context: any, running: RunningApp): Promise<() => string[]> {
-  // WebSockets bypass context.route: without routeWebSocket a page could reach any local port. Fail closed.
-  if (typeof context.routeWebSocket !== "function") throw new Error("the request guard needs Playwright's context.routeWebSocket (Playwright 1.48+) to block WebSockets");
+export function installGuard(context: any, running: RunningApp): Promise<() => string[]> {
+  return Effect.runPromise(installGuardEffect(context, running));
+}
+
+const installGuardEffect = (context: any, running: RunningApp): Effect.Effect<() => string[], AppRunnerError> =>
+  Effect.gen(function* () {
+    // WebSockets bypass context.route: without routeWebSocket a page could reach any local port. Fail closed.
+    if (typeof context.routeWebSocket !== "function") {
+      return yield* new AppRunnerError({ message: "the request guard needs Playwright's context.routeWebSocket (Playwright 1.48+) to block WebSockets" });
+    }
+    return yield* step(() => installGuardRoutes(context, running));
+  });
+
+/** installGuard's routes and listeners, on a context that has routeWebSocket. */
+async function installGuardRoutes(context: any, running: RunningApp): Promise<() => string[]> {
   const blocked: string[] = [];
   const allowed = (maxAgeMs: number) => new Set([...ownPorts(running, maxAgeMs), ...(running.app.runProfile?.allowedLocalPorts ?? [])]);
   const decide = (raw: string): boolean => {
@@ -1621,6 +1698,7 @@ export async function installGuard(context: any, running: RunningApp): Promise<(
     addViolation(running, `a redirect chain left the run's ports: ${from} -> ${to}`);
   };
   const isHttp = (raw: string) => /^https?:/i.test(raw);
+  // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
   await context.route(
     () => true,
     async (route: any) => {
@@ -1688,18 +1766,19 @@ export async function installGuard(context: any, running: RunningApp): Promise<(
  * port the run does not hold (and not in allowedLocalPorts), to an owner port, and to any non-loopback
  * host. WebSockets are recorded as "WS <url>".
  */
-export async function guardedContext(
+export function guardedContext(
   browser: any,
   running: RunningApp,
   opts: {
     colorScheme?: "light" | "dark";
     storageState?: unknown;
-    viewport?: { width: number; height: number };
+    viewport?: { width: number; height: number } | undefined;
     /** Install DETERMINISM_CSS in every frame (default true). */
     determinism?: boolean;
   } = {},
 ): Promise<{ context: any; blocked: () => string[] }> {
-  const context = await browser.newContext({
+  return Effect.runPromise(Effect.gen(function* () {
+  const context = yield* step<any>(() => browser.newContext({
     ...CONTEXT_OPTIONS,
     serviceWorkers: "block",
     // DETERMINISM_CSS is an inline <style>; a page CSP like `style-src 'self'` would block it and leave
@@ -1708,19 +1787,18 @@ export async function guardedContext(
     colorScheme: opts.colorScheme ?? "light",
     ...(opts.viewport ? { viewport: opts.viewport } : {}),
     ...(opts.storageState ? { storageState: opts.storageState } : {}),
-  });
-  try {
-    if (opts.determinism !== false) await context.addInitScript(installStyleInitScript, DETERMINISM_CSS);
-    const blocked = await installGuard(context, running);
+  }));
+  return yield* Effect.gen(function* () {
+    if (opts.determinism !== false) yield* step(() => context.addInitScript(installStyleInitScript, DETERMINISM_CSS));
+    const blocked = yield* installGuardEffect(context, running);
     return { context, blocked };
-  } catch (error) {
-    await context.close().catch(() => undefined);
-    throw error;
-  }
+  }).pipe(Effect.onError(() => step(() => context.close().catch(() => undefined)).pipe(Effect.ignore)));
+  }));
 }
 
 // -- browsers -------------------------------------------------------------------
 
+// BrowserOptions stays a TypeScript type: it uses RunningApp, which stays a TypeScript type.
 export interface BrowserOptions {
   /**
    * The run the browser visits: Chromium may connect only to its port block and allowedLocalPorts on
@@ -1771,33 +1849,32 @@ function browserLauncher(dir: string, executable: string, policy: SandboxPolicy)
  * first app started (pinPlaywright: a changed package refuses). Without a working sandbox-exec it throws,
  * unless the run it visits was started with allowUnsandboxed (then the browser is unsandboxed as well).
  */
-export async function launchBrowser(root: string, opts: BrowserOptions = {}): Promise<any> {
-  const playwright = pinPlaywright(root);
-  const base = safeTempBase();
-  const home = mkdtempSync(join(base, "ds-browser-"));
-  const toolDir = mkdtempSync(join(base, "ds-browser-tool-"));
-  const remove = () => {
-    rmSync(home, { recursive: true, force: true });
-    rmSync(toolDir, { recursive: true, force: true });
-  };
-  try {
-    const noSandbox = sandboxUnavailable();
-    let executablePath: string | undefined;
-    if (noSandbox) {
-      if (!opts.running?.unsandboxed) throw new Error(`refusing to start Chromium without the OS sandbox: ${noSandbox}`);
-    } else {
-      const shell = headlessShellPath(root);
-      // The shell's own install dir is readable wherever PLAYWRIGHT_BROWSERS_PATH puts it.
-      const policy = browserPolicy({ browserHome: home, connectPorts: opts.running?.allowedPorts ?? [], readable: [...(opts.readable ?? []), shell.dir] });
-      executablePath = browserLauncher(toolDir, shell.path, policy);
-    }
-    const browser = await playwright.chromium.launch({ ...LAUNCH_OPTIONS, ...opts.launch, env: sanitizedEnv(home), ...(executablePath ? { executablePath } : {}) });
-    browser.on("disconnected", remove);
-    return browser;
-  } catch (error) {
-    remove();
-    throw error;
-  }
+export function launchBrowser(root: string, opts: BrowserOptions = {}): Promise<any> {
+  return Effect.runPromise(Effect.gen(function* () {
+    const playwright = pinPlaywright(root);
+    const base = safeTempBase();
+    const home = mkdtempSync(join(base, "ds-browser-"));
+    const toolDir = mkdtempSync(join(base, "ds-browser-tool-"));
+    const remove = () => {
+      rmSync(home, { recursive: true, force: true });
+      rmSync(toolDir, { recursive: true, force: true });
+    };
+    return yield* Effect.gen(function* () {
+      const noSandbox = sandboxUnavailable();
+      let executablePath: string | undefined;
+      if (noSandbox) {
+        if (!opts.running?.unsandboxed) return yield* new AppRunnerError({ message: `refusing to start Chromium without the OS sandbox: ${noSandbox}` });
+      } else {
+        const shell = headlessShellPath(root);
+        // The shell's own install dir is readable wherever PLAYWRIGHT_BROWSERS_PATH puts it.
+        const policy = browserPolicy({ browserHome: home, connectPorts: opts.running?.allowedPorts ?? [], readable: [...(opts.readable ?? []), shell.dir] });
+        executablePath = browserLauncher(toolDir, shell.path, policy);
+      }
+      const browser = yield* step<any>(() => playwright.chromium.launch({ ...LAUNCH_OPTIONS, ...opts.launch, env: sanitizedEnv(home), ...(executablePath ? { executablePath } : {}) }));
+      browser.on("disconnected", remove);
+      return browser;
+    }).pipe(Effect.onError(() => Effect.sync(remove)));
+  }));
 }
 
 // -- cleanup after a crash ----------------------------------------------------------
@@ -1818,6 +1895,7 @@ function looksLikeRunRoot(pid: number): boolean {
   return command.startsWith("/bin/sh -c { cat >/dev/null; kill -KILL 0; }") || command.includes(ELECTRON_LOADER);
 }
 
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /**
  * Stops what crashed runs left behind: for every <outDir>/runs/<id>.json whose tool process is gone,
  * signals the processes that are provably the run's: a recorded root that still exists with the same
@@ -1892,7 +1970,7 @@ if (import.meta.main) {
     console.error("usage: bun scripts/lib/app-runner.ts --cleanup [--out-dir <dir>]   (the --out-dir the crashed tool used)");
     process.exit(2);
   }
-  const outDir = at >= 0 ? argv[at + 1]! : (process.env.DS_RUN ?? join(tmpdir(), "ds-rollout"));
+  const outDir = at >= 0 ? argv[at + 1]! : (envSetting("DS_RUN") ?? join(tmpdir(), "ds-rollout"));
   const report = await cleanupRuns(outDir);
   for (const line of report) console.log(line);
   console.log(`cleanup: ${report.length} run record(s) in ${join(outDir, "runs")}`);

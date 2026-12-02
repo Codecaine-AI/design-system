@@ -65,7 +65,7 @@ export interface Token {
   path: string[];
   type: TokenType;
   value: TokenValue;
-  description?: string;
+  description?: string | undefined;
   file: string;
   /** Authoring position (file order, then key order): the reading order in docs. */
   order: number;
@@ -130,12 +130,12 @@ export function comparePaths(a: string, b: string): number {
   const bs = b.split(".");
   for (let i = 0; i < Math.min(as.length, bs.length); i++) {
     if (as[i] === bs[i]) continue;
-    const an = segmentNumber(as[i]);
-    const bn = segmentNumber(bs[i]);
+    const an = segmentNumber(as[i]!);
+    const bn = segmentNumber(bs[i]!);
     if (an !== null && bn !== null && an !== bn) return an - bn;
     if (an !== null && bn === null) return -1;
     if (an === null && bn !== null) return 1;
-    return as[i] < bs[i] ? -1 : 1;
+    return as[i]! < bs[i]! ? -1 : 1;
   }
   return as.length - bs.length;
 }
@@ -146,7 +146,7 @@ export function cssName(id: string, theme?: string): string {
 
 function aliasRefs(value: TokenValue): string[] {
   if (typeof value !== "string") return [];
-  return [...value.matchAll(ALIAS_RE)].map((m) => m[1]);
+  return [...value.matchAll(ALIAS_RE)].map((m) => m[1]!);
 }
 
 /** Splits a function argument list at top-level commas. */
@@ -210,15 +210,15 @@ export function colorProblem(value: string): string | null {
   if (/^(?:transparent|currentcolor)$/i.test(s)) return null;
   const rgb = /^rgba?\((.*)\)$/i.exec(s);
   if (rgb) {
-    const parts = splitTopLevel(rgb[1]);
+    const parts = splitTopLevel(rgb[1]!);
     if (parts.length !== 3 && parts.length !== 4) return `"${s}" needs 3 or 4 comma-separated arguments`;
     const channels = parts.slice(0, 3).map(Number);
-    if (channels.some((c, i) => !/^\d+$/.test(parts[i]) || c > 255)) return `"${s}" channels must be integers 0-255`;
+    if (channels.some((c, i) => !/^\d+$/.test(parts[i]!) || c > 255)) return `"${s}" channels must be integers 0-255`;
     if (parts.length === 3) {
       return `opaque "${s}" must be written as hex ("#${channels.map(toHex).join("")}")`;
     }
     const alpha = Number(parts[3]);
-    if (!/^(?:0|1|0?\.\d+|1\.0+)$/.test(parts[3]) || alpha < 0 || alpha > 1) return `"${s}" alpha must be a number 0-1`;
+    if (!/^(?:0|1|0?\.\d+|1\.0+)$/.test(parts[3]!) || alpha < 0 || alpha > 1) return `"${s}" alpha must be a number 0-1`;
     const scaled = alpha * 255;
     if (Math.abs(scaled - Math.round(scaled)) < 1e-9) {
       return `"${s}" alpha ${parts[3]} is exact in 8 bits: write "#${channels.map(toHex).join("")}${toHex(Math.round(scaled))}"`;
@@ -227,24 +227,24 @@ export function colorProblem(value: string): string | null {
   }
   const mix = /^color-mix\((.*)\)$/i.exec(s);
   if (mix) {
-    const args = splitTopLevel(mix[1]);
+    const args = splitTopLevel(mix[1]!);
     if (args.length !== 3) return `"${s}" color-mix needs "in <space>" and two colors`;
-    const space = /^in\s+([a-z0-9-]+)$/i.exec(args[0]);
-    if (!space || !MIX_SPACES.has(space[1].toLowerCase())) return `"${s}" has an unknown color-mix interpolation space`;
+    const space = /^in\s+([a-z0-9-]+)$/i.exec(args[0]!);
+    if (!space || !MIX_SPACES.has(space[1]!.toLowerCase())) return `"${s}" has an unknown color-mix interpolation space`;
     const weights: number[] = [];
     for (const arg of args.slice(1)) {
       let color = arg;
       let pct: string | null = null;
       const trailing = /^(.*\S)\s+(\d+(?:\.\d+)?%)$/.exec(arg);
       const leading = /^(\d+(?:\.\d+)?%)\s+(.*)$/.exec(arg);
-      if (trailing) [color, pct] = [trailing[1], trailing[2]];
-      else if (leading) [pct, color] = [leading[1], leading[2]];
+      if (trailing) [color, pct] = [trailing[1]!, trailing[2]!];
+      else if (leading) [pct, color] = [leading[1]!, leading[2]!];
       if (pct !== null && Number(pct.slice(0, -1)) > 100) return `"${s}" mixes ${pct}, over 100%`;
       if (pct !== null) weights.push(Number(pct.slice(0, -1)));
       const inner = colorProblem(color);
       if (inner) return `in "${s}": ${inner}`;
     }
-    if (weights.length === 2 && weights[0] + weights[1] === 0) return `"${s}" mixes 0% of both colors`;
+    if (weights.length === 2 && weights[0]! + weights[1]! === 0) return `"${s}" mixes 0% of both colors`;
     return null;
   }
   return `"${s}" is not a valid color (use #rrggbb, #rrggbbaa, rgba() for alphas not exact in 8 bits, color-mix() or transparent)`;
@@ -298,10 +298,10 @@ export function valueProblem(type: TokenType, value: TokenValue): string | null 
       if (/^(?:linear|ease|ease-in|ease-out|ease-in-out)$/.test(value)) return null;
       const m = /^cubic-bezier\(([^)]*)\)$/.exec(value);
       if (!m) return `"${value}" is not an easing (ease, ease-in, ease-out, ease-in-out, linear or cubic-bezier(x1, y1, x2, y2))`;
-      const parts = splitTopLevel(m[1]);
+      const parts = splitTopLevel(m[1]!);
       if (parts.length !== 4 || parts.some((part) => !/^-?(?:\d+|\d*\.\d+)$/.test(part))) return `"${value}" needs four numbers`;
       const nums = parts.map(Number);
-      if (nums[0] < 0 || nums[0] > 1 || nums[2] < 0 || nums[2] > 1) return `"${value}" x values must be within 0-1`;
+      if (nums[0]! < 0 || nums[0]! > 1 || nums[2]! < 0 || nums[2]! > 1) return `"${value}" x values must be within 0-1`;
       return null;
     }
     case "shadow":
@@ -368,8 +368,8 @@ export function shadowProblem(value: string): string | null {
       }
     }
     if (lengths.length < 2 || lengths.length > 4) return `${at} needs 2 to 4 lengths (x, y, blur, spread), got ${lengths.length}`;
-    if (lengths[lengths.length - 1] - lengths[0] !== lengths.length - 1) return `${at}: the lengths must be adjacent`;
-    if (lengths.length >= 3 && words[lengths[2]].startsWith("-")) return `${at}: blur ${words[lengths[2]]} is negative`;
+    if (lengths[lengths.length - 1]! - lengths[0]! !== lengths.length - 1) return `${at}: the lengths must be adjacent`;
+    if (lengths.length >= 3 && words[lengths[2]!]!.startsWith("-")) return `${at}: blur ${words[lengths[2]!]} is negative`;
     if (colors > 1) return `${at} has ${colors} colors; a layer takes at most one`;
     if (insets > 1) return `${at} repeats inset`;
   }
@@ -601,7 +601,7 @@ export function loadModel(sources: Sources): Model {
   ];
   // Group descriptions come from the default theme first, like token descriptions.
   const themeGroups = new Map<string, string>();
-  for (const theme of themes) for (const [id, text] of groupsByTheme[theme]) if (!themeGroups.has(id)) themeGroups.set(id, text);
+  for (const theme of themes) for (const [id, text] of groupsByTheme[theme]!) if (!themeGroups.has(id)) themeGroups.set(id, text);
 
   // Theme parity: same key set, same type per key.
   const reference = themes[0];
@@ -609,13 +609,13 @@ export function loadModel(sources: Sources): Model {
     for (const other of themes.slice(1)) {
       const a = themeTokens[reference];
       const b = themeTokens[other];
-      for (const [id, token] of a) {
-        const twin = b.get(id);
+      for (const [id, token] of a!) {
+        const twin = b!.get(id);
         if (!twin) problems.push(`theme key mismatch: ${id} is in ${reference} but missing from ${other}`);
         else if (twin.type !== token.type) problems.push(`theme key mismatch: ${id} is a ${token.type} in ${reference} but a ${twin.type} in ${other}`);
       }
-      for (const id of b.keys()) {
-        if (!a.has(id)) problems.push(`theme key mismatch: ${id} is in ${other} but missing from ${reference}`);
+      for (const id of b!.keys()) {
+        if (!a!.has(id)) problems.push(`theme key mismatch: ${id} is in ${other} but missing from ${reference}`);
       }
     }
   }
@@ -625,7 +625,7 @@ export function loadModel(sources: Sources): Model {
   for (const token of base.tokens.values()) {
     for (let i = 1; i <= token.path.length; i++) basePrefixes.add(token.path.slice(0, i).join("."));
   }
-  const themeIds = new Set(themes.flatMap((t) => [...themeTokens[t].keys()]));
+  const themeIds = new Set(themes.flatMap((t) => [...themeTokens[t]!.keys()]));
   for (const id of [...themeIds].sort(comparePaths)) {
     const parts = id.split(".");
     const clash = basePrefixes.has(id) || parts.some((_, i) => base.tokens.has(parts.slice(0, i + 1).join(".")));
@@ -658,7 +658,7 @@ export function loadModel(sources: Sources): Model {
     }
   };
   for (const token of base.tokens.values()) checkAliases(token, lookupIn(null), "base");
-  for (const theme of themes) for (const token of themeTokens[theme].values()) checkAliases(token, lookupIn(themeTokens[theme]), theme);
+  for (const theme of themes) for (const token of themeTokens[theme]!.values()) checkAliases(token, lookupIn(themeTokens[theme]!), theme);
 
   // Resolution with cycle detection.
   const reportedCycles = new Set<string>();
@@ -690,7 +690,7 @@ export function loadModel(sources: Sources): Model {
       } else {
         const whole = WHOLE_ALIAS_RE.exec(token.value);
         if (whole) {
-          result = resolveId(whole[1]);
+          result = resolveId(whole[1]!);
         } else {
           let failed = false;
           const text = token.value.replace(ALIAS_RE, (_, ref: string) => {
@@ -714,7 +714,7 @@ export function loadModel(sources: Sources): Model {
   };
   const resolvedBase = resolveScope("base", base.tokens, null);
   const resolvedThemes: Record<string, Map<string, TokenValue>> = Object.create(null);
-  for (const theme of themes) resolvedThemes[theme] = resolveScope(theme, themeTokens[theme], resolvedBase);
+  for (const theme of themes) resolvedThemes[theme] = resolveScope(theme, themeTokens[theme]!, resolvedBase);
 
   // Value checks on resolved values.
   const checkValues = (tokens: Map<string, Token>, resolved: Map<string, TokenValue>, label: string) => {
@@ -729,7 +729,7 @@ export function loadModel(sources: Sources): Model {
     }
   };
   checkValues(base.tokens, resolvedBase, "");
-  for (const theme of themes) checkValues(themeTokens[theme], resolvedThemes[theme], themes.length > 1 ? ` (${theme})` : "");
+  for (const theme of themes) checkValues(themeTokens[theme]!, resolvedThemes[theme]!, themes.length > 1 ? ` (${theme})` : "");
 
   // CSS variable names must be unique across base, theme and theme-qualified vars.
   const names = new Map<string, string>();
@@ -741,7 +741,7 @@ export function loadModel(sources: Sources): Model {
   for (const id of [...base.tokens.keys()].sort(comparePaths)) claim(cssName(id), `base token ${id}`);
   for (const id of [...themeIds].sort(comparePaths)) claim(cssName(id), `theme token ${id}`);
   for (const theme of themes) {
-    for (const id of [...themeTokens[theme].keys()].sort(comparePaths)) claim(cssName(id, theme), `${theme} token ${id}`);
+    for (const id of [...themeTokens[theme]!.keys()].sort(comparePaths)) claim(cssName(id, theme), `${theme} token ${id}`);
   }
 
   if (problems.length) throw new TokenError([...new Set(problems)]);
@@ -749,15 +749,15 @@ export function loadModel(sources: Sources): Model {
   const sortedThemes: Record<string, Map<string, Token>> = Object.create(null);
   const sortedResolved: Record<string, Map<string, TokenValue>> = Object.create(null);
   for (const theme of themes) {
-    sortedThemes[theme] = sortedMap(themeTokens[theme]);
-    sortedResolved[theme] = sortedMap(resolvedThemes[theme]);
+    sortedThemes[theme] = sortedMap(themeTokens[theme]!);
+    sortedResolved[theme] = sortedMap(resolvedThemes[theme]!);
   }
   return {
     themes,
     base: sortedMap(base.tokens),
     theme: sortedThemes,
     basePaths: [...base.tokens.keys()].sort(comparePaths),
-    themePaths: [...themeTokens[themes[0]].keys()].sort(comparePaths),
+    themePaths: [...themeTokens[themes[0]!]!.keys()].sort(comparePaths),
     resolved: { base: sortedMap(resolvedBase), theme: sortedResolved },
     groups: { base: sortedMap(base.groups), theme: sortedMap(themeGroups) },
   };
@@ -771,7 +771,7 @@ export function loadModel(sources: Sources): Model {
 export function cssValue(model: Model, token: Token, theme?: string): string {
   if (typeof token.value === "number") return String(token.value);
   return token.value.replace(ALIAS_RE, (_, ref: string) => {
-    const themed = theme !== undefined && model.theme[theme].has(ref);
+    const themed = theme !== undefined && model.theme[theme]!.has(ref);
     return `var(${cssName(ref, themed ? theme : undefined)})`;
   });
 }
@@ -796,7 +796,7 @@ export function colorScheme(theme: string): string | null {
 export const GENERATED_NOTE = "Generated by scripts/build.ts from tokens/. Do not edit; change tokens/ and run `bun run build`.";
 
 /** dist/css/tokens.css (`first` = the default theme) or tokens-dark-first.css (`first` = "dark"). */
-export function renderTokensCss(model: Model, first: string = model.themes[0]): string {
+export function renderTokensCss(model: Model, first: string = model.themes[0]!): string {
   const order = themeOrder(model, first);
   const others = order.slice(1);
   const lines: string[] = [
@@ -819,7 +819,7 @@ export function renderTokensCss(model: Model, first: string = model.themes[0]): 
   for (const token of model.base.values()) lines.push(`  ${cssName(token.id)}: ${cssValue(model, token)};`);
   for (const theme of model.themes) {
     lines.push("", `  /* ${theme} */`);
-    for (const token of model.theme[theme].values()) lines.push(`  ${cssName(token.id, theme)}: ${cssValue(model, token, theme)};`);
+    for (const token of model.theme[theme]!.values()) lines.push(`  ${cssName(token.id, theme)}: ${cssValue(model, token, theme)};`);
   }
   lines.push("}");
   for (const theme of order) {
@@ -873,9 +873,9 @@ function tailwindColor(id: string): { ns: string; key: string } | null {
     case "glass":
       return { ns: "--color", key: rest[0] === "bg" ? "glass" : `glass-${rest.join("-")}` };
     case "status":
-      return { ns: "--color", key: rest[1] === "text" ? rest[0] : rest.join("-") };
+      return { ns: "--color", key: (rest[1] === "text" ? rest[0] : rest.join("-"))! };
     default:
-      if (HUES.has(group)) return { ns: "--color", key: rest[0] === "text" ? group : `${group}-${rest.join("-")}` };
+      if (HUES.has(group!)) return { ns: "--color", key: (rest[0] === "text" ? group : `${group}-${rest.join("-")}`)! };
       return { ns: "--color", key: [group, ...rest].join("-") };
   }
 }
@@ -904,7 +904,7 @@ function tailwindLayout(id: string): { key: string; utilities: string[] } | null
   const padding = words.indexOf("padding");
   if (padding !== -1) {
     const key = name("padding");
-    return { key: `--padding-${key}`, utilities: [`${Object.hasOwn(PADDING_SIDES, words[padding + 1] ?? "") ? PADDING_SIDES[words[padding + 1]] : "p"}-${key}`] };
+    return { key: `--padding-${key}`, utilities: [`${Object.hasOwn(PADDING_SIDES, words[padding + 1] ?? "") ? PADDING_SIDES[words[padding + 1]!] : "p"}-${key}`] };
   }
   if (words.includes("height")) return { key: `--height-${name("height")}`, utilities: [`h-${name("height")}`] };
   if (words.includes("size")) return { key: `--size-${name("size")}`, utilities: [`size-${name("size")}`] };
@@ -918,10 +918,10 @@ export function tailwindEntries(model: Model): TailwindEntry[] {
     entries.push({ key, value: `var(${cssName(token)})`, token, utilities });
 
   for (const id of model.themePaths) {
-    const token = model.theme[model.themes[0]].get(id)!;
+    const token = model.theme[model.themes[0]!]!.get(id)!;
     if (token.type === "color") {
       const mapped = tailwindColor(id);
-      if (mapped) add(`${mapped.ns}-${mapped.key}`, id, COLOR_UTILITY[mapped.ns].map((u) => `${u}-${mapped.key}`));
+      if (mapped) add(`${mapped.ns}-${mapped.key}`, id, COLOR_UTILITY[mapped.ns]!.map((u) => `${u}-${mapped.key}`));
     } else if (token.type === "shadow" && id.startsWith("shadow.")) {
       const key = id.slice("shadow.".length).split(".").join("-");
       add(`--shadow-${key}`, id, [`shadow-${key}`]);
@@ -1126,7 +1126,7 @@ function nest(flat: Map<string, TokenValue>): Nested {
       if (!Object.hasOwn(node, seg)) node[seg] = {};
       node = node[seg] as Nested;
     }
-    node[path[path.length - 1]] = value;
+    node[path[path.length - 1]!] = value;
   }
   return out;
 }
@@ -1254,7 +1254,7 @@ function docGroup(id: string, order: string[]): string {
   const match = order.filter((g) => id === g || id.startsWith(`${g}.`)).sort((a, b) => b.length - a.length)[0];
   if (match) return match;
   const parts = id.split(".");
-  return parts.length > 2 ? parts.slice(0, 2).join(".") : parts[0];
+  return parts.length > 2 ? parts.slice(0, 2).join(".") : parts[0]!;
 }
 
 /** Groups in display order; tokens in authoring order, or by value for scale groups. */
@@ -1328,17 +1328,17 @@ function renderTokenReference(model: Model): string {
   }
   out.push("### Theme tokens", "");
   const [first, ...rest] = model.themes;
-  for (const [group, ids] of groupIds(model.themePaths, THEME_GROUP_ORDER, model.theme[model.themes[0]], model.resolved.theme[model.themes[0]])) {
+  for (const [group, ids] of groupIds(model.themePaths, THEME_GROUP_ORDER, model.theme[model.themes[0]!]!, model.resolved.theme[model.themes[0]!]!)) {
     const description = model.groups.theme.get(group);
     out.push(`#### \`${group}\``, "");
     if (description) out.push(description, "");
     out.push(
-      `| Token | CSS variable | ${model.themes.map((t) => t[0].toUpperCase() + t.slice(1)).join(" | ")} | Description |`,
+      `| Token | CSS variable | ${model.themes.map((t) => t[0]!.toUpperCase() + t.slice(1)).join(" | ")} | Description |`,
       `| --- | --- | ${model.themes.map(() => "---").join(" | ")} | --- |`,
     );
     for (const id of ids) {
-      const token = model.theme[first].get(id)!;
-      const values = [first, ...rest].map((t) => mdCode(model.theme[t].get(id)!.value));
+      const token = model.theme[first!]!.get(id)!;
+      const values = [first, ...rest].map((t) => mdCode(model.theme[t!]!.get(id)!.value));
       out.push(`| \`${id}\` | \`${cssName(id)}\` | ${values.join(" | ")} | ${mdCell(token.description ?? "")} |`);
     }
     out.push("");
@@ -1531,15 +1531,15 @@ const GUIDE_JS = `
 `;
 
 function themeLabel(theme: string): string {
-  return theme[0].toUpperCase() + theme.slice(1);
+  return theme[0]!.toUpperCase() + theme.slice(1);
 }
 
 function authoredNote(model: Model, theme: string, id: string): string {
-  const token = model.theme[theme].get(id)!;
-  const resolved = model.resolved.theme[theme].get(id)!;
+  const token = model.theme[theme]!.get(id)!;
+  const resolved = model.resolved.theme[theme]!.get(id)!;
   const authored = String(token.value);
   const whole = WHOLE_ALIAS_RE.exec(authored);
-  if (whole) return `<code>${escapeHtml(String(resolved))}</code><small>= ${escapeHtml(whole[1])}</small>`;
+  if (whole) return `<code>${escapeHtml(String(resolved))}</code><small>= ${escapeHtml(whole[1]!)}</small>`;
   if (authored !== String(resolved)) return `<code>${escapeHtml(authored)}</code><small>${escapeHtml(String(resolved))}</small>`;
   return `<code>${escapeHtml(authored)}</code>`;
 }
@@ -1547,7 +1547,7 @@ function authoredNote(model: Model, theme: string, id: string): string {
 function colorRows(model: Model, ids: string[]): string {
   const head = `<tr><th>Token</th>${model.themes.map((t) => `<th>${themeLabel(t)}</th>`).join("")}</tr>`;
   const rows = ids.map((id) => {
-    const token = model.theme[model.themes[0]].get(id)!;
+    const token = model.theme[model.themes[0]!]!.get(id)!;
     const cells = model.themes
       .map((t) => `<td data-theme="${t}"><div class="g-chip"><span class="g-swatch"><span style="background: var(${cssName(id)})"></span></span><span class="g-val">${authoredNote(model, t, id)}</span></div></td>`)
       .join("");
@@ -1557,17 +1557,17 @@ function colorRows(model: Model, ids: string[]): string {
 }
 
 function hueTable(model: Model): string {
-  const hues = [...HUES].filter((h) => model.theme[model.themes[0]].has(`color.${h}.text`));
+  const hues = [...HUES].filter((h) => model.theme[model.themes[0]!]!.has(`color.${h}.text`));
   const parts = ["text", "solid", "soft", "line"];
   const head = `<tr><th>Hue</th>${model.themes.map((t) => parts.map((p) => `<th>${themeLabel(t)} ${p}</th>`).join("")).join("")}</tr>`;
   const rows = hues.map((hue) => {
     const cells = model.themes.map((t) => parts.map((part) => {
       const id = `color.${hue}.${part}`;
-      if (!model.theme[t].has(id)) return `<td data-theme="${t}"></td>`;
+      if (!model.theme[t]!.has(id)) return `<td data-theme="${t}"></td>`;
       const v = `var(${cssName(id)})`;
-      const title = escapeHtml(String(model.resolved.theme[t].get(id)));
-      const text = model.theme[t].has(`color.${hue}.text`) ? `var(${cssName(`color.${hue}.text`)})` : "inherit";
-      const glyph = cssName(model.theme[t].has(`color.${hue}.on-solid`) ? `color.${hue}.on-solid` : "color.text.on-solid");
+      const title = escapeHtml(String(model.resolved.theme[t]!.get(id)));
+      const text = model.theme[t]!.has(`color.${hue}.text`) ? `var(${cssName(`color.${hue}.text`)})` : "inherit";
+      const glyph = cssName(model.theme[t]!.has(`color.${hue}.on-solid`) ? `color.${hue}.on-solid` : "color.text.on-solid");
       const sample =
         part === "text" ? `<span class="g-tile" style="color: ${v}">Aa</span>`
         : part === "solid" ? `<span class="g-tile" style="background: ${v}; color: var(${glyph})">A</span>`
@@ -1598,7 +1598,7 @@ export const GUIDE_FONTS_HREF = "../../css/fonts.css";
 export function renderGuideHtml(model: Model): string {
   const v = (id: string) => `var(${cssName(id)})`;
   const sections: Array<{ id: string; title: string; body: string }> = [];
-  const colorGroups = groupIds(model.themePaths.filter((id) => model.theme[model.themes[0]].get(id)!.type === "color"), THEME_GROUP_ORDER, model.theme[model.themes[0]], model.resolved.theme[model.themes[0]]);
+  const colorGroups = groupIds(model.themePaths.filter((id) => model.theme[model.themes[0]!]!.get(id)!.type === "color"), THEME_GROUP_ORDER, model.theme[model.themes[0]!]!, model.resolved.theme[model.themes[0]!]!);
   const hueGroups = new Set([...HUES].map((h) => `color.${h}`));
 
   // Colors: roles first, then the hue table, then the rest.
@@ -1622,12 +1622,12 @@ export function renderGuideHtml(model: Model): string {
   }
 
   // Shadows and glass.
-  const shadows = model.themePaths.filter((id) => model.theme[model.themes[0]].get(id)!.type === "shadow");
+  const shadows = model.themePaths.filter((id) => model.theme[model.themes[0]!]!.get(id)!.type === "shadow");
   if (shadows.length) {
     sections.push({
       id: "shadow",
       title: "Shadows and glass",
-      body: `${shadows.map((id) => `<h3><code>${cssName(id)}</code></h3><div class="g-pair">${model.themes.map((t) => `<div data-theme="${t}"><div class="g-card" style="box-shadow: ${v(id)}">${themeLabel(t)}: <code>${escapeHtml(String(model.theme[t].get(id)!.value))}</code></div></div>`).join("")}</div>`).join("")}${model.theme[model.themes[0]].has("color.glass.bg") && model.base.has("blur.glass") ? `<h3>Glass panel</h3><div class="g-pair">${model.themes.map((t) => `<div data-theme="${t}"><div class="g-glass-stage"><div class="g-glass"><strong>${themeLabel(t)} glass</strong><br><code>--ds-color-glass-bg</code>, <code>--ds-blur-glass</code>, <code>--ds-shadow-glass</code></div></div></div>`).join("")}</div>` : ""}`,
+      body: `${shadows.map((id) => `<h3><code>${cssName(id)}</code></h3><div class="g-pair">${model.themes.map((t) => `<div data-theme="${t}"><div class="g-card" style="box-shadow: ${v(id)}">${themeLabel(t)}: <code>${escapeHtml(String(model.theme[t]!.get(id)!.value))}</code></div></div>`).join("")}</div>`).join("")}${model.theme[model.themes[0]!]!.has("color.glass.bg") && model.base.has("blur.glass") ? `<h3>Glass panel</h3><div class="g-pair">${model.themes.map((t) => `<div data-theme="${t}"><div class="g-glass-stage"><div class="g-glass"><strong>${themeLabel(t)} glass</strong><br><code>--ds-color-glass-bg</code>, <code>--ds-blur-glass</code>, <code>--ds-shadow-glass</code></div></div></div>`).join("")}</div>` : ""}`,
     });
   }
 
@@ -1763,7 +1763,7 @@ export function buildOutputs(root: string = ROOT, sources?: Sources): Map<string
   files.set("dist/js/index.js", renderJs(model));
   files.set("dist/js/index.d.ts", renderDts(model));
   files.set("dist/json/base.json", json(flatObject(model.resolved.base)));
-  for (const theme of model.themes) files.set(`dist/json/${theme}.json`, json(flatObject(model.resolved.theme[theme])));
+  for (const theme of model.themes) files.set(`dist/json/${theme}.json`, json(flatObject(model.resolved.theme[theme]!)));
   files.set("dist/json/tokens.json", json(Object.fromEntries(scopes(model).map(([name, map]) => [name, nest(map)]))));
   files.set("dist/guide/index.html", renderGuideHtml(model));
   files.set("dist/guide/tokens.md", renderTokensMd(model));

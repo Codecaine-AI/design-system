@@ -24,7 +24,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
 
 import { copyPackageTree, resolvedPackage } from "../lib/design-system-package";
-import { ensureTmpDir, parseFixtureArgs, runFixture, siteFile } from "../lib/fixture-server";
+import { ensureTmpDir, parseFixtureArgs, FixtureServerError, fixtureStep, runFixture, siteFile } from "../lib/fixture-server";
+import { Console, Effect } from "effect";
 
 /** Where the site carries the design-system package's files. */
 export const PACKAGE_PREFIX = "@codecaine-ai/design-system";
@@ -50,13 +51,13 @@ export const PROJECTS = [
 export const SCAN = { phase: "complete", folders: 128, added: PROJECTS.length, skipped: 0, warnings: [] as string[] };
 export const STATUS = { ready: true };
 
-async function main() {
+const main = Effect.gen(function* () {
   const args = parseFixtureArgs(process.argv.slice(2));
   const port = args.ports.port;
-  if (!port) throw new Error("--port <n> is required");
+  if (!port) return yield* new FixtureServerError({ message: "--port <n> is required" });
   const pkg = join(args.root, DOCS_MCP);
-  if (!existsSync(join(pkg, "src/background/home.ts"))) throw new Error(`no docs-mcp at ${pkg}`);
-  const { directoryHtml } = (await import(join(pkg, "src/background/home.ts"))) as { directoryHtml: (p: typeof PROJECTS, v: string) => string };
+  if (!existsSync(join(pkg, "src/background/home.ts"))) return yield* new FixtureServerError({ message: `no docs-mcp at ${pkg}` });
+  const { directoryHtml } = (yield* fixtureStep(() => import(join(pkg, "src/background/home.ts")))) as { directoryHtml: (p: typeof PROJECTS, v: string) => string };
   const version = (JSON.parse(readFileSync(join(pkg, "package.json"), "utf8")) as { version: string }).version;
   const json = (body: unknown) => Response.json(body, { headers: { "cache-control": "no-store" } });
   const site = ensureTmpDir(args.tmp, join(args.tmp, "docs-mcp-home-site"));
@@ -77,14 +78,14 @@ async function main() {
       return new Response(readFileSync(file), { headers: { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "cache-control": "no-store" } });
     },
   });
-  console.log(`docs-mcp-home fixture: ${PROJECTS.length} synthetic projects, docs-mcp ${version}`);
-  console.log(`  Local:   http://127.0.0.1:${server.port}/`);
+  yield* Console.log(`docs-mcp-home fixture: ${PROJECTS.length} synthetic projects, docs-mcp ${version}`);
+  yield* Console.log(`  Local:   http://127.0.0.1:${server.port}/`);
   const stop = () => {
     server.stop(true);
     process.exit(0);
   };
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
-}
+});
 
 if (import.meta.main) await runFixture("docs-mcp-home fixture", main);

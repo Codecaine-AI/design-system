@@ -50,6 +50,10 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
+import { Schema, Effect, Data } from "effect"
+
+/** A failure of scan-literals.ts: the message names what went wrong. */
+class ScanLiteralsError extends Data.TaggedError("ScanLiteralsError")<{ readonly message: string }> {}
 
 // ---------------------------------------------------------------------------
 // Categories
@@ -70,6 +74,7 @@ export const SOFT = ["namedColor", "twPalette", "twArbitraryVar", "pxSpacing", "
 
 export type HardCategory = (typeof HARD)[number];
 export type SoftCategory = (typeof SOFT)[number];
+// Category stays a TypeScript type: it uses HardCategory, which stays a TypeScript type.
 export type Category = HardCategory | SoftCategory;
 
 const COLOR_CATEGORIES = new Set<Category>(["hex", "rgb", "hsl", "oklch", "otherColorFn"]);
@@ -103,6 +108,7 @@ const SHORT: Record<HardCategory, string> = {
   fontFamily: "fam",
 };
 
+// Hit stays a TypeScript type: it uses Category, which stays a TypeScript type.
 export interface Hit {
   category: Category;
   value: string;
@@ -118,7 +124,8 @@ export interface Hit {
   definition?: string;
 }
 
-export type FileKind = "css" | "scss" | "js" | "html" | "json";
+export const FileKind = Schema.Literals(["css", "scss", "js", "html", "json"])
+export type FileKind = typeof FileKind.Type
 
 // ---------------------------------------------------------------------------
 // File selection
@@ -180,6 +187,7 @@ export function isGeneratedOrMinified(text: string, sizeBytes: number): boolean 
     || GENERATED_HEADER.test(text.slice(0, 500));
 }
 
+// Options stays a TypeScript type: it uses the generic type `Set<string>`.
 export interface Options {
   roots: string[];
   json: boolean;
@@ -194,17 +202,18 @@ export interface Options {
   verbose: boolean;
 }
 
-export interface SkipStats {
-  dirs: number;
-  dotDirs: number;
-  submodules: number;
-  symlinks: number;
-  tests: number;
-  generated: number;
-  tooLarge: number;
-  excluded: number;
-  unreadable: number;
-}
+export const SkipStats = Schema.Struct({
+  dirs: Schema.mutableKey(Schema.Number),
+  dotDirs: Schema.mutableKey(Schema.Number),
+  submodules: Schema.mutableKey(Schema.Number),
+  symlinks: Schema.mutableKey(Schema.Number),
+  tests: Schema.mutableKey(Schema.Number),
+  generated: Schema.mutableKey(Schema.Number),
+  tooLarge: Schema.mutableKey(Schema.Number),
+  excluded: Schema.mutableKey(Schema.Number),
+  unreadable: Schema.mutableKey(Schema.Number)
+})
+export type SkipStats = typeof SkipStats.Type
 
 /** Skipped paths and reasons, collected only with --verbose. */
 let skipLog: Array<{ path: string; reason: keyof SkipStats }> | null = null;
@@ -216,7 +225,7 @@ function skip(stats: SkipStats, reason: keyof SkipStats, path: string) {
 
 function parseGitmodules(text: string): string[] {
   const paths: string[] = [];
-  for (const m of text.matchAll(/^\s*path\s*=\s*(.+?)\s*$/gm)) paths.push(m[1]);
+  for (const m of text.matchAll(/^\s*path\s*=\s*(.+?)\s*$/gm)) paths.push(m[1]!);
   return paths;
 }
 
@@ -231,7 +240,7 @@ function globToRegExp(glob: string): RegExp {
         if (glob[i + 1] === "/") i++;
       } else re += "[^/]*";
     } else if (c === "?") re += "[^/]";
-    else re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+    else re += c!.replace(/[.+^${}()|[\]\\]/g, "\\$&");
   }
   return new RegExp(`^${re}(?:/.*)?$`);
 }
@@ -366,7 +375,7 @@ export function stripCss(src: string, lineComments: boolean): string {
     }
     if (c === "u" && src.startsWith("url(", i)) {
       let k = i + 4;
-      while (k < n && /\s/.test(src[k])) k++;
+      while (k < n && /\s/.test(src[k]!)) k++;
       if (src[k] !== '"' && src[k] !== "'") {
         const end = src.indexOf(")", k);
         i = end === -1 ? n : end + 1;
@@ -448,24 +457,24 @@ export function lexJs(src: string, keepComments = false): { text: string; inStr:
           }
           braceDepth--;
         }
-        if (isIdStart(c)) {
+        if (isIdStart(c!)) {
           let k = i + 1;
-          while (k < n && isId(src[k])) k++;
+          while (k < n && isId(src[k]!)) k++;
           lastWord = src.slice(i, k);
           lastSig = "a";
           i = k;
           continue;
         }
-        if (/[0-9]/.test(c)) {
+        if (/[0-9]/.test(c!)) {
           let k = i + 1;
-          while (k < n && /[\w.]/.test(src[k])) k++;
+          while (k < n && /[\w.]/.test(src[k]!)) k++;
           lastSig = "0";
           lastWord = "";
           i = k;
           continue;
         }
-        if (!/\s/.test(c)) {
-          lastSig = c;
+        if (!/\s/.test(c!)) {
+          lastSig = c!;
           lastWord = "";
         }
         i++;
@@ -540,7 +549,7 @@ export function lexJs(src: string, keepComments = false): { text: string; inStr:
         else if (c === "]") reClass = false;
         else if (c === "/" && !reClass) {
           let k = i + 1;
-          while (k < n && /[a-z]/i.test(src[k])) k++;
+          while (k < n && /[a-z]/i.test(src[k]!)) k++;
           state = CODE;
           lastSig = ")";
           lastWord = "";
@@ -617,7 +626,8 @@ const TW_PALETTE = new RegExp(
   "g",
 );
 
-type PropKind = "fontSize" | "font" | "fontFamily" | "radius" | "spacing" | "color";
+const PropKind = Schema.Literals(["fontSize", "font", "fontFamily", "radius", "spacing", "color"])
+type PropKind = typeof PropKind.Type
 
 const PROP_KIND: Record<string, PropKind> = {};
 const addProps = (kind: PropKind, names: string[]) => names.forEach((n) => (PROP_KIND[n] = kind));
@@ -671,7 +681,8 @@ const COLOR_KEY = /colou?r|rgb|background|foreground|fill|stroke|border|accent/i
 const HSL_TRIPLET =/^-?\d*\.?\d+(?:deg|turn|rad|grad)?\s*,?\s+-?\d*\.?\d+%\s*,?\s+-?\d*\.?\d+%(?:\s*\/\s*\d*\.?\d+%?)?$/;
 const RGB_TRIPLET = /^(\d{1,3})(?:\s*,\s*|\s+)(\d{1,3})(?:\s*,\s*|\s+)(\d{1,3})(?:\s*\/\s*\d*\.?\d+%?)?$/;
 
-type ValueKind = "css" | "quoted" | "expr";
+const ValueKind = Schema.Literals(["css", "quoted", "expr"])
+type ValueKind = typeof ValueKind.Type
 
 function lineStarts(text: string): number[] {
   const starts = [0];
@@ -684,7 +695,7 @@ function lineOf(starts: number[], index: number): number {
   let hi = starts.length - 1;
   while (lo < hi) {
     const mid = (lo + hi + 1) >> 1;
-    if (starts[mid] <= index) lo = mid;
+    if (starts[mid]! <= index) lo = mid;
     else hi = mid - 1;
   }
   return lo + 1;
@@ -697,7 +708,7 @@ function normalizeHex(h: string): string {
 }
 
 function firstFamily(value: string): string {
-  const first = value.split(",")[0].trim().replace(/^\\?['"]|\\?['"]$/g, "").trim();
+  const first = value.split(",")[0]!.trim().replace(/^\\?['"]|\\?['"]$/g, "").trim();
   return first.toLowerCase().replace(/\s+/g, " ");
 }
 
@@ -743,9 +754,9 @@ function valueEnd(text: string, i: number, stops: string, multiline: boolean, in
   let last = "";
   for (; k < text.length; k++) {
     const ch = text[k];
-    if (stops.includes(ch) || (inStr && inStr[k] === 0)) break;
+    if (stops.includes(ch!) || (inStr && inStr[k] === 0)) break;
     if (ch === "\n" && !(multiline && last === ",")) break;
-    if (!/\s/.test(ch)) last = ch;
+    if (!/\s/.test(ch!)) last = ch!;
   }
   return k;
 }
@@ -762,7 +773,7 @@ function readValue(text: string, start: number, kind: FileKind, inStr: Uint8Arra
   const cssLike = kind === "css" || kind === "scss" || cssInJs;
   if (multiline && (text[i] === "\n" || text[i] === "\r")) {
     let j = i;
-    while (j < text.length && /\s/.test(text[j])) j++;
+    while (j < text.length && /\s/.test(text[j]!)) j++;
     // In JS only a string value on the next line is a value; an expression there is not a literal.
     if (cssLike || kind === "html" || "'\"`".includes(text[j] ?? "")) i = j;
   }
@@ -804,7 +815,7 @@ function readValue(text: string, start: number, kind: FileKind, inStr: Uint8Arra
 function calcLengths(noVars: string): string[] {
   const out: string[] = [];
   for (const m of noVars.matchAll(/calc\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/gi)) {
-    for (const len of m[1].matchAll(/(?<![\w.#-])(\d*\.?\d+)(px|rem|em)\b/g)) {
+    for (const len of m[1]!.matchAll(/(?<![\w.#-])(\d*\.?\d+)(px|rem|em)\b/g)) {
       if (Number(len[1]) !== 0) out.push(`${len[1]}${len[2]}`);
     }
   }
@@ -825,7 +836,7 @@ function classifyProp(kind: PropKind, raw: string, vkind: ValueKind): Array<[Cat
     else if (kind === "spacing" && IS_NUMBER.test(value) && Number(value) !== 0) out.push(["pxSpacing", `${value}px`]);
     else if (kind === "color") {
       for (const m of value.matchAll(/(['"])([a-zA-Z]+)\1/g)) {
-        if (NAMED_COLORS.has(m[2].toLowerCase())) out.push(["namedColor", m[2].toLowerCase()]);
+        if (NAMED_COLORS.has(m[2]!.toLowerCase())) out.push(["namedColor", m[2]!.toLowerCase()]);
       }
     }
     return out;
@@ -851,14 +862,14 @@ function classifyProp(kind: PropKind, raw: string, vkind: ValueKind): Array<[Cat
       const m = value.match(/(?:^|\s)(\d*\.?\d+)(px|rem|em|pt|%)(?:\s*\/\s*[\w.%-]+)?\s+(.+)$/);
       if (!m) break;
       out.push(m[2] === "px" ? ["pxFontSize", `${m[1]}px`] : ["otherFontSize", `${m[1]}${m[2]}`]);
-      const family = m[3].trim();
+      const family = m[3]!.trim();
       if (family && !family.startsWith("var(")) out.push(["fontFamily", firstFamily(family)]);
       break;
     }
     case "fontFamily": {
       if (/^(?:var\(|-*theme\(|inherit|initial|unset|revert)/.test(value) || value.includes("${")) break;
       const res = value.match(/^(?:resource|url)\(\s*['"]?([^'")]+)['"]?\s*\)/);
-      const family = res ? basename(res[1].split(/[?#]/)[0]).replace(/\.[a-z0-9]+$/i, "").toLowerCase() : firstFamily(value);
+      const family = res ? basename(res[1]!.split(/[?#]/)[0]!).replace(/\.[a-z0-9]+$/i, "").toLowerCase() : firstFamily(value);
       if (family) out.push(["fontFamily", family]);
       break;
     }
@@ -876,7 +887,7 @@ function classifyProp(kind: PropKind, raw: string, vkind: ValueKind): Array<[Cat
     case "color": {
       const words = noVars.replace(/url\([^)]*\)/gi, " ").replace(/(['"])[^'"]*\1/g, (s) => (vkind === "quoted" ? s : " "));
       for (const m of words.matchAll(/(?<![\w-])([a-zA-Z]+)(?![\w-])/g)) {
-        const w = m[1].toLowerCase();
+        const w = m[1]!.toLowerCase();
         if (NAMED_COLORS.has(w)) out.push(["namedColor", w]);
       }
       break;
@@ -971,12 +982,12 @@ function classifyDefinition(name: string, raw: string, readAs: PropKind | null):
   const kind = readAs && COUNTED_READS.has(readAs) ? readAs : kindFromName(name);
   const families = familyList(value);
   if (kind === "fontFamily" || (kind === null && families)) {
-    if (!families || NOT_A_FAMILY.test(families[0])) return [];
+    if (!families || NOT_A_FAMILY.test(families[0]!)) return [];
     const generic = families.some((x) => GENERIC_FAMILIES.has(x.toLowerCase()));
     // Without a name or reader that says font, only a stack with a generic family is one. One bare
     // word is a family only where the name or a reader says so, and only when it looks like a font
     // name (Inter, "Fraunces", monospace), not a keyword.
-    const ok = kind === null ? generic : families.length > 1 || generic || /^["'A-Z]/.test(families[0]);
+    const ok = kind === null ? generic : families.length > 1 || generic || /^["'A-Z]/.test(families[0]!);
     return ok ? [["fontFamily", firstFamily(value)]] : [];
   }
   if (kind === "radius" || kind === "fontSize" || kind === "spacing") return classifyProp(kind, value, "css");
@@ -1004,7 +1015,7 @@ function customPropDefs(text: string, kind: FileKind, inStr: Uint8Array | null):
     // `--x: 1"] {` on its line: part of a selector (an attribute value), not a declaration.
     if ((kind === "css" || kind === "scss") && /^[^;{}\n]*\{/.test(text.slice(i, i + 400))) continue;
     while (i < text.length && (text[i] === " " || text[i] === "\t")) i++;
-    if (text[i] === "\n" || text[i] === "\r") while (i < text.length && /\s/.test(text[i])) i++;
+    if (text[i] === "\n" || text[i] === "\r") while (i < text.length && /\s/.test(text[i]!)) i++;
     let stops = ";{}";
     if (kind === "html") {
       // Inside a tag: a style="" attribute, which ends at its quote; else a <style> body, which ends at `<`.
@@ -1013,15 +1024,15 @@ function customPropDefs(text: string, kind: FileKind, inStr: Uint8Array | null):
       const tag = inTag ? text.slice(open, at) : "";
       const attr = [...tag.matchAll(/\bstyle\s*=\s*(["'])/g)].pop();
       // The style attribute is still open when its own quote has not come again.
-      const quote = attr && !tag.slice(attr.index! + attr[0].length).includes(attr[1]) ? attr[1] : undefined;
+      const quote = attr && !tag.slice(attr.index! + attr[0].length).includes(attr[1]!) ? attr[1] : undefined;
       stops += inTag ? `<>${quote ?? "\"'"}` : "<";
     }
     const value = text.slice(i, valueEnd(text, i, stops, true, inStr)).trim();
-    out.push({ name: m[1], value, index: at });
+    out.push({ name: m[1]!, value, index: at });
   }
   if (kind === "js") {
     // A style object key: { "--radius": "8px" }.
-    for (const m of text.matchAll(/(['"])(--[\w-]+)\1\s*:\s*(['"`])([^'"`\n]*)\3/g)) out.push({ name: m[2], value: m[4].trim(), index: m.index! });
+    for (const m of text.matchAll(/(['"])(--[\w-]+)\1\s*:\s*(['"`])([^'"`\n]*)\3/g)) out.push({ name: m[2]!, value: m[4]!.trim(), index: m.index! });
   }
   return out;
 }
@@ -1057,9 +1068,9 @@ export function scanText(src: string, kind: FileKind, keepComments = false): Hit
   if (kind !== "json") {
     for (const m of text.matchAll(TW_ARBITRARY)) {
       const body = m[2];
-      const inner = body.startsWith("(") ? "" : body.slice(1, -1).replace(/^[a-z-]+:(?!\/\/)/, "");
+      const inner = body!.startsWith("(") ? "" : body!.slice(1, -1).replace(/^[a-z-]+:(?!\/\/)/, "");
       const varOnly =
-        body.startsWith("(") || (!/[\d#]/.test(inner.replace(VAR_GROUP, "")) && /var\(|^--/.test(inner));
+        body!.startsWith("(") || (!/[\d#]/.test(inner.replace(VAR_GROUP, "")) && /var\(|^--/.test(inner));
       add(varOnly ? "twArbitraryVar" : "twArbitrary", m[0].replace(/^!/, ""), m.index!);
       masks.push([m.index!, m.index! + m[0].length]);
     }
@@ -1084,17 +1095,17 @@ export function scanText(src: string, kind: FileKind, keepComments = false): Hit
   const readAs = new Map<string, PropKind | null>();
   for (const m of declText.matchAll(PROP_RE)) {
     const name = m[2];
-    const pkind = PROP_KIND[name];
+    const pkind = PROP_KIND[name!];
     const end = m.index! + m[0].length;
     // In CSS-like files, `color:` inside a selector (a:hover) is not a declaration.
     if ((kind === "css" || kind === "scss") && isCssSelector(declText, end)) continue;
     // A value over several lines only for font-family (in markup, the CSS name only: `fontFamily:` there is script).
     const multiline = pkind === "fontFamily" && (kind !== "html" || name === "font-family");
     const { value, vkind } = readValue(declText, end, kind, inStr, multiline);
-    for (const [category, v] of classifyProp(pkind, value, vkind)) add(category, v, m.index!);
+    for (const [category, v] of classifyProp(pkind!, value, vkind)) add(category, v, m.index!);
     for (const r of value.matchAll(/var\(\s*(--[\w-]+)/g)) {
-      const was = readAs.get(r[1]);
-      readAs.set(r[1], was === undefined || was === pkind ? pkind : null);
+      const was = readAs.get(r[1]!);
+      readAs.set(r[1]!, (was === undefined || was === pkind ? pkind : null)!);
     }
   }
 
@@ -1121,7 +1132,7 @@ export function scanText(src: string, kind: FileKind, keepComments = false): Hit
       }
     }
     for (const m of text.matchAll(CANVAS_FONT_RE)) {
-      for (const [category, v] of classifyProp("font", m[2], "quoted")) add(category, v, m.index!);
+      for (const [category, v] of classifyProp("font", m[2]!, "quoted")) add(category, v, m.index!);
     }
   }
 
@@ -1138,8 +1149,8 @@ export function scanText(src: string, kind: FileKind, keepComments = false): Hit
     add("hex", normalizeHex(m[0]), i, inDefinition(text, i, kind));
   }
   for (const m of text.matchAll(COLOR_FN)) {
-    const fn = m[1].toLowerCase();
-    if (!literalColorFn(fn, m[2])) continue;
+    const fn = m[1]!.toLowerCase();
+    if (!literalColorFn(fn, m[2]!)) continue;
     const category: Category = fn.startsWith("rgb")
       ? "rgb"
       : fn.startsWith("hsl")
@@ -1151,13 +1162,13 @@ export function scanText(src: string, kind: FileKind, keepComments = false): Hit
   }
   if (kind === "js") {
     const tuples = [...text.matchAll(RGB_TUPLE)].filter((m) => [m[2], m[3], m[4]].every((ch) => Number(ch) <= 255));
-    if (tuples.length >= RGB_TUPLE_MIN && tuples.some((m) => COLOR_KEY.test(m[1]))) {
+    if (tuples.length >= RGB_TUPLE_MIN && tuples.some((m) => COLOR_KEY.test(m[1]!))) {
       for (const m of tuples) add("rgb", `rgb(${m[2]} ${m[3]} ${m[4]})`, m.index!, true);
     }
   }
   if (kind === "css" || kind === "scss" || kind === "html") {
     for (const m of text.matchAll(CUSTOM_PROP_RE)) {
-      const value = m[1].replace(/\s*!important\s*$/i, "").trim();
+      const value = m[1]!.replace(/\s*!important\s*$/i, "").trim();
       if (HSL_TRIPLET.test(value)) add("hsl", `hsl(${value.replace(/\s+/g, " ")})`, m.index!, true);
       else {
         const rgb = value.match(RGB_TRIPLET);
@@ -1175,6 +1186,7 @@ export function scanText(src: string, kind: FileKind, keepComments = false): Hit
 // ---------------------------------------------------------------------------
 // Aggregation
 
+// FileReport stays a TypeScript type: it uses Category, which stays a TypeScript type.
 export interface FileReport {
   path: string;
   hard: number;
@@ -1185,6 +1197,7 @@ export interface FileReport {
   hits?: Hit[];
 }
 
+// Report stays a TypeScript type: it uses Category, which stays a TypeScript type.
 export interface Report {
   tool: "scan-literals";
   version: 1;
@@ -1207,13 +1220,13 @@ const emptyCounts = (): Record<Category, number> =>
   Object.fromEntries([...HARD, ...SOFT].map((c) => [c, 0])) as Record<Category, number>;
 
 function commonDir(paths: string[]): string {
-  if (paths.length === 1) return paths[0];
+  if (paths.length === 1) return paths[0]!;
   const parts = paths.map((p) => p.split(sep));
   const out: string[] = [];
   for (let i = 0; ; i++) {
-    const seg = parts[0][i];
+    const seg = parts[0]![i];
     if (seg === undefined || parts.some((p) => p[i] !== seg)) break;
-    out.push(seg);
+    out.push(seg!);
   }
   return out.join(sep) || sep;
 }
@@ -1436,66 +1449,67 @@ Options:
 `;
 
 export function parseArgs(argv: string[]): Options {
-  const opts: Options = {
-    roots: [],
-    json: false,
-    top: 15,
-    hits: false,
-    excludes: [],
-    exts: new Set(DEFAULT_EXTS),
-    includeTests: false,
-    includeSubmodules: false,
-    keepComments: false,
-    failAbove: null,
-    verbose: false,
-  };
-  const need = (i: number, flag: string) => {
-    const v = argv[i + 1];
-    if (v === undefined || v.startsWith("--")) throw new Error(`${flag} needs a value`);
-    return v;
-  };
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    switch (a) {
-      case "--json": opts.json = true; break;
-      case "--hits": opts.hits = true; break;
-      case "--include-tests": opts.includeTests = true; break;
-      case "--include-submodules": opts.includeSubmodules = true; break;
-      case "--keep-comments": opts.keepComments = true; break;
-      case "--verbose": opts.verbose = true; break;
-      case "--top": {
-        const n = Number(need(i++, a));
-        if (!Number.isInteger(n) || n < 0) throw new Error("--top needs a whole number");
-        opts.top = n;
-        break;
+  return Effect.runSync(Effect.gen(function* () {
+    const opts: Options = {
+      roots: [],
+      json: false,
+      top: 15,
+      hits: false,
+      excludes: [],
+      exts: new Set(DEFAULT_EXTS),
+      includeTests: false,
+      includeSubmodules: false,
+      keepComments: false,
+      failAbove: null,
+      verbose: false,
+    };
+    const need = (i: number, flag: string): Effect.Effect<string, ScanLiteralsError> => {
+      const v = argv[i + 1];
+      return v === undefined || v.startsWith("--") ? Effect.fail(new ScanLiteralsError({ message: `${flag} needs a value` })) : Effect.succeed(v);
+    };
+    for (let i = 0; i < argv.length; i++) {
+      const a = argv[i];
+      switch (a) {
+        case "--json": opts.json = true; break;
+        case "--hits": opts.hits = true; break;
+        case "--include-tests": opts.includeTests = true; break;
+        case "--include-submodules": opts.includeSubmodules = true; break;
+        case "--keep-comments": opts.keepComments = true; break;
+        case "--verbose": opts.verbose = true; break;
+        case "--top": {
+          const n = Number(yield* need(i++, a));
+          if (!Number.isInteger(n) || n < 0) return yield* new ScanLiteralsError({ message: "--top needs a whole number" });
+          opts.top = n;
+          break;
+        }
+        case "--fail-above": {
+          const n = Number(yield* need(i++, a));
+          if (!Number.isInteger(n) || n < 0) return yield* new ScanLiteralsError({ message: "--fail-above needs a whole number" });
+          opts.failAbove = n;
+          break;
+        }
+        case "--exclude": opts.excludes.push(yield* need(i++, a)); break;
+        case "--ext": {
+          const v = yield* need(i++, a);
+          const list = v.replace(/^\+/, "").split(",").map((e) => e.trim().replace(/^\./, "").toLowerCase()).filter(Boolean);
+          for (const e of list) if (!KIND_BY_EXT[e]) return yield* new ScanLiteralsError({ message: `--ext: unsupported extension "${e}"` });
+          if (!v.startsWith("+")) opts.exts = new Set();
+          for (const e of list) opts.exts.add(e);
+          break;
+        }
+        case "-h":
+        case "--help":
+          process.stdout.write(USAGE);
+          process.exit(0);
+        default:
+          if (a!.startsWith("-")) return yield* new ScanLiteralsError({ message: `unknown option ${a}` });
+          opts.roots.push(a!);
       }
-      case "--fail-above": {
-        const n = Number(need(i++, a));
-        if (!Number.isInteger(n) || n < 0) throw new Error("--fail-above needs a whole number");
-        opts.failAbove = n;
-        break;
-      }
-      case "--exclude": opts.excludes.push(need(i++, a)); break;
-      case "--ext": {
-        const v = need(i++, a);
-        const list = v.replace(/^\+/, "").split(",").map((e) => e.trim().replace(/^\./, "").toLowerCase()).filter(Boolean);
-        for (const e of list) if (!KIND_BY_EXT[e]) throw new Error(`--ext: unsupported extension "${e}"`);
-        if (!v.startsWith("+")) opts.exts = new Set();
-        for (const e of list) opts.exts.add(e);
-        break;
-      }
-      case "-h":
-      case "--help":
-        process.stdout.write(USAGE);
-        process.exit(0);
-      default:
-        if (a.startsWith("-")) throw new Error(`unknown option ${a}`);
-        opts.roots.push(a);
     }
-  }
-  if (!opts.roots.length) throw new Error("give at least one path to scan");
-  for (const r of opts.roots) if (!existsSync(r)) throw new Error(`path not found: ${r}`);
-  return opts;
+    if (!opts.roots.length) return yield* new ScanLiteralsError({ message: "give at least one path to scan" });
+    for (const r of opts.roots) if (!existsSync(r)) return yield* new ScanLiteralsError({ message: `path not found: ${r}` });
+    return opts;
+  }));
 }
 
 function main() {

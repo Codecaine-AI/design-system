@@ -9,9 +9,15 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Schema, Effect, Data } from "effect"
 
-export type Theme = "light" | "dark";
+/** A failure of tokens.ts: the message names what went wrong. */
+class TokensError extends Data.TaggedError("TokensError")<{ readonly message: string }> {}
 
+export const Theme = Schema.Literals(["light", "dark"])
+export type Theme = typeof Theme.Type
+
+// BuildValues stays a TypeScript type: it uses a record key `Theme`.
 export interface BuildValues {
   /** Design-system directory the values were read from. */
   dir: string;
@@ -38,12 +44,15 @@ export function loadBuildValues(dsDir: string): BuildValues {
 
 /** The build's value of a token in a theme: theme tokens first, then base tokens. Throws on an unknown path. */
 export function buildValue(values: BuildValues, path: string, theme: Theme): string {
-  const value = values.theme[theme][path] ?? values.base[path];
-  if (value === undefined) throw new Error(`token "${path}" is not in the current build (${values.dir}/dist/json)`);
-  return String(value);
+  return Effect.runSync(Effect.gen(function* () {
+    const value = values.theme[theme][path] ?? values.base[path];
+    if (value === undefined) return yield* new TokensError({ message: `token "${path}" is not in the current build (${values.dir}/dist/json)` });
+    return String(value);
+  }));
 }
 
-type Rgba = [number, number, number, number];
+const Rgba = Schema.mutable(Schema.Tuple([Schema.Number, Schema.Number, Schema.Number, Schema.Number]))
+type Rgba = typeof Rgba.Type
 
 const NUM = String.raw`[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?`;
 const RGB_RE = new RegExp(String.raw`^rgba?\(\s*(${NUM})[\s,]+(${NUM})[\s,]+(${NUM})(?:\s*[,/]\s*(${NUM})(%?))?\s*\)$`, "i");

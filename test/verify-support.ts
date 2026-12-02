@@ -9,6 +9,10 @@ import { CORE_NODE_MODULES, playwrightUnavailable } from "../scripts/lib/playwri
 import { type AppEntry, DESIGN_SYSTEM_ROOT, type VerifySpec } from "../scripts/lib/registry.ts";
 import { fontSourceJudge } from "../scripts/lib/verify/font-source.ts";
 import type { FontSourceJudge } from "../scripts/lib/verify/fonts.ts";
+import { Effect, Data } from "effect";
+
+/** A failure of verify-support.ts: the message names what went wrong. */
+class VerifySupportError extends Data.TaggedError("VerifySupportError")<{ readonly message: string }> {}
 
 export const FIXTURES = join(import.meta.dir, "fixtures/verify");
 /** Playwright and the fonts resolve from the mirror, like every rollout tool. */
@@ -114,19 +118,21 @@ export function fixtureApp(overrides: Partial<AppEntry> = {}): AppEntry {
  * and font files, with the page loading the fonts through the copied fonts.css (decision 20).
  */
 export function makeFixtureRoot(parent: string): string {
-  const root = mkdtempSync(join(parent, "root-"));
-  const app = join(root, "app");
-  mkdirSync(join(app, "fonts"), { recursive: true });
-  mkdirSync(join(app, "css"));
-  cpSync(join(FIXTURES, "serve.ts"), join(app, "serve.ts"));
-  const good = readFileSync(join(FIXTURES, "good.html"), "utf8");
-  const page = good.replace(/^\s*@font-face[^\n]*\n/gm, "").replace('<link rel="stylesheet" href="/tokens.css" />', '<link rel="stylesheet" href="/css/fonts.css" />\n    <link rel="stylesheet" href="/tokens.css" />');
-  if (/@font-face/.test(page) || !page.includes("/css/fonts.css")) throw new Error("makeFixtureRoot: good.html no longer has the inline @font-face lines and tokens link it rewrites");
-  writeFileSync(join(app, "index.html"), page);
-  writeFileSync(join(app, "tokens.css"), readFileSync(join(DESIGN_SYSTEM_ROOT, "dist/css/tokens.css")));
-  copyFileSync(join(DESIGN_SYSTEM_ROOT, "css/fonts.css"), join(app, "css/fonts.css"));
-  for (const file of FONT_FILES) copyFileSync(join(FONT_DIR!, file), join(app, "fonts", file));
-  return root;
+  return Effect.runSync(Effect.gen(function* () {
+    const root = mkdtempSync(join(parent, "root-"));
+    const app = join(root, "app");
+    mkdirSync(join(app, "fonts"), { recursive: true });
+    mkdirSync(join(app, "css"));
+    cpSync(join(FIXTURES, "serve.ts"), join(app, "serve.ts"));
+    const good = readFileSync(join(FIXTURES, "good.html"), "utf8");
+    const page = good.replace(/^\s*@font-face[^\n]*\n/gm, "").replace('<link rel="stylesheet" href="/tokens.css" />', '<link rel="stylesheet" href="/css/fonts.css" />\n    <link rel="stylesheet" href="/tokens.css" />');
+    if (/@font-face/.test(page) || !page.includes("/css/fonts.css")) return yield* new VerifySupportError({ message: "makeFixtureRoot: good.html no longer has the inline @font-face lines and tokens link it rewrites" });
+    writeFileSync(join(app, "index.html"), page);
+    writeFileSync(join(app, "tokens.css"), readFileSync(join(DESIGN_SYSTEM_ROOT, "dist/css/tokens.css")));
+    copyFileSync(join(DESIGN_SYSTEM_ROOT, "css/fonts.css"), join(app, "css/fonts.css"));
+    for (const file of FONT_FILES) copyFileSync(join(FONT_DIR!, file), join(app, "fonts", file));
+    return root;
+  }));
 }
 
 /** A registry entry the real runner can start from a makeFixtureRoot root. */

@@ -17,9 +17,15 @@ import { DESIGN_SYSTEM_ROOT } from "../registry";
 import type { FileKind } from "../../scan-literals";
 import { classContexts } from "./class-context";
 import { isDir, isFile, toPosix } from "./workspace";
+import { Schema, Effect, Data } from "effect"
 
-export type TokenGroup = "base" | "light" | "dark";
+/** A failure of design-system.ts: the message names what went wrong. */
+class DesignSystemError extends Data.TaggedError("DesignSystemError")<{ readonly message: string }> {}
 
+export const TokenGroup = Schema.Literals(["base", "light", "dark"])
+export type TokenGroup = typeof TokenGroup.Type
+
+// DesignSystemBuild stays a TypeScript type: it uses the generic type `Set<string>`.
 export interface DesignSystemBuild {
   dir: string;
   commit: string;
@@ -81,62 +87,64 @@ export function dsClassesIn(src: string, kind: FileKind): Map<string, number> {
 }
 
 export function loadDesignSystem(dir: string = DESIGN_SYSTEM_ROOT): DesignSystemBuild {
-  const tokensCss = join(dir, "dist/css/tokens.css");
-  const tokensSha = fileSha256(tokensCss);
-  if (!tokensSha) throw new Error(`no build at ${tokensCss}: run \`bun run build\` in ${dir}`);
-  // Names and hashes are compared against dist/, so dist/ must be what tokens/ builds today.
-  const stale = staleFiles(dir);
-  if (stale.length) {
-    const shown = stale.slice(0, 5).join(", ") + (stale.length > 5 ? `, and ${stale.length - 5} more` : "");
-    throw new Error(`the build in ${dir} is stale (${shown}): run \`bun run build\` there`);
-  }
-
-  const definedNames = new Set<string>();
-  for (const f of [...walk(join(dir, "dist")), ...walk(join(dir, "css"))]) {
-    if (!f.endsWith(".css")) continue;
-    for (const m of readFileSync(f, "utf8").matchAll(DECLARED_NAME)) definedNames.add(m[1]);
-  }
-
-  const tree = JSON.parse(readFileSync(join(dir, "dist/json/tokens.json"), "utf8")) as Record<TokenGroup, any>;
-  const groups: Record<TokenGroup, Set<string>> = { base: new Set(), light: new Set(), dark: new Set() };
-  const paths = new Set<string>();
-  const prefixes = new Set<string>();
-  const flatten = (node: any, path: string[], group: TokenGroup) => {
-    if (node === null || typeof node !== "object") {
-      const p = path.join(".");
-      groups[group].add(p);
-      paths.add(p);
-      for (let i = 1; i <= path.length; i++) prefixes.add(path.slice(0, i).join("."));
-      return;
+  return Effect.runSync(Effect.gen(function* () {
+    const tokensCss = join(dir, "dist/css/tokens.css");
+    const tokensSha = fileSha256(tokensCss);
+    if (!tokensSha) return yield* new DesignSystemError({ message: `no build at ${tokensCss}: run \`bun run build\` in ${dir}` });
+    // Names and hashes are compared against dist/, so dist/ must be what tokens/ builds today.
+    const stale = staleFiles(dir);
+    if (stale.length) {
+      const shown = stale.slice(0, 5).join(", ") + (stale.length > 5 ? `, and ${stale.length - 5} more` : "");
+      return yield* new DesignSystemError({ message: `the build in ${dir} is stale (${shown}): run \`bun run build\` there` });
     }
-    for (const [k, v] of Object.entries(node)) flatten(v, [...path, k], group);
-  };
-  for (const g of ["base", "light", "dark"] as const) flatten(tree[g] ?? {}, [], g);
 
-  const templateDir = join(dir, TEMPLATE_APPSHELL);
-  const files: string[] = [];
-  const classes = new Set<string>();
-  for (const f of walk(templateDir)) {
-    const rel = toPosix(relative(templateDir, f));
-    if (TEST_FILE.test(rel)) continue;
-    files.push(rel);
-    if (/\.[jt]sx?$/.test(f)) for (const c of dsClassesIn(readFileSync(f, "utf8"), "js").keys()) classes.add(c);
-  }
-  files.sort();
+    const definedNames = new Set<string>();
+    for (const f of [...walk(join(dir, "dist")), ...walk(join(dir, "css"))]) {
+      if (!f.endsWith(".css")) continue;
+      for (const m of readFileSync(f, "utf8").matchAll(DECLARED_NAME)) definedNames.add(m[1]!);
+    }
 
-  const status = git(dir, ["status", "--porcelain"]);
-  return {
-    dir,
-    commit: git(dir, ["rev-parse", "HEAD"]) ?? "unknown",
-    dirty: status === null ? false : status.length > 0,
-    tokensCssSha256: tokensSha,
-    definedNames,
-    groups,
-    paths,
-    prefixes,
-    tree,
-    template: { files, classes },
-  };
+    const tree = JSON.parse(readFileSync(join(dir, "dist/json/tokens.json"), "utf8")) as Record<TokenGroup, any>;
+    const groups: Record<TokenGroup, Set<string>> = { base: new Set(), light: new Set(), dark: new Set() };
+    const paths = new Set<string>();
+    const prefixes = new Set<string>();
+    const flatten = (node: any, path: string[], group: TokenGroup) => {
+      if (node === null || typeof node !== "object") {
+        const p = path.join(".");
+        groups[group].add(p);
+        paths.add(p);
+        for (let i = 1; i <= path.length; i++) prefixes.add(path.slice(0, i).join("."));
+        return;
+      }
+      for (const [k, v] of Object.entries(node)) flatten(v, [...path, k], group);
+    };
+    for (const g of ["base", "light", "dark"] as const) flatten(tree[g] ?? {}, [], g);
+
+    const templateDir = join(dir, TEMPLATE_APPSHELL);
+    const files: string[] = [];
+    const classes = new Set<string>();
+    for (const f of walk(templateDir)) {
+      const rel = toPosix(relative(templateDir, f));
+      if (TEST_FILE.test(rel)) continue;
+      files.push(rel);
+      if (/\.[jt]sx?$/.test(f)) for (const c of dsClassesIn(readFileSync(f, "utf8"), "js").keys()) classes.add(c);
+    }
+    files.sort();
+
+    const status = git(dir, ["status", "--porcelain"]);
+    return {
+      dir,
+      commit: git(dir, ["rev-parse", "HEAD"]) ?? "unknown",
+      dirty: status === null ? false : status.length > 0,
+      tokensCssSha256: tokensSha,
+      definedNames,
+      groups,
+      paths,
+      prefixes,
+      tree,
+      template: { files, classes },
+    };
+  }));
 }
 
 /** Generated file of the build, by package-relative path; null when the build does not have it yet. */

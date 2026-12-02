@@ -17,15 +17,18 @@
 import { LINT_CHECK_IDS, type CheckId, type PassId, type Registry } from "../registry.ts";
 import { type AppState, appState, type Ledger, type LedgerRow, PASS_IDS, type PassCell, passCells } from "./ledger.ts";
 import type { LintCheck, LintSource } from "./lint.ts";
+import { Schema } from "effect"
 
 export { type AppState, appState, PASS_IDS, type PassCell };
 export const CHECK_IDS: CheckId[] = [...LINT_CHECK_IDS];
 
+// RowLint stays a TypeScript type: it uses the imported type LintCheck.
 export type RowLint =
   | { kind: "unavailable" }
   | { kind: "missing" }
   | { kind: "result"; ok: boolean; checks: LintCheck[] };
 
+// ProgressRow stays a TypeScript type: it uses the imported type PassId.
 export interface ProgressRow {
   id: string;
   name: string | null;
@@ -52,24 +55,26 @@ export interface ProgressRow {
   notes: string[];
 }
 
-export interface ProgressTotals {
-  apps: number;
-  done: number;
-  inFlight: number;
-  blocked: number;
-  todo: number;
-  literals: {
-    /** Sum of every known audit baseline (the ledger's). */
-    baseline: number;
-    /** Sum of every known current count. */
-    now: number;
-    /** Apps whose removal is measured: a lint baseline and a lint count now. */
-    measured: number;
-    /** Sum of removed over the measured apps; null when no app is measured. */
-    removed: number | null;
-  };
-}
+export const ProgressTotals = Schema.Struct({
+  apps: Schema.mutableKey(Schema.Number),
+  done: Schema.mutableKey(Schema.Number),
+  inFlight: Schema.mutableKey(Schema.Number),
+  blocked: Schema.mutableKey(Schema.Number),
+  todo: Schema.mutableKey(Schema.Number),
+  literals: Schema.mutableKey(Schema.Struct({
+  /** Sum of every known audit baseline (the ledger's). */
+  baseline: Schema.mutableKey(Schema.Number),
+  /** Sum of every known current count. */
+  now: Schema.mutableKey(Schema.Number),
+  /** Apps whose removal is measured: a lint baseline and a lint count now. */
+  measured: Schema.mutableKey(Schema.Number),
+  /** Sum of removed over the measured apps; null when no app is measured. */
+  removed: Schema.mutableKey(Schema.NullOr(Schema.Number))
+}))
+})
+export type ProgressTotals = typeof ProgressTotals.Type
 
+// ProgressModel stays a TypeScript type: it uses the imported type LintSource.
 export interface ProgressModel {
   generatedAt: string;
   root: string;
@@ -85,6 +90,7 @@ export interface ProgressModel {
   notes: string[];
 }
 
+// ProgressInput stays a TypeScript type: it uses the imported type Registry.
 export interface ProgressInput {
   registry: Registry;
   registryPath: string;

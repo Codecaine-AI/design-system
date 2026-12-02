@@ -15,6 +15,7 @@ import { propRoleOf, type ConsumerIndex, type Reader } from "./color-role.ts";
 import { readContext, selectorBranches } from "./context.ts";
 import { stringAt } from "./slot.ts";
 import { cssRegionAt, lineOf, type SourceFile } from "./source.ts";
+import { Schema } from "effect"
 
 /** Utility roots that take a color, and the role each gives. */
 const CLASS_ROLE: Record<string, string> = {
@@ -42,7 +43,9 @@ const THEME_NAMESPACES: Array<[RegExp, RegExp]> = [
 ];
 
 /** Where a reader sits: `src/a.css:12`. */
-type Where = string;
+const Where = Schema.String
+type Where = typeof Where.Type
+// Use stays a TypeScript type: it uses the imported type SourceFile.
 /** A reader: its role, where it sits, and how to find the states it paints in (Tailwind variants, or the source position). */
 type Use = { role: string; at: Where; variants?: string[]; f?: SourceFile; index?: number } | { def: string; at: Where };
 /** A reader inside `color-mix()` derives another color from the variable (`--muted: color-mix(in srgb, var(--fg) 7%, transparent)`): it gives no role. */
@@ -97,7 +100,7 @@ export function buildConsumers(files: SourceFile[]): Consumers {
     const at = (i: number) => `${f.rel}:${lineOf(f, i)}`;
     for (const m of t.matchAll(/var\(\s*(--[\w-]+)/g)) {
       const r = reader(f, m.index!);
-      add(m[1], "role" in r ? { ...r, at: at(m.index!), f, index: m.index! } : { ...r, at: at(m.index!) });
+      add(m[1]!, "role" in r ? { ...r, at: at(m.index!), f, index: m.index! } : { ...r, at: at(m.index!) });
     }
     // Class tokens: split at whitespace and quotes, then each tested whole (a long path string is one token, never rescanned).
     for (const m of t.matchAll(/[^\s"'`]+/g)) {
@@ -112,13 +115,13 @@ export function buildConsumers(files: SourceFile[]): Consumers {
       }
       if (token.length > 160 || !token.includes("-")) continue;
       const v = token.match(VAR_TOKEN);
-      if (v) add(v[2] ?? v[3], { role: CLASS_ROLE[v[1]] ?? "other", at: at(m.index!), variants: variantsOf(token) });
+      if (v) add((v[2] ?? v[3])!, { role: CLASS_ROLE[v[1]!] ?? "other", at: at(m.index!), variants: variantsOf(token) });
       const c = token.match(THEME_TOKEN);
       if (!c) continue;
-      const roots = classes.get(c[2]) ?? new Map<string, Where>();
-      if (!roots.has(c[1])) roots.set(c[1], at(m.index!));
-      classes.set(c[2], roots);
-      classUses.set(c[2], [...(classUses.get(c[2]) ?? []), { root: c[1], at: at(m.index!), variants: variantsOf(token) }]);
+      const roots = classes.get(c[2]!) ?? new Map<string, Where>();
+      if (!roots.has(c[1]!)) roots.set(c[1]!, at(m.index!));
+      classes.set(c[2]!, roots);
+      classUses.set(c[2]!, [...(classUses.get(c[2]!) ?? []), { root: c[1]!, at: at(m.index!), variants: variantsOf(token) }]);
     }
   }
   const memo = new Map<string, Map<string, Where>>();
@@ -188,10 +191,10 @@ function reader(f: SourceFile, at: number): { role: string } | { def: string } {
   const t = f.text;
   // A class token runs back to whitespace or a quote: `hover:bg-[color:var(--x)]`.
   let s = at;
-  while (s > 0 && !/[\s"'`]/.test(t[s - 1]) && at - s < 200) s--;
+  while (s > 0 && !/[\s"'`]/.test(t[s - 1]!) && at - s < 200) s--;
   const token = t.slice(s, at);
   const cls = token.match(/^(?:[^\s:]{1,64}:){0,4}!?-?([a-z][a-z0-9-]*?)-[[(]/);
-  if (cls && (token.includes("-[") || token.includes("-("))) return { role: inMix(token) ? MIX : (CLASS_ROLE[cls[1]] ?? "other") };
+  if (cls && (token.includes("-[") || token.includes("-("))) return { role: inMix(token) ? MIX : (CLASS_ROLE[cls[1]!] ?? "other") };
   if (f.kind === "js" && f.inStr && !cssRegionAt(f, at)) return jsReader(f, at);
   // The declaration: back to the `;`, `{` or `}` that starts it, outside parentheses.
   let depth = 0;

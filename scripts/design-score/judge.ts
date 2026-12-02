@@ -22,6 +22,10 @@ import { writeReport } from "./report";
 import { loadRules } from "./rules";
 import { appAreas, appScore, checkTotals, pageAreas, pageScore } from "./score";
 import type { Finding, PageResult, Scorecard } from "./types";
+import { Data, Effect, Schema } from "effect";
+
+/** A verdicts.json that is not JSON, or does not match the verdicts schema. */
+class VerdictsError extends Data.TaggedError("VerdictsError")<{ readonly message: string }> {}
 
 /** V-judge rules a still screenshot cannot decide, and why. */
 export const STILL_SKIP: Record<string, string> = {
@@ -37,12 +41,13 @@ export const STILL_SKIP: Record<string, string> = {
   "bd-rounding-threshold": "needs the design frame",
 };
 
-export interface JudgeRule {
-  id: string;
-  area: string;
-  title: string;
-  rule: string;
-}
+export const JudgeRule = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
+  area: Schema.mutableKey(Schema.String),
+  title: Schema.mutableKey(Schema.String),
+  rule: Schema.mutableKey(Schema.String)
+})
+export type JudgeRule = typeof JudgeRule.Type
 
 /** Every rule in design-score/rules/, and the still rules: V-judge rules a screenshot can show. */
 export function judgeRules(designSystem: string): { all: JudgeRule[]; still: JudgeRule[] } {
@@ -83,11 +88,13 @@ export function ruleLines(rules: JudgeRule[]): string[] {
 export const VERDICTS = ["pass", "warn", "fail", "unsure"] as const;
 export type Verdict = (typeof VERDICTS)[number];
 
+// RuleVerdict stays a TypeScript type: it uses Verdict, which stays a TypeScript type.
 export interface RuleVerdict {
   verdict: Verdict;
   reason: string;
 }
 
+// VerdictMap stays a TypeScript type: it uses RuleVerdict, which stays a TypeScript type.
 /** Screenshot sha256 -> rule id -> verdict. */
 export type VerdictMap = Record<string, Record<string, RuleVerdict>>;
 
@@ -166,15 +173,15 @@ export function validateVerdicts(json: unknown, ruleIds: string[]): { shots: Ver
 
 /** Reads and validates a verdicts.json file. Throws with every error. */
 export function readVerdicts(path: string, ruleIds: string[]): VerdictMap {
-  let json: unknown;
-  try {
-    json = JSON.parse(readFileSync(path, "utf8"));
-  } catch (error) {
-    throw new Error(`${path}: not JSON (${error instanceof Error ? error.message : error})`);
-  }
-  const { shots, errors } = validateVerdicts(json, ruleIds);
-  if (errors.length) throw new Error(`${path} does not match the verdicts schema:\n  ${errors.join("\n  ")}`);
-  return shots;
+  return Effect.runSync(Effect.gen(function* () {
+    const json: unknown = yield* Effect.try({
+      try: () => JSON.parse(readFileSync(path, "utf8")),
+      catch: (error) => new VerdictsError({ message: `${path}: not JSON (${error instanceof Error ? error.message : error})` }),
+    });
+    const { shots, errors } = validateVerdicts(json, ruleIds);
+    if (errors.length) return yield* new VerdictsError({ message: `${path} does not match the verdicts schema:\n  ${errors.join("\n  ")}` });
+    return shots;
+  }));
 }
 
 /**
@@ -200,25 +207,27 @@ export function carriedVerdicts(runDir: string, ruleIds: string[]): VerdictMap {
 
 // ---------------------------------------------------------------------------------------------- run
 
-export interface JudgedShot {
-  file: string;
-  hash: string;
-  page: string;
-  theme: string;
-  viewport: string;
+export const JudgedShot = Schema.Struct({
+  file: Schema.mutableKey(Schema.String),
+  hash: Schema.mutableKey(Schema.String),
+  page: Schema.mutableKey(Schema.String),
+  theme: Schema.mutableKey(Schema.String),
+  viewport: Schema.mutableKey(Schema.String),
   /** Where its verdicts came from: this run's verdicts.json, an earlier run, or none yet. */
-  from: "run" | "carried" | "none";
-}
+  from: Schema.mutableKey(Schema.Literals(["run", "carried", "none"]))
+})
+export type JudgedShot = typeof JudgedShot.Type
 
-export interface JudgeSummary {
-  shots: JudgedShot[];
-  rules: number;
+export const JudgeSummary = Schema.Struct({
+  shots: Schema.mutableKey(Schema.mutable(Schema.Array(JudgedShot))),
+  rules: Schema.mutableKey(Schema.Number),
   /** Hashes in this run's verdicts.json that match no screenshot in the run (ignored). */
-  stale: string[];
+  stale: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** judge/pack.md, relative to the run folder, when --judge-pack wrote it. */
-  pack: string | null;
-  note: string;
-}
+  pack: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  note: Schema.mutableKey(Schema.String)
+})
+export type JudgeSummary = typeof JudgeSummary.Type
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
@@ -319,12 +328,13 @@ export function packText(card: Pick<Scorecard, "app" | "runId">, runDir: string,
   ].join("\n");
 }
 
-export interface JudgeRunOptions {
+export const JudgeRunOptions = Schema.Struct({
   /** Write judge/pack.md. */
-  pack?: boolean;
+  pack: Schema.mutableKey(Schema.optional(Schema.Boolean)),
   /** The command the pack tells the agent to run next. */
-  cli?: string;
-}
+  cli: Schema.mutableKey(Schema.optional(Schema.String))
+})
+export type JudgeRunOptions = typeof JudgeRunOptions.Type
 
 /**
  * Folds the run's judge/verdicts.json (if any) and the carried verdicts into the scorecard: page statuses,

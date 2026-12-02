@@ -15,20 +15,23 @@ import { dirname, extname, join, relative, sep } from "node:path";
 
 import { collectFiles, lexJs, scan, stripCss, type Options, type SkipStats } from "../scan-literals";
 import type { CheckResult, RawFinding } from "./types";
+import { Schema } from "effect"
 
-interface Decl {
-  prop: string;
-  value: string;
-  line: number;
-}
+const Decl = Schema.Struct({
+  prop: Schema.mutableKey(Schema.String),
+  value: Schema.mutableKey(Schema.String),
+  line: Schema.mutableKey(Schema.Number)
+})
+type Decl = typeof Decl.Type
 
-export interface CssRule {
-  selector: string;
-  decls: Decl[];
+export const CssRule = Schema.Struct({
+  selector: Schema.mutableKey(Schema.String),
+  decls: Schema.mutableKey(Schema.mutable(Schema.Array(Decl))),
   /** Preludes of the enclosing at-rules, outermost first ("@media (hover: hover)"). */
-  at: string[];
-  line: number;
-}
+  at: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  line: Schema.mutableKey(Schema.Number)
+})
+export type CssRule = typeof CssRule.Type
 
 /** A forgiving CSS parser: style rules (nesting resolved with &), their declarations and at-rule context. */
 export function parseCss(src: string, lineComments = false): CssRule[] {
@@ -407,6 +410,7 @@ function jsFindings(rel: string, src: string, ringClasses: Set<string>): Record<
 const COLOR_CATEGORIES = new Set(["hex", "rgb", "hsl", "oklch", "otherColorFn"]);
 const COLOR_IN_ARBITRARY = /#[0-9a-f]{3,8}\b|\b(rgb|hsl|oklch|oklab|lab|lch|hwb|color)\(/i;
 
+// StaticRun stays a TypeScript type: it uses the imported type CheckResult.
 export interface StaticRun {
   results: Record<string, CheckResult>;
   files: number;

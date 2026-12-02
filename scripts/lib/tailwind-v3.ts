@@ -108,7 +108,7 @@ function presetSections(model: Model): Preset {
   const sections = new Map<string, Section>(REPLACED.map((path) => [path, new Map()]));
   const shared = new Map<Section, string>();
   const sectionOf = (ns: Namespace): Section => {
-    const existing = sections.get(ns.sections[0]);
+    const existing = sections.get(ns.sections[0]!);
     if (existing && (ns.sections.length === 1 || shared.has(existing))) return existing;
     const section: Section = existing ?? new Map();
     if (ns.sections.length > 1) shared.set(section, camel(ns.prefix.slice(2, -1)));
@@ -140,8 +140,8 @@ function presetSections(model: Model): Preset {
       sectionOf(ns).set(key, ns.color ? colorOf(entry.value) : str(entry.value));
     } else if (entry.key.startsWith("--text-")) {
       const [size, companion, ...rest] = entry.key.slice("--text-".length).split("--");
-      if (companion === undefined) sizeOf(size).size = entry.value;
-      else if (Object.hasOwn(FONT_SIZE_COMPANIONS, companion) && !rest.length) sizeOf(size).options.push([FONT_SIZE_COMPANIONS[companion], entry.value]);
+      if (companion === undefined) sizeOf(size!).size = entry.value;
+      else if (Object.hasOwn(FONT_SIZE_COMPANIONS, companion) && !rest.length) sizeOf(size!).options.push([FONT_SIZE_COMPANIONS[companion]!, entry.value]);
       else unmapped.push(describe(entry));
     } else {
       unmapped.push(describe(entry));
@@ -183,7 +183,7 @@ function darkSelector(model: Model): string | null {
   if (!variant) return null;
   const match = /^@custom-variant dark \((.+)\);$/.exec(variant);
   if (!match) throw new Error(`Tailwind v3 preset: cannot read the dark selector from ${variant}`);
-  return match[1];
+  return match[1]!;
 }
 
 const keyOf = (key: string) => (/^[A-Za-z_$][\w$]*$/.test(key) ? key : str(key));

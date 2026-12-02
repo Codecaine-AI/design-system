@@ -9,10 +9,11 @@ import type { Box } from "./types";
 const MAGENTA: [number, number, number] = [255, 0, 200];
 const CYAN: [number, number, number] = [0, 190, 255];
 
+// CropSpec stays a TypeScript type: it uses the imported type Box.
 export interface CropSpec {
   box: Box | null;
   other?: Box | null;
-  guides?: { axis: "x" | "y"; a: number; b: number };
+  guides?: { axis: "x" | "y"; a: number; b: number } | undefined;
   /** Context around the boxes in CSS px (default 32; alignment 20). */
   margin?: number;
   /** Scale factor (default 2; alignment 4). */
@@ -135,7 +136,7 @@ function painter(out: RgbaImage, x0: number, y0: number, scale: number) {
  * A whole screenshot with every finding boxed (magenta, the second element cyan), scaled up, trimmed to
  * the painted content plus `margin` CSS px (pixels that differ from the top-left corner's color).
  */
-export function markPng(src: RgbaImage, marks: Array<{ box: Box | null; other?: { box: Box } | null }>, opts: { scale?: number; margin?: number } = {}): Uint8Array {
+export function markPng(src: RgbaImage, marks: Array<{ box: Box | null; other?: { box: Box } | null | undefined }>, opts: { scale?: number; margin?: number } = {}): Uint8Array {
   const scale = opts.scale ?? 2;
   const margin = opts.margin ?? 24;
   const bg = [src.data[0], src.data[1], src.data[2]];

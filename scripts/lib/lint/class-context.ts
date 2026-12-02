@@ -17,9 +17,11 @@
  */
 
 import { lexJs, stripCss, stripHtml, type FileKind } from "../../scan-literals";
+import { Schema } from "effect"
 
 /** A half-open source span [start, end). */
-export type Span = [number, number];
+export const Span = Schema.mutable(Schema.Tuple([Schema.Number, Schema.Number]))
+export type Span = typeof Span.Type
 
 /** A source's class contexts, sorted and non-overlapping. */
 export class ClassContexts {
@@ -44,8 +46,8 @@ export class ClassContexts {
     let hi = this.starts.length - 1;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
-      if (this.starts[mid] > index) hi = mid - 1;
-      else if (this.ends[mid] <= index) lo = mid + 1;
+      if (this.starts[mid]! > index) hi = mid - 1;
+      else if (this.ends[mid]! <= index) lo = mid + 1;
       else return true;
     }
     return false;
@@ -94,11 +96,11 @@ function expressionEnd(text: string, inStr: Uint8Array, from: number): number {
     else if (depth === 0 && ch === "\n") {
       if (last === "" || CONTINUES.test(last)) continue;
       let j = i + 1;
-      while (j < text.length && /\s/.test(text[j])) j++;
-      if (j < text.length && !inStr[j] && CONTINUES.test(text[j]) && text[j] !== "," && text[j] !== "(" && text[j] !== "[" && text[j] !== "{") continue;
+      while (j < text.length && /\s/.test(text[j]!)) j++;
+      if (j < text.length && !inStr[j] && CONTINUES.test(text[j]!) && text[j] !== "," && text[j] !== "(" && text[j] !== "[" && text[j] !== "{") continue;
       return i;
     }
-    if (!/\s/.test(ch)) last = ch;
+    if (!/\s/.test(ch!)) last = ch!;
   }
   return Math.min(text.length, from + MAX_SPAN);
 }
@@ -169,7 +171,7 @@ export function jsClassSpans(src: string, lexed: { text: string; inStr: Uint8Arr
     let end = start;
     for (; end < src.length && end < start + MAX_SPAN; end++) {
       if (!inStr[end]) continue;
-      if (src.startsWith(quote, end) && (quote.length === 2 || src[end - 1] !== "\\")) break;
+      if (src.startsWith(quote!, end) && (quote!.length === 2 || src[end - 1] !== "\\")) break;
     }
     stringRuns(inStr, start, end, spans);
   }
@@ -217,21 +219,21 @@ export function classContexts(src: string, kind: FileKind): ClassContexts {
   else if (kind === "css" || kind === "scss") {
     const text = stripCss(src, kind === "scss");
     for (const m of text.matchAll(/@apply\s+([^;{}]+)/g)) {
-      const start = m.index! + m[0].length - m[1].length;
-      spans.push([start, start + m[1].length]);
+      const start = m.index! + m[0].length - m[1]!.length;
+      spans.push([start, start + m[1]!.length]);
     }
   } else if (kind === "html") {
     const text = stripHtml(src);
     spans.push(...htmlClassAttrSpans(text));
     for (const m of text.matchAll(/(<script\b[^>]*>)([\s\S]*?)<\/script>/gi)) {
-      spans.push(...jsClassSpans(m[2], lexJs(m[2]), m.index! + m[1].length));
+      spans.push(...jsClassSpans(m[2]!, lexJs(m[2]!), m.index! + m[1]!.length));
     }
     for (const m of text.matchAll(/(<style\b[^>]*>)([\s\S]*?)<\/style>/gi)) {
       const body = m[2];
-      const base = m.index! + m[1].length;
-      for (const a of body.matchAll(/@apply\s+([^;{}]+)/g)) {
-        const start = base + a.index! + a[0].length - a[1].length;
-        spans.push([start, start + a[1].length]);
+      const base = m.index! + m[1]!.length;
+      for (const a of body!.matchAll(/@apply\s+([^;{}]+)/g)) {
+        const start = base + a.index! + a[0].length - a[1]!.length;
+        spans.push([start, start + a[1]!.length]);
       }
     }
   }

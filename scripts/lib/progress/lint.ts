@@ -11,15 +11,22 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSyn
 import { join, resolve } from "node:path";
 import type { CheckId } from "../registry.ts";
 import { safeTempBase } from "../safe-paths.ts";
+import { Data, Effect, Schema } from "effect";
 
-export type CheckStatus = "pass" | "fail" | "n/a" | "warn";
+/** Lint output that is not the lint report JSON. */
+class LintJsonError extends Data.TaggedError("LintJsonError")<{ readonly message: string }> {}
 
-export interface LintViolation {
-  file: string;
-  line: number;
-  message: string;
-}
+export const CheckStatus = Schema.Literals(["pass", "fail", "n/a", "warn"])
+export type CheckStatus = typeof CheckStatus.Type
 
+export const LintViolation = Schema.Struct({
+  file: Schema.mutableKey(Schema.String),
+  line: Schema.mutableKey(Schema.Number),
+  message: Schema.mutableKey(Schema.String)
+})
+export type LintViolation = typeof LintViolation.Type
+
+// LintCheck stays a TypeScript type: it uses the imported type CheckId.
 export interface LintCheck {
   id: CheckId | string;
   status: CheckStatus | string;
@@ -30,6 +37,7 @@ export interface LintCheck {
   reason?: string;
 }
 
+// LintApp stays a TypeScript type: it uses LintCheck, which stays a TypeScript type.
 export interface LintApp {
   id: string;
   ok: boolean;
@@ -37,6 +45,7 @@ export interface LintApp {
   literals: { hard: number; floor: number } | null;
 }
 
+// LintReport stays a TypeScript type: it uses LintApp, which stays a TypeScript type.
 export interface LintReport {
   root: string;
   pass: string | null;
@@ -44,6 +53,7 @@ export interface LintReport {
   apps: LintApp[];
 }
 
+// LintSource stays a TypeScript type: it uses LintReport, which stays a TypeScript type.
 export type LintSource =
   | { available: true; origin: string; report: LintReport }
   | { available: false; origin: string; reason: string };
@@ -60,22 +70,31 @@ function warningText(w: unknown): string {
 }
 
 /** Parses `lint:apps --json` output. Throws with a reason when the text is not a lint report. */
-export function parseLintJson(text: string): LintReport {
-  let data: unknown;
+/** The JSON value `text` holds, or NOT_JSON. */
+const NOT_JSON = Symbol("not JSON");
+function jsonOf(text: string): unknown {
   try {
-    data = JSON.parse(text);
+    return JSON.parse(text);
   } catch {
+    return NOT_JSON;
+  }
+}
+
+export function parseLintJson(text: string): LintReport {
+  return Effect.runSync(parseLintJsonEffect(text));
+}
+
+const parseLintJsonEffect = (text: string) => Effect.gen(function* () {
+  let data = jsonOf(text);
+  if (data === NOT_JSON) {
     // Tolerate a banner around the JSON object (a package runner echoing its command).
     const first = text.indexOf("{");
     const last = text.lastIndexOf("}");
-    if (first === -1 || last <= first) throw new Error("output is not JSON");
-    try {
-      data = JSON.parse(text.slice(first, last + 1));
-    } catch {
-      throw new Error("output is not JSON");
-    }
+    if (first === -1 || last <= first) return yield* new LintJsonError({ message: "output is not JSON" });
+    data = jsonOf(text.slice(first, last + 1));
+    if (data === NOT_JSON) return yield* new LintJsonError({ message: "output is not JSON" });
   }
-  if (!isObject(data) || !Array.isArray(data.apps)) throw new Error('JSON has no "apps" array');
+  if (!isObject(data) || !Array.isArray(data.apps)) return yield* new LintJsonError({ message: 'JSON has no "apps" array' });
   const apps: LintApp[] = data.apps.filter((a: unknown) => isObject(a) && typeof a.id === "string").map((a: Record<string, any>) => ({
     id: a.id,
     ok: a.ok === true,
@@ -102,7 +121,7 @@ export function parseLintJson(text: string): LintReport {
     designSystem: ds ? { commit: String(ds.commit ?? ""), tokensCssSha256: String(ds.tokensCssSha256 ?? "") } : null,
     apps,
   };
-}
+});
 
 /** A lint report saved to a file (`--lint-json`). */
 export function readLintFile(path: string): LintSource {

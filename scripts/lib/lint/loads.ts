@@ -61,46 +61,41 @@ import { lexJs, stripCss, stripHtml } from "../../scan-literals";
 import { inlineStylesheets } from "./inline-css";
 import { PACKAGE_NAME } from "./types";
 import { designSystemUrlPath, isInside, lineAt, owningPackage, readText, realpathOrNull, resolveSpecifier, splitSpecifier, toPosix } from "./workspace";
+import { Schema } from "effect"
 
-export type DsKind =
-  | "fonts"
-  | "tokens"
-  | "tokens-dark-first"
-  | "host-contract"
-  | "host-contract-dark-first"
-  | "layout"
-  | "tw-strict"
-  | "tw-theme"
-  | "ds-other";
+export const DsKind = Schema.Literals(["fonts", "tokens", "tokens-dark-first", "host-contract", "host-contract-dark-first", "layout", "tw-strict", "tw-theme", "ds-other"])
+export type DsKind = typeof DsKind.Type
 /**
  * Not design-system kinds: `tailwindcss` (the full import: `tailwindcss`, `tailwindcss/index.css`),
  * `tailwindcss-theme` (Tailwind's default theme: `tailwindcss/theme(.css)`), `tailwindcss-part`
  * (preflight, utilities), and `text-measure-fonts` (@codecaine-ai/text-measure's fonts.css).
  */
-export type LoadKind = DsKind | "tailwindcss" | "tailwindcss-theme" | "tailwindcss-part" | "text-measure-fonts";
+export const LoadKind = Schema.Union([DsKind, Schema.Literal("tailwindcss"), Schema.Literal("tailwindcss-theme"), Schema.Literal("tailwindcss-part"), Schema.Literal("text-measure-fonts")])
+export type LoadKind = typeof LoadKind.Type
 
 const DS_KINDS = new Set<LoadKind>(["fonts", "tokens", "tokens-dark-first", "host-contract", "host-contract-dark-first", "layout", "tw-strict", "tw-theme", "ds-other"]);
 const TAILWIND_KINDS = new Set<LoadKind>(["tailwindcss", "tailwindcss-theme", "tailwindcss-part"]);
 
-export interface Load {
-  kind: LoadKind;
-  spec: string;
+export const Load = Schema.Struct({
+  kind: Schema.mutableKey(LoadKind),
+  spec: Schema.mutableKey(Schema.String),
   /** Absolute file that holds the import. */
-  from: string;
-  line: number;
+  from: Schema.mutableKey(Schema.String),
+  line: Schema.mutableKey(Schema.Number),
   /** Real path of the resolved file; null when it does not resolve (or for Tailwind's own stylesheets). */
-  path: string | null;
+  path: Schema.mutableKey(Schema.NullOr(Schema.String)),
   /** A local file recognized as a copy of a design-system file by its header, not loaded from the package. */
-  copied: boolean;
+  copied: Schema.mutableKey(Schema.Boolean),
   /** The media or supports condition the load sits under (`print`, `supports(display: grid)`); absent when it always applies. */
-  condition?: string;
+  condition: Schema.mutableKey(Schema.optional(Schema.String)),
   /**
    * The compilation root the load belongs to: the real path of the CSS file a JS import or an HTML
    * <link> reaches (a stylesheet imported straight from JS is its own root), or `<page>#style<n>`
    * for the n-th <style> block of a page.
    */
-  root: string;
-}
+  root: Schema.mutableKey(Schema.String)
+})
+export type Load = typeof Load.Type
 
 /** A design-system stylesheet (not Tailwind's, text-measure's, or any other recorded non-design-system load). */
 export function isDsLoad(l: Load): boolean {
@@ -112,24 +107,26 @@ export function isTailwindLoad(l: Pick<Load, "kind">): boolean {
   return TAILWIND_KINDS.has(l.kind);
 }
 
-export interface Unresolved {
-  spec: string;
-  from: string;
-  line: number;
-}
+export const Unresolved = Schema.Struct({
+  spec: Schema.mutableKey(Schema.String),
+  from: Schema.mutableKey(Schema.String),
+  line: Schema.mutableKey(Schema.Number)
+})
+export type Unresolved = typeof Unresolved.Type
 
-export interface LoadGraph {
-  entry: string | null;
-  entryExists: boolean;
+export const LoadGraph = Schema.Struct({
+  entry: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  entryExists: Schema.mutableKey(Schema.Boolean),
   /** Design-system stylesheets, Tailwind's stylesheets and text-measure's fonts.css, in load order. */
-  loads: Load[];
+  loads: Schema.mutableKey(Schema.mutable(Schema.Array(Load))),
   /** Recorded @imports (design-system, Tailwind, text-measure) after a rule: ignored, so not in `loads`. */
-  inert: Load[];
+  inert: Schema.mutableKey(Schema.mutable(Schema.Array(Load))),
   /** Stylesheet imports that do not resolve. */
-  unresolved: Unresolved[];
+  unresolved: Schema.mutableKey(Schema.mutable(Schema.Array(Unresolved))),
   /** Every local file the walk read (entry first), real paths. */
-  files: string[];
-}
+  files: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type LoadGraph = typeof LoadGraph.Type
 
 const JS_DEPTH = 3;
 const MAX_DEPTH = 16;
@@ -208,24 +205,25 @@ export function classify(spec: string, real: string | null): { kind: LoadKind; c
   return null;
 }
 
-interface Ref {
-  spec: string;
-  index: number;
+const Ref = Schema.Struct({
+  spec: Schema.mutableKey(Schema.String),
+  index: Schema.mutableKey(Schema.Number),
   /** css: a stylesheet reference; js: a module import (followed when local) or an HTML <script src>. */
-  as: "css" | "js";
+  as: Schema.mutableKey(Schema.Literals(["css", "js"])),
   /** An HTML href/src or a CSS @import: a URL, document-relative before it is a package. */
-  url?: boolean;
+  url: Schema.mutableKey(Schema.optional(Schema.Boolean)),
   /** Media or supports condition (see conditionOf). */
-  condition?: string;
+  condition: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The compilation root of an @import in a <style> block: `<page>#style<n>`. */
-  root?: string;
+  root: Schema.mutableKey(Schema.optional(Schema.String)),
   /** An @import after a rule: ignored unless Tailwind compiles its root and inlines it. */
-  late?: boolean;
+  late: Schema.mutableKey(Schema.optional(Schema.Boolean)),
   /** A stylesheet whose text the server-rendered entry inlines into a <style> block: the file's real path (inline-css.ts). */
-  inline?: string;
+  inline: Schema.mutableKey(Schema.optional(Schema.String)),
   /** `@import url(…)`: Tailwind does not inline it, so it stays where it is. */
-  urlForm?: boolean;
-}
+  urlForm: Schema.mutableKey(Schema.optional(Schema.Boolean))
+})
+type Ref = typeof Ref.Type
 
 const CSS_IMPORT = /@import\s+(?:url\(\s*)?(["'])([^"'\n]+)\1(?:\s*\))?/g;
 const CSS_IMPORT_BARE_URL = /@import\s+url\(\s*([^"')\s]+)\s*\)/g;
@@ -241,7 +239,7 @@ function attrsOf(tag: string): Map<string, string> {
   const out = new Map<string, string>();
   const body = tag.replace(/^<[\w-]+/, "").replace(/\/?>$/, "");
   for (const m of body.matchAll(/([^\s"'=<>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g)) {
-    const name = m[1].toLowerCase();
+    const name = m[1]!.toLowerCase();
     if (!out.has(name)) out.set(name, m[2] ?? m[3] ?? m[4] ?? "");
   }
   return out;
@@ -305,7 +303,7 @@ function preludeEnd(text: string): number {
   const n = text.length;
   let i = 0;
   for (;;) {
-    while (i < n && /\s/.test(text[i])) i++;
+    while (i < n && /\s/.test(text[i]!)) i++;
     if (i >= n) return n;
     const m = /^@(?:import|charset|layer)(?![\w-])/i.exec(text.slice(i, i + 9));
     if (!m) return i;
@@ -327,29 +325,30 @@ function preludeEnd(text: string): number {
   }
 }
 
-interface CssRefOptions {
+const CssRefOptions = Schema.Struct({
   /** The <style> block's root. */
-  root?: string;
+  root: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The <style> block's media condition, applied to each @import. */
-  condition?: string;
+  condition: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Mark @imports after the import prelude as late. */
-  prelude?: boolean;
-}
+  prelude: Schema.mutableKey(Schema.optional(Schema.Boolean))
+})
+type CssRefOptions = typeof CssRefOptions.Type
 
 function cssRefs(text: string, offset = 0, opts: CssRefOptions = {}): Ref[] {
   const refs: Ref[] = [];
   const end = opts.prelude ? preludeEnd(text) : Infinity;
   // The tail ends at `;`; in markup held in a string (no `;` before </style>), at a tag, a line break or the string's end.
   const add = (spec: string, index: number, match: string) => {
-    const own = conditionOf(text.slice(index + match.length, index + match.length + 300).split(/[;<\n`"']/)[0]);
+    const own = conditionOf(text.slice(index + match.length, index + match.length + 300).split(/[;<\n`"']/)[0]!);
     const ref: Ref = { spec, index: offset + index, as: "css", url: true, condition: [opts.condition, own].filter(Boolean).join(" and ") || undefined };
     if (opts.root) ref.root = opts.root;
     if (index >= end) ref.late = true;
     if (/^@import\s+url\(/i.test(match)) ref.urlForm = true;
     refs.push(ref);
   };
-  for (const m of text.matchAll(CSS_IMPORT)) add(m[2], m.index!, m[0]);
-  for (const m of text.matchAll(CSS_IMPORT_BARE_URL)) add(m[1], m.index!, m[0]);
+  for (const m of text.matchAll(CSS_IMPORT)) add(m[2]!, m.index!, m[0]);
+  for (const m of text.matchAll(CSS_IMPORT_BARE_URL)) add(m[1]!, m.index!, m[0]);
   return refs.sort((a, b) => a.index - b.index);
 }
 
@@ -411,7 +410,7 @@ function statementStarts(text: string, inStr: Uint8Array): (index: number) => bo
     }
     if (ch === "(" || ch === "{" || ch === "[") d++;
     else if (ch === ")" || ch === "}" || ch === "]") d = Math.max(0, d - 1);
-    if (!/\s/.test(ch)) {
+    if (!/\s/.test(ch!)) {
       last = i;
       fresh = 0;
     }
@@ -419,8 +418,8 @@ function statementStarts(text: string, inStr: Uint8Array): (index: number) => bo
   return (index) => {
     if (depth[index] !== 0) return false;
     const p = prev[index];
-    if (p === -1 || ENDS_STATEMENT.test(text[p])) return true;
-    return lineStart[index] === 1 && text[p] !== ".";
+    if (p === -1 || ENDS_STATEMENT.test(text[p!]!)) return true;
+    return lineStart[index] === 1 && text[p!] !== ".";
   };
 }
 
@@ -436,8 +435,8 @@ function jsRefs(src: string, file?: string, designSystem?: string | null): Ref[]
     if (inStr[m.index!]) continue;
     const spec = m[2] ?? m[4];
     if (m[2] !== undefined && !atStatement(m.index!)) continue; // `import …` in JSX text or inside an expression
-    if (VALUE_QUERY.test(spec)) continue;
-    refs.push({ spec, index: m.index!, as: CSS_EXT.test(spec.replace(/[?#].*$/, "")) ? "css" : "js" });
+    if (VALUE_QUERY.test(spec!)) continue;
+    refs.push({ spec: spec!, index: m.index!, as: CSS_EXT.test(spec!.replace(/[?#].*$/, "")) ? "css" : "js" });
   }
   // Inline HTML or CSS in string literals: the page a server-rendered entry module returns.
   if (file) {
@@ -448,13 +447,13 @@ function jsRefs(src: string, file?: string, designSystem?: string | null): Ref[]
     let n = 0;
     for (const m of markup.matchAll(STYLE_BLOCK)) {
       if (!inStr[m.index!]) continue;
-      const start = m.index! + m[1].length;
-      inBlock.push([start, start + m[2].length]);
-      const media = attrsOf(m[1]).get("media");
+      const start = m.index! + m[1]!.length;
+      inBlock.push([start, start + m[2]!.length]);
+      const media = attrsOf(m[1]!).get("media");
       const opts = { root: `${file}#style${++n}`, condition: media === undefined ? undefined : mediaCondition(media) };
-      for (const r of cssRefs(m[2], start, opts)) if (inStr[r.index]) refs.push(r);
+      for (const r of cssRefs(m[2]!, start, opts)) if (inStr[r.index]) refs.push(r);
       // A file's text interpolated into the block (decision 30): it loads that file.
-      for (const l of inlined(start, start + m[2].length)) {
+      for (const l of inlined(start, start + m[2]!.length)) {
         refs.push({ spec: l.spec, index: l.index, as: "css", inline: l.path, root: opts.root, condition: opts.condition });
       }
     }
@@ -470,14 +469,14 @@ function htmlRefs(src: string, file: string): Ref[] {
   const refs: Ref[] = [...linkRefs(text)];
   let n = 0;
   for (const m of text.matchAll(STYLE_BLOCK)) {
-    const media = attrsOf(m[1]).get("media");
+    const media = attrsOf(m[1]!).get("media");
     const opts = { root: `${file}#style${++n}`, condition: media === undefined ? undefined : mediaCondition(media), prelude: true };
-    refs.push(...cssRefs(m[2], m.index! + m[1].length, opts));
+    refs.push(...cssRefs(m[2]!, m.index! + m[1]!.length, opts));
   }
   for (const m of text.matchAll(/(<script\b[^>]*>)([\s\S]*?)<\/script>/gi)) {
-    const v = attrsOf(m[1]).get("src");
+    const v = attrsOf(m[1]!).get("src");
     if (v) refs.push({ spec: v, index: m.index!, as: "js", url: true });
-    else for (const r of jsRefs(m[2])) refs.push({ ...r, index: r.index + m.index! + m[1].length });
+    else for (const r of jsRefs(m[2]!)) refs.push({ ...r, index: r.index + m.index! + m[1]!.length });
   }
   return refs.sort((a, b) => a.index - b.index);
 }
@@ -500,15 +499,16 @@ function refsOf(file: string, src: string, isEntry: boolean, designSystem?: stri
   return [];
 }
 
-export interface LoadGraphOptions {
+export const LoadGraphOptions = Schema.Struct({
   /** The app's web root: where a root-absolute URL (`/src/main.tsx`) points. */
-  serveRoot?: string;
+  serveRoot: Schema.mutableKey(Schema.optional(Schema.String)),
   /**
    * Real path of the design-system package the app resolves: a root-absolute
    * `/@codecaine-ai/design-system/<package path>` URL is that file in it (decision 30).
    */
-  designSystem?: string | null;
-}
+  designSystem: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.String)))
+})
+export type LoadGraphOptions = typeof LoadGraphOptions.Type
 
 export function buildLoadGraph(entry: string | null, opts: LoadGraphOptions = {}): LoadGraph {
   const graph: LoadGraph = { entry, entryExists: false, loads: [], inert: [], unresolved: [], files: [] };
