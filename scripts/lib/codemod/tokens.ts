@@ -83,8 +83,8 @@ export function loadTokens(dsRoot: string = DESIGN_SYSTEM_ROOT): TokenData {
   const tailwind = new Map<string, string>();
   const theme = readFileSync(join(dsRoot, "dist/tailwind/theme.css"), "utf8");
   for (const m of theme.matchAll(/^\s*(--[a-z0-9-]+):\s*var\((--ds-[a-z0-9-]+)\);/gm)) {
-    const path = byVar.get(m[2]);
-    if (path) tailwind.set(m[1], path);
+    const path = byVar.get(m[2]!);
+    if (path) tailwind.set(m[1]!, path);
   }
   const pageOf = (t: Theme) => colors.get("color.surface.page")![t];
   return { colors, base, page: { light: pageOf("light"), dark: pageOf("dark") }, tailwind, v3: loadV3(dsRoot) };

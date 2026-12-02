@@ -32,8 +32,8 @@ export type LiteralKind = typeof LiteralKind.Type
 interface CompiledLiteral {
   file: RegExp;
   match: RegExp | null;
-  category?: string;
-  kind?: LiteralKind;
+  category?: string | undefined;
+  kind?: LiteralKind | undefined;
   line: number;
   used: number;
 }
@@ -70,7 +70,7 @@ export function globToRegExp(glob: string): RegExp {
         }
       } else re += "[^/]*";
     } else if (c === "?") re += "[^/]";
-    else re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+    else re += c!.replace(/[.+^${}()|[\]\\]/g, "\\$&");
   }
   return new RegExp(`^${re}(?:/.*)?$`);
 }

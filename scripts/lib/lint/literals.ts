@@ -53,7 +53,7 @@ export function checkLiterals(ctx: AppContext): CheckOutput {
 
   if (report) {
     report.fileReports.forEach((fr, i) => {
-      const file = ctx.rel(scanRun.absPaths[i]);
+      const file = ctx.rel(scanRun.absPaths[i]!);
       for (const h of fr.hits ?? []) {
         if (!HARD_SET.has(h.category)) continue;
         const kind: LiteralKind = COLOR.has(h.category) && h.def ? "definition" : h.fallback ? "fallback" : "inline";

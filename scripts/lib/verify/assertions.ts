@@ -12,7 +12,7 @@ export const Assertion = Schema.Struct({
   id: Schema.mutableKey(Schema.String),
   status: Schema.mutableKey(Status),
   message: Schema.mutableKey(Schema.String),
-  detail: Schema.mutableKey(Schema.optionalKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown))))
+  detail: Schema.mutableKey(Schema.optional(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown))))
 })
 export type Assertion = typeof Assertion.Type
 

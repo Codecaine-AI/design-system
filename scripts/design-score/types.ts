@@ -22,20 +22,20 @@ export type Box = typeof Box.Type
 
 /** One way to reach a page state. Exactly one verb per step. */
 export const Action = Schema.Struct({
-  click: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  hover: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  press: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  focus: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  waitFor: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  wait: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  click: Schema.mutableKey(Schema.optional(Schema.String)),
+  hover: Schema.mutableKey(Schema.optional(Schema.String)),
+  press: Schema.mutableKey(Schema.optional(Schema.String)),
+  focus: Schema.mutableKey(Schema.optional(Schema.String)),
+  waitFor: Schema.mutableKey(Schema.optional(Schema.String)),
+  wait: Schema.mutableKey(Schema.optional(Schema.Number)),
   /** Scroll this selector into view (block: center). */
-  scrollTo: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  scrollTo: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Mouse to an absolute viewport point: [x, y]. */
-  mouse: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Tuple([Schema.Number, Schema.Number])))),
+  mouse: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Tuple([Schema.Number, Schema.Number])))),
   /** Scroll an element (e.g. the app's main scroller) to a top offset: [selector, px]. */
-  scroll: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Tuple([Schema.String, Schema.Number])))),
+  scroll: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Tuple([Schema.String, Schema.Number])))),
   /** Fail the page when the step's selector is missing (default true). */
-  required: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
+  required: Schema.mutableKey(Schema.optional(Schema.Boolean))
 })
 export type Action = typeof Action.Type
 
@@ -43,32 +43,32 @@ export const PageSpec = Schema.Struct({
   id: Schema.mutableKey(Schema.String),
   path: Schema.mutableKey(Schema.String),
   /** Selector to wait for after load. */
-  waitFor: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  waitFor: Schema.mutableKey(Schema.optional(Schema.String)),
   /**
    * How long (ms) to wait for `waitFor`. Default 15000. Raise it only for a page that is slow in the
    * scorer's headless browser and fast for a person, such as WebGL drawn by the software renderer.
    */
-  waitForTimeoutMs: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
-  actions: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Action)))),
+  waitForTimeoutMs: Schema.mutableKey(Schema.optional(Schema.Number)),
+  actions: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Action)))),
   /** Extra wait (ms) after actions, before measuring. Default config.settleMs. */
-  settleMs: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  settleMs: Schema.mutableKey(Schema.optional(Schema.Number)),
   /** Checks to skip on this page, with the reason in `skipReason`. */
-  skip: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
-  skipReason: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  note: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  skip: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
+  skipReason: Schema.mutableKey(Schema.optional(Schema.String)),
+  note: Schema.mutableKey(Schema.optional(Schema.String)),
   /**
    * The page may not load in every setup (it needs a service the app talks to). When loading it, its
    * waitFor or its actions fail, the page is skipped with this reason instead of erroring the run.
    */
-  optional: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  optional: Schema.mutableKey(Schema.optional(Schema.String)),
   /** R-state-shift: elements whose boxes must not change while this page's actions run. */
-  shiftWatch: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  shiftWatch: Schema.mutableKey(Schema.optional(Schema.String)),
   /**
    * GET responses this page sees changed, for states the app's data has none of (a Session with a
    * live thread, an open Session under a Library Topic): each JSON response whose URL path is
    * `path` gets `merge`'s top-level keys, and `append`'s items pushed onto its top-level arrays.
    */
-  mock: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.Struct({ path: Schema.mutableKey(Schema.String), merge: Schema.mutableKey(Schema.optionalKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown)))), append: Schema.mutableKey(Schema.optionalKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Unknown)))))) })))))
+  mock: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.Struct({ path: Schema.mutableKey(Schema.String), merge: Schema.mutableKey(Schema.optional(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown)))), append: Schema.mutableKey(Schema.optional(Schema.Record(Schema.String, Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Unknown)))))) })))))
 })
 export type PageSpec = typeof PageSpec.Type
 
@@ -85,46 +85,46 @@ export type MotionAllow = typeof MotionAllow.Type
 
 export const ThemeSpec = Schema.Struct({
   /** localStorage entries set before any page script runs. */
-  localStorage: Schema.mutableKey(Schema.optionalKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.String)))),
+  localStorage: Schema.mutableKey(Schema.optional(Schema.Record(Schema.String, Schema.mutableKey(Schema.String)))),
   /** Query parameters appended to every URL. */
-  query: Schema.mutableKey(Schema.optionalKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.String)))),
+  query: Schema.mutableKey(Schema.optional(Schema.Record(Schema.String, Schema.mutableKey(Schema.String)))),
   /** Playwright colorScheme for the context (default: the theme's name when light/dark). */
-  colorScheme: Schema.mutableKey(Schema.optionalKey(Schema.Literals(["light", "dark"]))),
+  colorScheme: Schema.mutableKey(Schema.optional(Schema.Literals(["light", "dark"]))),
   /** Selector that must match once the theme is applied, e.g. html[data-theme="dark"]. */
-  assert: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  assert: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type ThemeSpec = typeof ThemeSpec.Type
 
 export const AppConfig = Schema.Struct({
   app: Schema.mutableKey(Schema.String),
-  name: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  name: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The app's repo, absolute or relative to the workspace root (sourceDirs resolve against it). */
-  repo: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  repo: Schema.mutableKey(Schema.optional(Schema.String)),
   /** An app that is already running. Overridden by --base-url. */
-  baseUrl: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  baseUrl: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Or: start the apps.json entry with app-runner (sandboxed, own ports) and stop it afterwards. */
-  registryApp: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  registryApp: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Source dirs for the static checks, relative to `repo`. */
   sourceDirs: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Globs (scan-literals --exclude syntax) skipped by the static checks. */
-  excludes: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
+  excludes: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
   themes: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(ThemeSpec))),
-  viewports: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.Struct({ width: Schema.mutableKey(Schema.Number), height: Schema.mutableKey(Schema.Number) }))))),
+  viewports: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.Struct({ width: Schema.mutableKey(Schema.Number), height: Schema.mutableKey(Schema.Number) }))))),
   pages: Schema.mutableKey(Schema.mutable(Schema.Array(PageSpec))),
   /** Selectors of drag handles / grips for R-align-near-miss's handle-vs-text rule. */
-  handles: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
+  handles: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
   /** Selectors whose subtree no runtime check measures (third-party embeds, iframes). */
-  ignore: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
+  ignore: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
   /** Default wait after load and after actions (ms). */
-  settleMs: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  settleMs: Schema.mutableKey(Schema.optional(Schema.Number)),
   /** Texts that mean the page has not loaded yet (a lazy route's placeholder): measuring waits until none shows (up to 20s). */
-  loading: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
+  loading: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
   /** Max findings kept per check per page variant. */
-  cap: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  cap: Schema.mutableKey(Schema.optional(Schema.Number)),
   /** R-state-shift: extra selectors whose click opens something (besides [aria-haspopup]); max controls per page (default 16). */
-  shift: Schema.mutableKey(Schema.optionalKey(Schema.Struct({ open: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))), max: Schema.mutableKey(Schema.optionalKey(Schema.Number)) }))),
+  shift: Schema.mutableKey(Schema.optional(Schema.Struct({ open: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))), max: Schema.mutableKey(Schema.optional(Schema.Number)) }))),
   /** M-layout-props allowlist. */
-  motionAllow: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(MotionAllow))))
+  motionAllow: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(MotionAllow))))
 })
 export type AppConfig = typeof AppConfig.Type
 
@@ -141,19 +141,19 @@ export const Finding = Schema.Struct({
   selector: Schema.mutableKey(Schema.NullOr(Schema.String)),
   box: Schema.mutableKey(Schema.NullOr(Box)),
   /** Second element, for pair checks (alignment, control height). */
-  other: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.Struct({ selector: Schema.mutableKey(Schema.String), box: Schema.mutableKey(Box) })))),
+  other: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.Struct({ selector: Schema.mutableKey(Schema.String), box: Schema.mutableKey(Box) })))),
   measured: Schema.mutableKey(Schema.String),
   expected: Schema.mutableKey(Schema.String),
-  message: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  file: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  line: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  message: Schema.mutableKey(Schema.optional(Schema.String)),
+  file: Schema.mutableKey(Schema.optional(Schema.String)),
+  line: Schema.mutableKey(Schema.optional(Schema.Number)),
   /** Crop with the element boxed, relative to the run folder. */
-  crop: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  crop: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Ids of the design-score/rules/ rules this check decides. */
-  rules: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
+  rules: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
   /** Grouped findings: how many elements (or rows) it stands for, and the group key (component class list). */
-  count: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
-  group: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  count: Schema.mutableKey(Schema.optional(Schema.Number)),
+  group: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type Finding = typeof Finding.Type
 
@@ -188,7 +188,7 @@ export const CheckDef = Schema.Struct({
   /** How it decides, in one or two sentences. */
   rule: Schema.mutableKey(Schema.String),
   /** The area sub-score it counts in (V-judge has none). */
-  area: Schema.mutableKey(Schema.optionalKey(Area))
+  area: Schema.mutableKey(Schema.optional(Area))
 })
 export type CheckDef = typeof CheckDef.Type
 
@@ -197,9 +197,9 @@ export const PageCheck = Schema.Struct({
   fails: Schema.mutableKey(Schema.Number),
   warns: Schema.mutableKey(Schema.Number),
   cut: Schema.mutableKey(Schema.Number),
-  note: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  note: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The page config skips this check (`skip`). */
-  skipped: Schema.mutableKey(Schema.optionalKey(Schema.Literal(true)))
+  skipped: Schema.mutableKey(Schema.optional(Schema.Literal(true)))
 })
 export type PageCheck = typeof PageCheck.Type
 
@@ -219,9 +219,9 @@ export const PageResult = Schema.Struct({
   shots: Schema.mutableKey(Schema.mutable(Schema.Array(Shot))),
   errors: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Set when an `optional` page could not load: every check is n/a and the score is null. */
-  skipped: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  skipped: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Per-area sub-scores for this page. */
-  areas: Schema.mutableKey(Schema.optionalKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.NullOr(Schema.Number)))))
+  areas: Schema.mutableKey(Schema.optional(Schema.Record(Schema.String, Schema.mutableKey(Schema.NullOr(Schema.Number)))))
 })
 export type PageResult = typeof PageResult.Type
 

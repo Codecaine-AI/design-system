@@ -7,24 +7,20 @@
  * v4 keeps (z-index, widths, heights, padding) extend them. A key with no namespace fails the build.
  */
 import { cssName, darkVariant, GENERATED_NOTE, type Model, type TailwindEntry, tailwindEntries, TokenError } from "../build.ts";
-import { Schema } from "effect"
 
 /** A JavaScript expression in the generated module. */
-const Js = Schema.String
-type Js = typeof Js.Type
-// TODO(port:S-ALIAS) Section stays a TypeScript type: it uses the generic type `Map<string, Js>`.
+type Js = string;
 /** One theme section: key -> value expression, in output order. */
 type Section = Map<string, Js>;
 
-const Namespace = Schema.Struct({
+interface Namespace {
   /** v4 theme key prefix, e.g. "--background-color-". */
-  prefix: Schema.mutableKey(Schema.String),
+  prefix: string;
   /** v3 sections the key lands in. "extend.*" adds to v3's defaults; the others replace them. */
-  sections: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  sections: string[];
   /** Values go through the generated color() helper, so opacity modifiers work. */
-  color: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
-})
-type Namespace = typeof Namespace.Type
+  color?: boolean;
+}
 
 /** v4 namespace -> v3 sections. The first matching prefix wins, so longer prefixes come first. */
 const NAMESPACES: Namespace[] = [
@@ -99,7 +95,6 @@ const V4_BUILT_INS: Record<string, Array<[key: string, value: Js]>> = {
   transitionTimingFunction: [["DEFAULT", str("cubic-bezier(0.4, 0, 0.2, 1)")], ["linear", str("linear")]],
 };
 
-// TODO(port:S-STRUCT) Preset stays a TypeScript type: it uses the generic type `Map<string, Section>`.
 interface Preset {
   /** Section path ("colors", "extend.zIndex") -> its entries, in output order. */
   sections: Map<string, Section>;
@@ -113,7 +108,7 @@ function presetSections(model: Model): Preset {
   const sections = new Map<string, Section>(REPLACED.map((path) => [path, new Map()]));
   const shared = new Map<Section, string>();
   const sectionOf = (ns: Namespace): Section => {
-    const existing = sections.get(ns.sections[0]);
+    const existing = sections.get(ns.sections[0]!);
     if (existing && (ns.sections.length === 1 || shared.has(existing))) return existing;
     const section: Section = existing ?? new Map();
     if (ns.sections.length > 1) shared.set(section, camel(ns.prefix.slice(2, -1)));
@@ -145,8 +140,8 @@ function presetSections(model: Model): Preset {
       sectionOf(ns).set(key, ns.color ? colorOf(entry.value) : str(entry.value));
     } else if (entry.key.startsWith("--text-")) {
       const [size, companion, ...rest] = entry.key.slice("--text-".length).split("--");
-      if (companion === undefined) sizeOf(size).size = entry.value;
-      else if (Object.hasOwn(FONT_SIZE_COMPANIONS, companion) && !rest.length) sizeOf(size).options.push([FONT_SIZE_COMPANIONS[companion], entry.value]);
+      if (companion === undefined) sizeOf(size!).size = entry.value;
+      else if (Object.hasOwn(FONT_SIZE_COMPANIONS, companion) && !rest.length) sizeOf(size!).options.push([FONT_SIZE_COMPANIONS[companion]!, entry.value]);
       else unmapped.push(describe(entry));
     } else {
       unmapped.push(describe(entry));
@@ -188,7 +183,7 @@ function darkSelector(model: Model): string | null {
   if (!variant) return null;
   const match = /^@custom-variant dark \((.+)\);$/.exec(variant);
   if (!match) throw new Error(`Tailwind v3 preset: cannot read the dark selector from ${variant}`);
-  return match[1];
+  return match[1]!;
 }
 
 const keyOf = (key: string) => (/^[A-Za-z_$][\w$]*$/.test(key) ? key : str(key));

@@ -22,9 +22,9 @@ export const ColorPick = Schema.Struct({
   deltaE: Schema.mutableKey(Schema.NullOr(Schema.Number)),
   why: Schema.mutableKey(Schema.String),
   /** The row names a token but gets no ready replacement: approving it is a deliberate hand edit (a flagged host-contract row). */
-  handEdit: Schema.mutableKey(Schema.optionalKey(Schema.Literal(true))),
+  handEdit: Schema.mutableKey(Schema.optional(Schema.Literal(true))),
   /** The literal's alpha, kept on the token: color-mix(in srgb, var(--ds-x) N%, transparent), or a Tailwind /N modifier. */
-  keepAlpha: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+  keepAlpha: Schema.mutableKey(Schema.optional(Schema.Number))
 })
 export type ColorPick = typeof ColorPick.Type
 
@@ -100,7 +100,7 @@ const ROLE_MODIFIERS = new Set(["primary", "secondary", "muted", "accent", "dest
  */
 function propRoleFromName(name: string): PropRole {
   const w = words(name);
-  for (let i = w.length - 1; i >= 0; i--) if (ROLE_NOUNS[w[i]]) return ROLE_NOUNS[w[i]];
+  for (let i = w.length - 1; i >= 0; i--) if (ROLE_NOUNS[w[i]!]) return ROLE_NOUNS[w[i]!]!;
   return w.some((x) => ROLE_MODIFIERS.has(x)) ? "background" : null;
 }
 
@@ -124,7 +124,7 @@ interface Family {
   /** Structure fixes the token outright (`::selection`, `accent-color`): no ΔE cut-off, no guards. */
   definitive?: boolean;
   /** The next family to try when nothing here is close and compatible. */
-  fallback?: Family;
+  fallback?: Family | undefined;
   /** A generic property family: the wider ΔE cap, stricter for saturated literals. */
   strict?: boolean;
   /** The chain stops here (a scrim never falls back to an opaque surface). */
@@ -263,7 +263,7 @@ function toneStatus(data: TokenData, ctx: Context, literal: Rgba, theme: Theme):
   if (ctx.inCss || !ctx.selector) return null;
   const counts = new Map<string, number>();
   for (const m of ctx.selector.matchAll(/(?:^|[\s:!"'`])(?:bg|text|border(?:-[xytrblse])?|ring|outline|fill|stroke|from|via|to|divide)-([a-z]+)-(?:50|[1-9]00|950)(?![\w-])/g)) {
-    if (TONES[m[1]]) counts.set(m[1], (counts.get(m[1]) ?? 0) + 1);
+    if (TONES[m[1]!]) counts.set(m[1]!, (counts.get(m[1]!) ?? 0) + 1);
   }
   const page = data.page[theme];
   const lt = tintOf(literal, page);
@@ -271,7 +271,7 @@ function toneStatus(data: TokenData, ctx: Context, literal: Rgba, theme: Theme):
     if (n < 2) continue;
     const kind = TONES[hue];
     const solid = data.colors.get(`color.status.${kind}.solid`)?.[theme];
-    if (solid && lt.c > NEUTRAL_TINT && hueGap(lt.h, tintOf(solid, page).h) <= SAME_HUE_DEG) return kind;
+    if (solid && lt.c > NEUTRAL_TINT && hueGap(lt.h, tintOf(solid, page).h) <= SAME_HUE_DEG) return kind!;
   }
   return null;
 }
@@ -361,8 +361,8 @@ function decideFamily(data: TokenData, ctx: Context, role: PropRole, ringShadow:
     if (generic) chain.push(generic);
   }
   if (!chain.length) return null;
-  for (let i = 0; i < chain.length - 1; i++) if (!chain[i].terminal) chain[i].fallback = chain[i + 1];
-  return chain[0];
+  for (let i = 0; i < chain.length - 1; i++) if (!chain[i]!.terminal) chain[i]!.fallback = chain[i + 1];
+  return chain[0]!;
 }
 
 function nearestIn(data: TokenData, literal: Rgba, theme: Theme, paths: string[], penalty: (p: string) => number = () => 0) {
@@ -396,7 +396,7 @@ function compatible(literal: Rgba, token: Rgba, page: Rgba, de: number): boolean
   return Math.abs(lc - tc) <= SAME_CHROMA || Math.min(lc, tc) / Math.max(lc, tc) >= SAME_CHROMA_RATIO;
 }
 
-const Verdict = Schema.Union([Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(true)), path: Schema.mutableKey(Schema.String), de: Schema.mutableKey(Schema.Number), keepAlpha: Schema.mutableKey(Schema.optionalKey(Schema.Number)), note: Schema.mutableKey(Schema.String) }), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), reason: Schema.mutableKey(Schema.String) })])
+const Verdict = Schema.Union([Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(true)), path: Schema.mutableKey(Schema.String), de: Schema.mutableKey(Schema.Number), keepAlpha: Schema.mutableKey(Schema.optional(Schema.Number)), note: Schema.mutableKey(Schema.String) }), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), reason: Schema.mutableKey(Schema.String) })])
 type Verdict = typeof Verdict.Type
 
 /**
@@ -469,7 +469,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 export const Allow = Schema.Struct({
   appId: Schema.mutableKey(Schema.String),
   /** Root-relative path of the file the literal sits in. */
-  file: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  file: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type Allow = typeof Allow.Type
 
@@ -595,7 +595,7 @@ function contractPick(data: TokenData, literal: Rgba, ctx: Context, consumers?: 
         const roles = [...new Set(own.map((r) => asContract(r.role)))].sort().join(" and ");
         const more = own.length > 1 ? ` and ${own.length - 1} more` : "";
         const hover = which === "hover" && roles === "background" && data.colors.has("color.fill.hover") ? "; color.fill.hover is the hover fill" : "";
-        notes.push(`usage differs: the app reads ${name} only as ${article(which)} ${which} ${roles} (${own[0].at}${more}); the contract's ${alias.token} is a resting ${roles}${hover}`);
+        notes.push(`usage differs: the app reads ${name} only as ${article(which)} ${which} ${roles} (${own[0]!.at}${more}); the contract's ${alias.token} is a resting ${roles}${hover}`);
       }
     }
   }
@@ -613,7 +613,7 @@ const isHue = (p: string) => HUES.some((x) => p.startsWith(`color.${x}.`));
 
 const none = (why: string): ColorPick => ({ path: null, method: null, deltaE: null, why });
 
-export function pickColor(data: TokenData, literal: Rgba, ctx: Context, opts: Allow & { ringShadow?: boolean; consumers?: ConsumerIndex }): ColorPick {
+export function pickColor(data: TokenData, literal: Rgba, ctx: Context, opts: Allow & { ringShadow?: boolean; consumers?: ConsumerIndex | undefined }): ColorPick {
   if (literal.a <= INVISIBLE_ALPHA) return none(`transparent (alpha ${round2(literal.a)}): keep \`transparent\`, or drop the declaration`);
   // A mask reads only alpha, and an SVG filter's flood or light color is filter input: neither is a color anyone sees as a role.
   if (/^(?:-webkit-)?mask(?:-image|-border|-border-source)?$|^(?:Webkit)?[mM]ask(?:Image|Border|BorderSource)?$/.test(ctx.property ?? "")) return none("a mask: only its alpha counts, so no color token; keep it");

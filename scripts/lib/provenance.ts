@@ -50,7 +50,7 @@ export const GATED_FIELDS = [
 ] as const satisfies ReadonlyArray<readonly [keyof TreeState, string]>;
 
 /** The gated fields a recorded provenance does not match now (fields it does not record are not compared). */
-export function staleFields(recorded: Partial<TreeState>, now: TreeState): string[] {
+export function staleFields(recorded: { [K in keyof TreeState]?: TreeState[K] | undefined }, now: TreeState): string[] {
   return GATED_FIELDS.filter(([field]) => recorded[field] !== undefined && recorded[field] !== now[field]).map(([, label]) => label);
 }
 

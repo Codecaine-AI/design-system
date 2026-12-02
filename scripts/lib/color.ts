@@ -1,5 +1,3 @@
-import { Schema } from "effect"
-
 /**
  * Evaluates the resolved color values the build accepts (#rrggbb, #rrggbbaa, rgba(), transparent,
  * currentcolor excluded, color-mix() in srgb) to sRGB channels, the way a browser computes them.
@@ -7,13 +5,12 @@ import { Schema } from "effect"
  */
 
 /** sRGB channels 0-255 (unrounded) and alpha 0-1. */
-export const Rgba = Schema.Struct({
-  r: Schema.mutableKey(Schema.Number),
-  g: Schema.mutableKey(Schema.Number),
-  b: Schema.mutableKey(Schema.Number),
-  a: Schema.mutableKey(Schema.Number)
-})
-export type Rgba = typeof Rgba.Type
+export interface Rgba {
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+}
 
 /** Splits at top-level commas. */
 function splitArgs(text: string): string[] {
@@ -37,28 +34,28 @@ export function evaluateColor(value: string): Rgba {
   const s = value.trim();
   const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})?$/i.exec(s);
   if (hex) {
-    const [r, g, b] = [hex[1], hex[2], hex[3]].map((h) => Number.parseInt(h, 16));
-    return { r, g, b, a: hex[4] ? Number.parseInt(hex[4], 16) / 255 : 1 };
+    const [r, g, b] = [hex[1], hex[2], hex[3]].map((h) => Number.parseInt(h!, 16));
+    return { r: r!, g: g!, b: b!, a: hex[4] ? Number.parseInt(hex[4], 16) / 255 : 1 };
   }
   if (/^transparent$/i.test(s)) return { r: 0, g: 0, b: 0, a: 0 };
   const rgb = /^rgba?\((.*)\)$/i.exec(s);
   if (rgb) {
-    const [r, g, b, a = "1"] = splitArgs(rgb[1]);
+    const [r, g, b, a = "1"] = splitArgs(rgb[1]!);
     return { r: Number(r), g: Number(g), b: Number(b), a: Number(a) };
   }
   const mix = /^color-mix\((.*)\)$/i.exec(s);
   if (mix) {
-    const [space, first, second] = splitArgs(mix[1]);
-    if (!/^in\s+srgb$/i.test(space)) throw new Error(`cannot evaluate "${s}": only color-mix(in srgb, ...) is supported`);
+    const [space, first, second] = splitArgs(mix[1]!);
+    if (!/^in\s+srgb$/i.test(space!)) throw new Error(`cannot evaluate "${s}": only color-mix(in srgb, ...) is supported`);
     const parse = (arg: string): { color: Rgba; pct: number | null } => {
       const trailing = /^(.*\S)\s+(\d+(?:\.\d+)?)%$/.exec(arg);
       const leading = /^(\d+(?:\.\d+)?)%\s+(.*)$/.exec(arg);
-      if (trailing) return { color: evaluateColor(trailing[1]), pct: Number(trailing[2]) };
-      if (leading) return { color: evaluateColor(leading[2]), pct: Number(leading[1]) };
+      if (trailing) return { color: evaluateColor(trailing[1]!), pct: Number(trailing[2]) };
+      if (leading) return { color: evaluateColor(leading[2]!), pct: Number(leading[1]) };
       return { color: evaluateColor(arg), pct: null };
     };
-    const a = parse(first);
-    const b = parse(second);
+    const a = parse(first!);
+    const b = parse(second!);
     // CSS Color 5: missing percentages complete to 100; a sum under 100 scales alpha.
     const p1 = a.pct ?? (b.pct === null ? 50 : 100 - b.pct);
     const p2 = b.pct ?? 100 - p1;

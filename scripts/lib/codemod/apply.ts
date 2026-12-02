@@ -88,11 +88,11 @@ export function applyTable(table: Table, rootReal: string, opts: { dryRun?: bool
       }
       let text = lines[line - 1];
       for (const e of [...kept].reverse()) {
-        text = text.slice(0, e.pos) + e.row.replacement + text.slice(e.pos + e.row.literal.length);
+        text = text!.slice(0, e.pos) + e.row.replacement + text!.slice(e.pos + e.row.literal.length);
         result.applied.push(e.row);
       }
       if (text !== lines[line - 1]) {
-        lines[line - 1] = text;
+        lines[line - 1] = text!;
         changed = true;
       }
     }

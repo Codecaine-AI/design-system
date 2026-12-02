@@ -8,7 +8,6 @@
  */
 import { cssName, GENERATED_NOTE, type Model, PREFIX, TokenError, themeOrder, themeSelector } from "../build.ts";
 import { evaluateColor, rgbTriplet } from "./color.ts";
-import { Schema } from "effect"
 
 /**
  * How a host contract variable is written, by what its readers do with it:
@@ -16,32 +15,29 @@ import { Schema } from "effect"
  * - color: a whole color, read as var(--x)
  * - length: a dimension, read as var(--x)
  */
-export const HostFormat = Schema.Literals(["rgb", "color", "length"])
-export type HostFormat = typeof HostFormat.Type
+export type HostFormat = "rgb" | "color" | "length";
 
-export const HostAlias = Schema.Struct({
+export interface HostAlias {
   /** The variable, without "--": "background", "trace-user". */
-  name: Schema.mutableKey(Schema.String),
+  name: string;
   /** The token it reads. */
-  token: Schema.mutableKey(Schema.String),
-  format: Schema.mutableKey(HostFormat),
+  token: string;
+  format: HostFormat;
   /**
    * A color its readers paint as a solid surface, such as viewer-ui's sticky line-number gutter, which
    * code scrolls under. The build fails when the token is translucent in any theme. Triplets are always opaque.
    */
-  opaque: Schema.mutableKey(Schema.optionalKey(Schema.Literal(true))),
+  opaque?: true;
   /**
    * shadcn names: what the contract's readers (viewer-ui, viewer-shell, prompt-kit, annotations) paint
    * with it, from their classes and var() reads: `--primary` is ink read as a fill, a border and text,
    * `--primary-foreground` the page color read as text. The codemod seeds an app's own root or theme
    * definition of the name from `token`, and flags an app that reads it in another role.
    */
-  reads: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.suspend(() => HostRead)))))
-})
-export type HostAlias = typeof HostAlias.Type
+  reads?: HostRead[];
+}
 
-export const HostRead = Schema.Literals(["background", "text", "border"])
-export type HostRead = typeof HostRead.Type
+export type HostRead = "background" | "text" | "border";
 
 const rgb = (name: string, token: string): HostAlias => ({ name, token, format: "rgb" });
 const shadcn = (name: string, token: string, ...reads: HostRead[]): HostAlias => ({ name, token, format: "rgb", reads });
@@ -160,14 +156,14 @@ function checkContract(model: Model): void {
     for (const alias of aliases) {
       if (seen.has(alias.name)) problems.push(`host contract: --${alias.name} is listed twice`);
       seen.add(alias.name);
-      const themed = model.theme[model.themes[0]].get(alias.token);
+      const themed = model.theme[model.themes[0]!]!.get(alias.token);
       const token = themed ?? model.base.get(alias.token);
       if (!token) problems.push(`host contract: --${alias.name} reads ${alias.token}, which is not a token`);
       else if (alias.format === "length" ? token.type !== "dimension" || themed : token.type !== "color" || !themed) {
         problems.push(`host contract: --${alias.name} needs a ${alias.format === "length" ? "base dimension" : "theme color"}, but ${alias.token} is a ${themed ? "theme" : "base"} ${token.type}`);
       } else if (alias.opaque) {
         for (const theme of model.themes) {
-          const value = String(model.resolved.theme[theme].get(alias.token));
+          const value = String(model.resolved.theme[theme]!.get(alias.token));
           let alpha: number;
           try {
             alpha = evaluateColor(value).a;
@@ -186,7 +182,7 @@ function checkContract(model: Model): void {
 }
 
 /** dist/css/host-contract.css (`first` = the default theme) or host-contract-dark-first.css (`first` = "dark"). */
-export function renderHostContractCss(model: Model, first: string = model.themes[0]): string {
+export function renderHostContractCss(model: Model, first: string = model.themes[0]!): string {
   checkContract(model);
   const order = themeOrder(model, first);
   const rgbTokens = [...new Set(HOST_CONTRACT.flatMap(({ aliases }) => aliases.filter((a) => a.format === "rgb").map((a) => a.token)))];
@@ -219,7 +215,7 @@ export function renderHostContractCss(model: Model, first: string = model.themes
   for (const theme of order) {
     lines.push(`  /* ${theme} triplets */`);
     for (const token of rgbTokens) {
-      const value = model.resolved.theme[theme].get(token)!;
+      const value = model.resolved.theme[theme]!.get(token)!;
       let triplet: string;
       try {
         triplet = rgbTriplet(String(value));

@@ -39,7 +39,7 @@ export const FaceStatus = Schema.Struct({
   /** FontFace.status: "unloaded", "loading", "loaded" or "error". */
   status: Schema.mutableKey(Schema.String),
   /** FontFace.unicodeRange; absent reads as the whole range (U+0-10FFFF). */
-  unicodeRange: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  unicodeRange: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type FaceStatus = typeof FaceStatus.Type
 
@@ -59,7 +59,7 @@ export const FontRule = Schema.Struct({
    */
   active: Schema.mutableKey(Schema.Boolean),
   /** The unicode-range descriptor; absent or empty reads as the whole range. */
-  unicodeRange: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  unicodeRange: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type FontRule = typeof FontRule.Type
 
@@ -85,7 +85,7 @@ export const FontSourceVerdict = Schema.Struct({
   ok: Schema.mutableKey(Schema.Boolean),
   /** "the package's fonts/", "a copy of a package font", or why it does not count. */
   how: Schema.mutableKey(Schema.String),
-  path: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  path: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type FontSourceVerdict = typeof FontSourceVerdict.Type
 
@@ -126,9 +126,9 @@ export function forcedLoad(family: string, reading: Pick<FontReading, "before" |
 }
 
 export const ReadFontsOptions = Schema.Struct({
-  families: Schema.mutableKey(Schema.optionalKey(Schema.Array(Schema.String))),
+  families: Schema.mutableKey(Schema.optional(Schema.Array(Schema.String))),
   /** fontProbeSelectors(verify): text elements whose computed font-family can show IBM Plex Mono renders. */
-  textProbes: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String))))
+  textProbes: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String))))
 })
 export type ReadFontsOptions = typeof ReadFontsOptions.Type
 
@@ -300,7 +300,7 @@ export function canonicalRange(descriptor: string | undefined): string | null {
 const Descriptors = Schema.Struct({
   weight: Schema.mutableKey(Schema.String),
   style: Schema.mutableKey(Schema.String),
-  unicodeRange: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  unicodeRange: Schema.mutableKey(Schema.optional(Schema.String))
 })
 type Descriptors = typeof Descriptors.Type
 

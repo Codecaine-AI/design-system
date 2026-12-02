@@ -65,10 +65,10 @@ const EMPTY_SEGMENT_OR_BACKSLASH = /\/\/|\\/;
  */
 function requestPath(target: string): string | null {
   const raw = target.split(/[?#]/, 1)[0];
-  if (!raw.startsWith("/") || EMPTY_SEGMENT_OR_BACKSLASH.test(raw)) return null;
+  if (!raw!.startsWith("/") || EMPTY_SEGMENT_OR_BACKSLASH.test(raw!)) return null;
   let decoded: string;
   try {
-    decoded = decodeURIComponent(raw);
+    decoded = decodeURIComponent(raw!);
   } catch {
     return null;
   }

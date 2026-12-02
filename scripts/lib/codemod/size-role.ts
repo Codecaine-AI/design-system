@@ -17,13 +17,13 @@ export const Pick = Schema.Struct({
   deltaE: Schema.mutableKey(Schema.NullOr(Schema.Number)),
   why: Schema.mutableKey(Schema.String),
   /** CSS value that replaces the literal; default `var(<path>)`. */
-  css: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  css: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Tailwind class that replaces the literal (class slot). */
-  utility: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String))),
+  utility: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.String))),
   /** Color picks: the literal's alpha, kept on the token. */
-  keepAlpha: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  keepAlpha: Schema.mutableKey(Schema.optional(Schema.Number)),
   /** Names a token but offers no ready replacement: approving the row is a deliberate hand edit. */
-  handEdit: Schema.mutableKey(Schema.optionalKey(Schema.Literal(true)))
+  handEdit: Schema.mutableKey(Schema.optional(Schema.Literal(true)))
 })
 export type Pick = typeof Pick.Type
 
@@ -52,7 +52,7 @@ export function pickFontSize(data: TokenData, value: string, ctx: Context): Pick
     const fits = exact.filter(([p]) => (mono ? p === "font.size.code" : p !== "font.size.code"));
     const nonDeprecated = exact.filter(([p]) => !DEPRECATED_BASE.has(p));
     const pool = fits.length ? fits : nonDeprecated.length ? nonDeprecated : exact;
-    const path = (pool.find(([p]) => !LABEL_SIZES.has(p) && !DEPRECATED_BASE.has(p)) ?? pool[0])[0];
+    const path = (pool.find(([p]) => !LABEL_SIZES.has(p) && !DEPRECATED_BASE.has(p)) ?? pool[0])![0];
     return { path, method: "role", deltaE: null, why: `font size ${value}${exact.length > 1 ? (mono ? " in code" : " in UI text") : ""}` };
   }
   const near = scale
@@ -139,7 +139,7 @@ function modAlpha(mod: string | undefined): number {
   if (!mod) return 1;
   const bracket = mod.match(/^\/\[(.+)\]$/);
   if (!bracket) return Number(mod.slice(1)) / 100;
-  const v = bracket[1].trim();
+  const v = bracket[1]!.trim();
   return v.endsWith("%") ? Number(v.slice(0, -1)) / 100 : Number(v);
 }
 
@@ -147,14 +147,14 @@ function modAlpha(mod: string | undefined): number {
  * Splits a class (variants already stripped) into root, value, opacity modifier and the important
  * flag (`!bg-[#fff]` or v4's `bg-[#fff]!`).
  */
-export function parseClass(raw: string): { neg: boolean; root: string; value: string; mod?: string; palette: boolean; important: { lead: boolean; trail: boolean } } | null {
+export function parseClass(raw: string): { neg: boolean; root: string; value: string; mod?: string | undefined; palette: boolean; important: { lead: boolean; trail: boolean } } | null {
   const important = { lead: raw.startsWith("!"), trail: raw.endsWith("!") };
   const cls = raw.replace(/^!|!$/g, "");
   const m = cls.match(/^(-?)([a-z][a-z0-9-]*?)-(\[(.+?)\]|\((--[\w-]+)\))(\/(?:\d{1,3}|\[[^\]]+\]))?$/);
-  if (m) return { neg: m[1] === "-", root: m[2], value: (m[4] ?? m[5]).replace(/_/g, " "), mod: m[6], palette: false, important };
+  if (m) return { neg: m[1] === "-", root: m[2]!, value: (m[4] ?? m[5])!.replace(/_/g, " "), mod: m[6], palette: false, important };
   const p = cls.match(/^(.+?)(\/(?:\d{1,3}|\[[^\]]+\]))?$/);
-  const hs = p?.[1].match(HUE_STEP);
-  if (p && hs) return { neg: false, root: hs[1], value: hs[2], mod: p[2], palette: true, important };
+  const hs = p?.[1]!.match(HUE_STEP);
+  if (p && hs) return { neg: false, root: hs[1]!, value: hs[2]!, mod: p[2], palette: true, important };
   return null;
 }
 
@@ -175,13 +175,13 @@ export type TailwindTarget = typeof TailwindTarget.Type
 export const ClassOptions = Schema.Struct({
   appId: Schema.mutableKey(Schema.String),
   /** Root-relative path of the file (token guards). */
-  file: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  file: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The Tailwind that compiles the class: v3 hosts get only utilities their preset generates; UnoCSS hosts get none. */
-  tailwind: Schema.mutableKey(Schema.optionalKey(TailwindTarget))
+  tailwind: Schema.mutableKey(Schema.optional(TailwindTarget))
 })
 export type ClassOptions = typeof ClassOptions.Type
 
-export function pickClass(data: TokenData, cls: string, ctx: Context, opts: ClassOptions): Pick & { root?: string } {
+export function pickClass(data: TokenData, cls: string, ctx: Context, opts: ClassOptions): Pick & { root?: string | undefined } {
   if (opts.tailwind === "uno") {
     const would = pickClassBody(data, cls, ctx, { ...opts, tailwind: "v4" });
     const hint = would.utility ? `; under Tailwind v4 it would be ${would.utility}` : "";
@@ -230,7 +230,7 @@ function v3Generates(data: TokenData, root: string, utility: string, color: bool
     // v3 takes an opacity modifier only from its opacity scale, or in brackets.
     const mod = key.match(/\/(\d{1,3}|\[[^\]]+\])$/);
     if (mod) {
-      if (!mod[1].startsWith("[") && !data.v3.opacity?.has(mod[1])) return false;
+      if (!mod[1]!.startsWith("[") && !data.v3.opacity?.has(mod[1]!)) return false;
       key = key.slice(0, -mod[0].length);
     }
   }
@@ -283,7 +283,7 @@ function pickClassBody(data: TokenData, cls: string, ctx: Context, opts: ClassOp
     if (root === "font") {
       const weight = Object.entries(data.base).find(([p, w]) => p.startsWith("font.weight.") && String(w) === v);
       if (weight) return { path: weight[0], method: "role", deltaE: null, why: `font weight ${v}`, utility: themeUtility(data, "--font-weight-", "font", weight[0]), root };
-      const p = pickFamily(v.split(",")[0]);
+      const p = pickFamily(v.split(",")[0]!);
       return { ...p, utility: p.path ? themeUtility(data, "--font-", "font", p.path) : null, root };
     }
     const prefix = root === "leading" ? "line-height." : "letter-spacing.";
@@ -301,7 +301,7 @@ function pickClassBody(data: TokenData, cls: string, ctx: Context, opts: ClassOp
   }
   if (root === "aspect" && /^\d+\s*\/\s*\d+$/.test(value)) {
     const [w, h] = value.split("/").map((x) => Number(x.trim()));
-    const named = w === h ? "aspect-square" : w * 9 === h * 16 ? "aspect-video" : null;
+    const named = w === h ? "aspect-square" : w! * 9 === h! * 16 ? "aspect-video" : null;
     if (named) return { path: null, method: "role", deltaE: null, why: `ratio ${value}: ${named}`, utility: named, root };
     if (opts.tailwind === "v3") return { ...none(`ratio ${value}: Tailwind v3 has only aspect-square and aspect-video; keep the arbitrary value`), root };
     return { path: null, method: "role", deltaE: null, why: "ratio: Tailwind v4 takes it without brackets", utility: `aspect-${value.replace(/\s+/g, "")}`, root };

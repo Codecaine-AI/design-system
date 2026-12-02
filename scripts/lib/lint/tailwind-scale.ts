@@ -92,7 +92,7 @@ function matchAll(text: string, accept: (index: number, s: Scale) => boolean, of
   for (const s of SCALES) {
     for (const m of text.matchAll(s.re)) {
       const index = m.index! + (m[0].startsWith("!") ? 1 : 0);
-      if (accept(index, s)) hits.push({ className: m[1], scale: s.scale, index: offset + index });
+      if (accept(index, s)) hits.push({ className: m[1]!, scale: s.scale, index: offset + index });
     }
   }
   return hits;
@@ -118,8 +118,8 @@ function inJsStrings(src: string, ctx: ClassContexts, offset = 0): TwHit[] {
 function inApply(text: string, offset = 0): TwHit[] {
   const hits: TwHit[] = [];
   for (const m of text.matchAll(/@apply\s+([^;{}]+)/g)) {
-    const start = m.index! + m[0].length - m[1].length;
-    hits.push(...matchAll(m[1], () => true, offset + start));
+    const start = m.index! + m[0].length - m[1]!.length;
+    hits.push(...matchAll(m[1]!, () => true, offset + start));
   }
   return hits;
 }
@@ -133,8 +133,8 @@ export function findDefaultScaleClasses(src: string, kind: FileKind): TwHit[] {
     const ctx = classContexts(src, kind);
     const text = stripHtml(src);
     for (const [start, end] of htmlClassAttrSpans(text)) hits.push(...matchAll(text.slice(start, end), () => true, start));
-    for (const m of text.matchAll(/(<script\b[^>]*>)([\s\S]*?)<\/script>/gi)) hits.push(...inJsStrings(m[2], ctx, m.index! + m[1].length));
-    for (const m of text.matchAll(/(<style\b[^>]*>)([\s\S]*?)<\/style>/gi)) hits.push(...inApply(m[2], m.index! + m[1].length));
+    for (const m of text.matchAll(/(<script\b[^>]*>)([\s\S]*?)<\/script>/gi)) hits.push(...inJsStrings(m[2]!, ctx, m.index! + m[1]!.length));
+    for (const m of text.matchAll(/(<style\b[^>]*>)([\s\S]*?)<\/style>/gi)) hits.push(...inApply(m[2]!, m.index! + m[1]!.length));
   }
   return hits.sort((a, b) => a.index - b.index);
 }

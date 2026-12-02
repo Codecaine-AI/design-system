@@ -135,9 +135,9 @@ export function tokensCss(): TokensCss {
 
 /** An element in a cascade: the root element, and its data-theme attribute or one class. */
 export const El = Schema.Struct({
-  root: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
-  theme: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  className: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  root: Schema.mutableKey(Schema.optional(Schema.Boolean)),
+  theme: Schema.mutableKey(Schema.optional(Schema.String)),
+  className: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type El = typeof El.Type
 

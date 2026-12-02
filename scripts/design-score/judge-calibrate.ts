@@ -36,15 +36,15 @@ export const CalibrationItem = Schema.Struct({
   kind: Schema.mutableKey(Schema.Literals(["still", "motion"])),
   split: Schema.mutableKey(Schema.Literals(["tune", "held-out"])),
   good: Schema.mutableKey(Schema.Literals([1, 2])),
-  poster: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  clip: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  poster: Schema.mutableKey(Schema.optional(Schema.String)),
+  clip: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Poster pixels: the top of the answer bar, and the first row kept. */
   barTop: Schema.mutableKey(Schema.Number),
-  top: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
-  frames: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
-  windows: Schema.mutableKey(Schema.optionalKey(Schema.Record(Schema.Literals(["1", "2"]), Schema.mutableKey(Schema.mutable(Schema.Tuple([Schema.Number, Schema.Number])))))),
-  layout: Schema.mutableKey(Schema.optionalKey(Schema.Literal("same"))),
-  visible: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
+  top: Schema.mutableKey(Schema.optional(Schema.Number)),
+  frames: Schema.mutableKey(Schema.optional(Schema.Number)),
+  windows: Schema.mutableKey(Schema.optional(Schema.Record(Schema.Literals(["1", "2"]), Schema.mutableKey(Schema.mutable(Schema.Tuple([Schema.Number, Schema.Number])))))),
+  layout: Schema.mutableKey(Schema.optional(Schema.Literal("same"))),
+  visible: Schema.mutableKey(Schema.optional(Schema.Boolean)),
   rules: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   differs: Schema.mutableKey(Schema.String)
 })

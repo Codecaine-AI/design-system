@@ -20,11 +20,11 @@ export function isLoopbackAddress(host: string): boolean {
 
 export const Connection = Schema.Struct({
   pid: Schema.mutableKey(Schema.Number),
-  command: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  command: Schema.mutableKey(Schema.optional(Schema.String)),
   proto: Schema.mutableKey(Schema.String),
   local: Schema.mutableKey(Schema.Struct({ host: Schema.mutableKey(Schema.String), port: Schema.mutableKey(Schema.Number) })),
-  remote: Schema.mutableKey(Schema.optionalKey(Schema.Struct({ host: Schema.mutableKey(Schema.String), port: Schema.mutableKey(Schema.Number) }))),
-  state: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  remote: Schema.mutableKey(Schema.optional(Schema.Struct({ host: Schema.mutableKey(Schema.String), port: Schema.mutableKey(Schema.Number) }))),
+  state: Schema.mutableKey(Schema.optional(Schema.String)),
   raw: Schema.mutableKey(Schema.String)
 })
 export type Connection = typeof Connection.Type

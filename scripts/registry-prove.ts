@@ -68,9 +68,9 @@ export const RouteResult = Schema.Struct({
   theme: Schema.mutableKey(Schema.String),
   url: Schema.mutableKey(Schema.String),
   ok: Schema.mutableKey(Schema.Boolean),
-  error: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  error: Schema.mutableKey(Schema.optional(Schema.String)),
   consoleErrors: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
-  probes: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.Struct({ selector: Schema.mutableKey(Schema.String), property: Schema.mutableKey(Schema.String), token: Schema.mutableKey(Schema.String), found: Schema.mutableKey(Schema.Boolean), matches: Schema.mutableKey(Schema.Number), value: Schema.mutableKey(Schema.NullOr(Schema.String)) })))))
+  probes: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.Struct({ selector: Schema.mutableKey(Schema.String), property: Schema.mutableKey(Schema.String), token: Schema.mutableKey(Schema.String), found: Schema.mutableKey(Schema.Boolean), matches: Schema.mutableKey(Schema.Number), value: Schema.mutableKey(Schema.NullOr(Schema.String)) })))))
 })
 export type RouteResult = typeof RouteResult.Type
 
@@ -79,27 +79,27 @@ export const ProofResult = Schema.Struct({
   date: Schema.mutableKey(Schema.String),
   root: Schema.mutableKey(Schema.String),
   method: Schema.mutableKey(Schema.String),
-  baseUrl: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  baseUrl: Schema.mutableKey(Schema.optional(Schema.String)),
   startedPorts: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Number))),
   env: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   routes: Schema.mutableKey(Schema.mutable(Schema.Array(RouteResult))),
   blockedRequests: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Distinct origins the guard blocked, with counts (e.g. "http://127.0.0.1:47022": 18). */
-  blockedTargets: Schema.mutableKey(Schema.optionalKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Number)))),
+  blockedTargets: Schema.mutableKey(Schema.optional(Schema.Record(Schema.String, Schema.mutableKey(Schema.Number)))),
   /** The runner's isolation violations: connections that left the run, owner ports listened on, failed samples. */
   foreign: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Distinct sockets the runner's egress sampling saw. */
   connectionsSeen: Schema.mutableKey(Schema.Number),
   /** Egress sampling: samples taken and failures (any failure, or no sample, leaves the proof inconclusive). */
-  egress: Schema.mutableKey(Schema.optionalKey(Schema.Struct({ samples: Schema.mutableKey(Schema.Number), failures: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) }))),
+  egress: Schema.mutableKey(Schema.optional(Schema.Struct({ samples: Schema.mutableKey(Schema.Number), failures: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) }))),
   /** Why the proof is inconclusive (egress unobserved), when it is. */
-  inconclusive: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  inconclusive: Schema.mutableKey(Schema.optional(Schema.String)),
   /** What the probe check covers: each probe selector matches exactly one element; computed values are not compared (verify:apps does). */
-  probeCheck: Schema.mutableKey(Schema.optionalKey(Schema.Literal("selectors only"))),
+  probeCheck: Schema.mutableKey(Schema.optional(Schema.Literal("selectors only"))),
   stoppedClean: Schema.mutableKey(Schema.Boolean),
-  stopError: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  stopError: Schema.mutableKey(Schema.optional(Schema.String)),
   /** `.git` entries of the app's checkouts that changed while it ran (the proof then fails). */
-  gitChanged: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
+  gitChanged: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
   proven: Schema.mutableKey(Schema.Boolean)
 })
 export type ProofResult = typeof ProofResult.Type

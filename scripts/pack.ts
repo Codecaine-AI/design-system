@@ -102,9 +102,9 @@ function field(bytes: Uint8Array, start: number, length: number): string {
 
 /** A numeric header field: octal text, or GNU base-256 when the high bit of the first byte is set. */
 function numeric(bytes: Uint8Array, start: number, length: number): number {
-  if (bytes[start] & 0x80) {
-    let value = bytes[start] & 0x7f;
-    for (let i = start + 1; i < start + length; i++) value = value * 256 + bytes[i];
+  if (bytes[start]! & 0x80) {
+    let value = bytes[start]! & 0x7f;
+    for (let i = start + 1; i < start + length; i++) value = value * 256 + bytes[i]!;
     return value;
   }
   const text = field(bytes, start, length).trim();
@@ -114,7 +114,7 @@ function numeric(bytes: Uint8Array, start: number, length: number): number {
 /** The header checksum: the byte sum with the checksum field itself counted as eight spaces. */
 function checksumOk(header: Uint8Array): boolean {
   let sum = 0;
-  for (let i = 0; i < BLOCK; i++) sum += i >= 148 && i < 156 ? 0x20 : header[i];
+  for (let i = 0; i < BLOCK; i++) sum += (i >= 148 && i < 156 ? 0x20 : header[i])!;
   return sum === numeric(header, 148, 8);
 }
 
@@ -145,7 +145,7 @@ export function readTar(tar: Uint8Array): Map<string, Uint8Array> {
     const header = tar.subarray(offset, offset + BLOCK);
     if (header.every((byte) => byte === 0)) break; // end-of-archive marker
     if (!checksumOk(header)) throw new Error(`bad tar header checksum at byte ${offset}`);
-    const type = header[156] === 0 ? "0" : String.fromCharCode(header[156]);
+    const type = header[156] === 0 ? "0" : String.fromCharCode(header[156]!);
     const paxSize = pax?.get("size"); // set only for the entry after an "x" header
     const size = paxSize !== undefined ? Number(paxSize) : numeric(header, 124, 12);
     const start = offset + BLOCK;
@@ -233,8 +233,8 @@ export function tgzProblems(files: Map<string, Uint8Array>): string[] {
     const refs = [...utf8.decode(fontsCss).matchAll(/url\(\s*(["']?)([^"')]+)\1\s*\)/g)].map((m) => m[2]);
     if (!refs.length) problems.push(`${FONTS_CSS_ENTRY} references no font files`);
     for (const ref of refs) {
-      const path = posix.normalize(posix.join(posix.dirname(FONTS_CSS_ENTRY), ref));
-      if (/^[a-z][a-z0-9+.-]*:/i.test(ref) || !path.startsWith(TGZ_ROOT)) problems.push(`${FONTS_CSS_ENTRY} references ${ref}, outside the package`);
+      const path = posix.normalize(posix.join(posix.dirname(FONTS_CSS_ENTRY), ref!));
+      if (/^[a-z][a-z0-9+.-]*:/i.test(ref!) || !path.startsWith(TGZ_ROOT)) problems.push(`${FONTS_CSS_ENTRY} references ${ref}, outside the package`);
       else if (!files.has(path)) problems.push(`missing ${path} (referenced by ${FONTS_CSS_ENTRY})`);
     }
   }
@@ -276,15 +276,15 @@ export function defaultOutDir(env: NodeJS.ProcessEnv = process.env): string {
 
 export const PackOptions = Schema.Struct({
   /** Destination folder; created when missing. Default: defaultOutDir(). */
-  out: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  out: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The design-system checkout to pack. Default: the one this script runs from. */
-  root: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  root: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The owner's tree; tests pass a temp dir. Default OWNER_TREE. */
-  ownerTree: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  ownerTree: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The real home (its ~/.nvm is where npm and node may live); tests pass a temp dir. Default realHome(). */
-  home: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  home: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The PATH npm and node are resolved through. Default process.env.PATH. */
-  pathEnv: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  pathEnv: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type PackOptions = typeof PackOptions.Type
 
@@ -384,7 +384,7 @@ export function npmCommand(npm: ResolvedTool, node: ResolvedTool): { argv: strin
  * vendoring flow); a checkout outside it (the rollout mirror) is refused any destination in the owner's
  * tree, directly or through a symlink, case variant or firmlink spelling. Throws UnsafePathError.
  */
-export function packOutput(dest: string, opts: { root?: string; ownerTree?: string } = {}): string {
+export function packOutput(dest: string, opts: { root?: string; ownerTree?: string | undefined } = {}): string {
   const ownerTree = opts.ownerTree ?? OWNER_TREE;
   const ownerCheckout = isWithin(opts.root ?? ROOT, ownerTree);
   return safeOutputPath(dest, { label: "pack --out", ownerTree, ...(ownerCheckout ? { root: ownerTree } : {}) });
@@ -477,7 +477,7 @@ export async function pack(opts: PackOptions = {}): Promise<PackResult> {
 }
 
 /** Runs `npm pack` from the package root into `dest`, inside the sandbox (packPolicy). Returns the path of the tgz it wrote. */
-function npmPack(root: string, dest: string, base: string, tools: { npm: ResolvedTool; node: ResolvedTool; home: string; ownerTree?: string }): string {
+function npmPack(root: string, dest: string, base: string, tools: { npm: ResolvedTool; node: ResolvedTool; home: string; ownerTree?: string | undefined }): string {
   const { argv, path } = npmCommand(tools.npm, tools.node);
   const env = npmEnv(process.env, base, path);
   let command: string[];
@@ -568,7 +568,7 @@ export function parseArgs(argv: string[]): PackOptions {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--out" && argv[i + 1] !== undefined) opts.out = argv[++i];
-    else if (arg.startsWith("--out=")) opts.out = arg.slice("--out=".length);
+    else if (arg!.startsWith("--out=")) opts.out = arg!.slice("--out=".length);
     else throw new PackError(`design-system: unknown or incomplete argument "${arg}"\n${USAGE}`);
     if (!opts.out) throw new PackError(`design-system: --out needs a folder\n${USAGE}`);
   }

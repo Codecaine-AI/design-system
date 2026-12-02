@@ -64,7 +64,7 @@ export const AppScope = Schema.Struct({
   /** Inside `writable`, never writable: other repositories' checkouts nested there, git dirs inside --root. */
   readOnly: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Set when a dir of the app is in no checkout inside --root: the folder used instead. */
-  fallback: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  fallback: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type AppScope = typeof AppScope.Type
 

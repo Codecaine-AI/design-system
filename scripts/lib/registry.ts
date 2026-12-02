@@ -54,7 +54,7 @@ export const ScanSpec = Schema.Struct({
   /** Passed to scan-literals as --exclude. */
   exclude: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Passed to scan-literals as --ext (for example "+md"). */
-  ext: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  ext: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type ScanSpec = typeof ScanSpec.Type
 
@@ -63,31 +63,31 @@ export const RouteSpec = Schema.Struct({
   /** URL path (browser/static) or a named window/view (electron). */
   path: Schema.mutableKey(Schema.String),
   /** Themes to capture; defaults to the app's theme rule (light+dark, or dark only for dark-first). */
-  themes: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.Literals(["light", "dark"]))))),
-  viewport: Schema.mutableKey(Schema.optionalKey(Schema.Struct({ width: Schema.mutableKey(Schema.Number), height: Schema.mutableKey(Schema.Number) }))),
+  themes: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.Literals(["light", "dark"]))))),
+  viewport: Schema.mutableKey(Schema.optional(Schema.Struct({ width: Schema.mutableKey(Schema.Number), height: Schema.mutableKey(Schema.Number) }))),
   /** CSS selector that must be visible before capture. */
-  waitFor: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  waitFor: Schema.mutableKey(Schema.optional(Schema.String)),
   /**
    * Navigation/view-only steps to reach the state (click a tab, open a panel). Never submit, save, delete, sync or send.
    * `check` and `uncheck` set a checkbox or switch (an input, or an element with role checkbox or switch and
    * aria-checked) to that state, the way Playwright's setChecked does: a no-op when it is already there.
    */
-  steps: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.Struct({ action: Schema.mutableKey(Schema.suspend(() => StepAction)), target: Schema.mutableKey(Schema.optionalKey(Schema.String)), value: Schema.mutableKey(Schema.optionalKey(Schema.Union([Schema.String, Schema.Number]))) }))))),
+  steps: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.Struct({ action: Schema.mutableKey(Schema.suspend(() => StepAction)), target: Schema.mutableKey(Schema.optional(Schema.String)), value: Schema.mutableKey(Schema.optional(Schema.Union([Schema.String, Schema.Number]))) }))))),
   /**
    * Why this route's light visits skip verify.lightSteps: a page without the theme control (a playground
    * that draws both themes itself). Set only with verify.lightSteps.
    */
-  skipLightSteps: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  skipLightSteps: Schema.mutableKey(Schema.optional(Schema.String)),
   /** CSS selectors whose boxes are masked in diffs. */
-  masks: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
+  masks: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
   /** false = captured but never fails a pixel gate. Requires a reason. */
-  gating: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
-  reason: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  gating: Schema.mutableKey(Schema.optional(Schema.Boolean)),
+  reason: Schema.mutableKey(Schema.optional(Schema.String)),
   /**
    * true: the route looks different in dark. `snapshot:diff --exact` fails a gating route whose dark shot
    * in the judged set (B) is byte-identical to its light shot. Otherwise identical shots are only a warning.
    */
-  darkDiffers: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
+  darkDiffers: Schema.mutableKey(Schema.optional(Schema.Boolean))
 })
 export type RouteSpec = typeof RouteSpec.Type
 
@@ -131,12 +131,12 @@ export const RunProfile = Schema.Struct({
   /** Named ports the run assigns; the runner substitutes {port:<name>} in commands. */
   ports: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Number))),
   /** Local ports the app may contact besides its own (none by default). */
-  allowedLocalPorts: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.Number)))),
+  allowedLocalPorts: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.Number)))),
   proof: Schema.mutableKey(Schema.Struct({
   status: Schema.mutableKey(Schema.Literals(["proven", "unproven"])),
   /** How the profile was shown not to reach the owner's services (docs service :4820, kernel :4840, real data). */
   method: Schema.mutableKey(Schema.String),
-  date: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  date: Schema.mutableKey(Schema.optional(Schema.String))
 }))
 })
 export type RunProfile = typeof RunProfile.Type
@@ -144,28 +144,28 @@ export type RunProfile = typeof RunProfile.Type
 export const RunSpec = Schema.Struct({
   mode: Schema.mutableKey(RunMode),
   /** Required when mode is "none". */
-  reason: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  reason: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Working directory for start, workspace-relative. */
-  cwd: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  cwd: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The dev server's web root (Vite `root`), workspace-relative, when it differs from cwd. Served `/src/...` URLs map under it. Default: cwd. */
-  serveRoot: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  serveRoot: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Command that serves the app; may use {port:<name>} and {tmp}. */
-  start: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  start: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Regex with one capture group that reads the bound URL or port from server output. */
-  readyPattern: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  readyPattern: Schema.mutableKey(Schema.optional(Schema.String)),
   /** electron: path of the built main entry, workspace-relative, and the build command that produces it. */
-  electron: Schema.mutableKey(Schema.optionalKey(Schema.Struct({ build: Schema.mutableKey(Schema.String), main: Schema.mutableKey(Schema.String) }))),
+  electron: Schema.mutableKey(Schema.optional(Schema.Struct({ build: Schema.mutableKey(Schema.String), main: Schema.mutableKey(Schema.String) }))),
   /** static: directory to serve after `commands.build`, workspace-relative. */
-  staticDir: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  staticDir: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type RunSpec = typeof RunSpec.Type
 
 export const Commands = Schema.Struct({
   /** Every command runs from `cwd` (workspace-relative), with run.env sourced and the run profile applied. */
   cwd: Schema.mutableKey(Schema.String),
-  install: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  build: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  typecheck: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  install: Schema.mutableKey(Schema.optional(Schema.String)),
+  build: Schema.mutableKey(Schema.optional(Schema.String)),
+  typecheck: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type Commands = typeof Commands.Type
 
@@ -173,30 +173,30 @@ export const TestSpec = Schema.Struct({
   /** Commands that are safe to run under the run profile. */
   safe: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Struct({ cmd: Schema.mutableKey(Schema.String), cwd: Schema.mutableKey(Schema.String) })))),
   /** Commands that must not run, with the reason. */
-  unsafe: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.Struct({ cmd: Schema.mutableKey(Schema.String), reason: Schema.mutableKey(Schema.String) }))))),
+  unsafe: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.Struct({ cmd: Schema.mutableKey(Schema.String), reason: Schema.mutableKey(Schema.String) }))))),
   /**
    * What `bun run test:apps` recorded for each command, keyed by its label: "tests.safe[<i>]",
    * "commands.typecheck", "commands.build". test:apps fails a later run on a failure the baseline does
    * not list. Recorded only from a test:apps report by the managing agent, never by an app worker; a
    * baseline that changes later needs a reason in `exceptions`.
    */
-  baselines: Schema.mutableKey(Schema.optionalKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.suspend(() => TestBaseline)))))
+  baselines: Schema.mutableKey(Schema.optional(Schema.Record(Schema.String, Schema.mutableKey(Schema.suspend(() => TestBaseline)))))
 })
 export type TestSpec = typeof TestSpec.Type
 
 /** One command's recorded result (see TestSpec.baselines). */
 export const TestBaseline = Schema.Struct({
   /** The registry command it was recorded for; when the entry's command changes, test:apps fails the stale baseline. */
-  cmd: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  cmd: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The command's exit status. */
   exit: Schema.mutableKey(Schema.Number),
   /** Test counts, when the output had a summary test:apps reads (bun test, vitest, unittest). */
-  pass: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
-  fail: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  pass: Schema.mutableKey(Schema.optional(Schema.Number)),
+  fail: Schema.mutableKey(Schema.optional(Schema.Number)),
   /** Errors outside tests (bun "N errors", unittest ERROR entries count as failing instead). */
-  errors: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  errors: Schema.mutableKey(Schema.optional(Schema.Number)),
   /** Failing tests by name, or tsc errors as "<file>: <TScode>: <message>" (no line numbers), sorted. */
-  failing: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
+  failing: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
   /** YYYY-MM-DD of the recorded run. */
   date: Schema.mutableKey(Schema.String),
   /** How it was recorded: test:apps, the root, sandboxed, and how many runs the failing list unites. */
@@ -396,7 +396,7 @@ export const Allowlist = Schema.Struct({
    * category and `kind` a color split (definition, fallback, inline). An entry matches a hit
    * when every field it sets matches. The linter owns the exact semantics.
    */
-  literals: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Struct({ file: Schema.mutableKey(Schema.String), match: Schema.mutableKey(Schema.optionalKey(Schema.String)), category: Schema.mutableKey(Schema.optionalKey(Schema.String)), kind: Schema.mutableKey(Schema.optionalKey(Schema.Literals(["definition", "fallback", "inline"]))), reason: Schema.mutableKey(Schema.String) })))),
+  literals: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Struct({ file: Schema.mutableKey(Schema.String), match: Schema.mutableKey(Schema.optional(Schema.String)), category: Schema.mutableKey(Schema.optional(Schema.String)), kind: Schema.mutableKey(Schema.optional(Schema.Literals(["definition", "fallback", "inline"]))), reason: Schema.mutableKey(Schema.String) })))),
   /** Tailwind default-scale classes that stay. `className` is a regex over the class. */
   twClasses: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Struct({ file: Schema.mutableKey(Schema.String), className: Schema.mutableKey(Schema.String), reason: Schema.mutableKey(Schema.String) }))))
 })

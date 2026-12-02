@@ -16,8 +16,8 @@ const DOCS = join(ROOT, "docs");
 const SourceRef = Schema.Struct({
   kind: Schema.mutableKey(Schema.Literal("source")),
   path: Schema.mutableKey(Schema.String),
-  symbol: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  line: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+  symbol: Schema.mutableKey(Schema.optional(Schema.String)),
+  line: Schema.mutableKey(Schema.optional(Schema.Number))
 })
 type SourceRef = typeof SourceRef.Type
 const Link = Schema.Struct({
@@ -57,7 +57,9 @@ function symbolLines(lines: string[], symbol: string): number[] {
     `^\\s*(?:export\\s+)?(?:default\\s+)?(?:async\\s+)?(?:function\\*?|const|let|var|class|interface|type|enum)\\s+${s}(?![\\w$])`,
   );
   const anchor = new RegExp(`^\\s*//\\s*(?:-{3}\\s+)?${s}(?:\\s*$|:|\\s+-{3})`);
-  return lines.flatMap((line, i) => (declaration.test(line) || anchor.test(line) ? [i + 1] : []));
+  // A Schema declares its type on the next line (`type X = typeof X.Type`): one symbol, declared by the Schema.
+  const schemaType = new RegExp(`^\\s*(?:export\\s+)?type\\s+${s}\\s*=\\s*typeof\\s+${s}\\.Type\\b`);
+  return lines.flatMap((line, i) => ((declaration.test(line) && !schemaType.test(line)) || anchor.test(line) ? [i + 1] : []));
 }
 
 const links = sourceLinks();

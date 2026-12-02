@@ -36,7 +36,7 @@ export interface Session {
 
 // TODO(port:S-STRUCT) RuntimeReport stays a TypeScript type: it uses the imported type Assertion.
 export interface RuntimeReport {
-  baseUrl?: string;
+  baseUrl?: string | undefined;
   ports?: Record<string, number>;
   startedPorts?: number[];
   logPath?: string;
@@ -49,7 +49,7 @@ export interface RuntimeReport {
   /** "fixed" when the page saw the fixed clock, else why not. */
   clock?: string;
   /** The runner's egress sampling of the run's processes. */
-  egress?: EgressStats;
+  egress?: EgressStats | undefined;
 }
 
 export interface PageContext {
@@ -261,7 +261,7 @@ export async function inRunningApp(
     );
     if (owner.length) report.assertions.push(fail("requests.owner-port", `the app tried to reach the owner's services: ${[...new Set(owner)].join(", ")}`));
   } catch (error) {
-    report.assertions.push(fail("session", (error as Error).message.split("\n")[0]));
+    report.assertions.push(fail("session", (error as Error).message.split("\n")[0]!));
   } finally {
     await context?.close().catch(() => undefined);
     await ownBrowser?.close().catch(() => undefined);

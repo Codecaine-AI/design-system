@@ -133,7 +133,7 @@ function copiedFontFiles(ctx: AppContext, fontsCss: string, buildSha: (member: s
   const text = readText(fontsCss) ?? "";
   const seen = new Set<string>();
   for (const m of stripCss(text, false).matchAll(CSS_URL)) {
-    const url = m[2].replace(/[?#].*$/, "");
+    const url = m[2]!.replace(/[?#].*$/, "");
     if (!url || /^(?:[a-z]+:|\/\/)/i.test(url)) continue;
     const at = { file: ctx.rel(fontsCss), line: lineAt(text, m.index!) };
     const file = resolve(dirname(fontsCss), url);

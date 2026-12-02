@@ -57,7 +57,7 @@ export interface LintReport {
 export const CheckOutput = Schema.Struct({
   violations: Schema.mutableKey(Schema.mutable(Schema.Array(Finding))),
   warnings: Schema.mutableKey(Schema.mutable(Schema.Array(Finding))),
-  na: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  na: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type CheckOutput = typeof CheckOutput.Type
 

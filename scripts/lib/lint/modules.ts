@@ -54,17 +54,17 @@ const ATTR_SRC = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
 function jsSpecifiers(src: string): string[] {
   const { text, inStr } = lexJs(src);
   const out: string[] = [];
-  for (const m of text.matchAll(IMPORT_SPEC)) if (!inStr[m.index!]) out.push(m[2] ?? m[4]);
+  for (const m of text.matchAll(IMPORT_SPEC)) if (!inStr[m.index!]) out.push((m[2] ?? m[4])!);
   return out;
 }
 
 function pageSpecifiers(src: string): string[] {
   const out: string[] = [];
   for (const m of stripHtml(src).matchAll(/(<script\b[^>]*>)([\s\S]*?)<\/script>/gi)) {
-    const a = m[1].match(ATTR_SRC);
+    const a = m[1]!.match(ATTR_SRC);
     const v = a && (a[1] ?? a[2] ?? a[3]);
     if (v) out.push(v);
-    else out.push(...jsSpecifiers(m[2]));
+    else out.push(...jsSpecifiers(m[2]!));
   }
   return out;
 }
@@ -103,9 +103,9 @@ export function parseJsonc(text: string): any {
 }
 
 const ConfigOptions = Schema.Struct({
-  baseUrl: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  paths: Schema.mutableKey(Schema.optionalKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))))),
-  pathsBase: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  baseUrl: Schema.mutableKey(Schema.optional(Schema.String)),
+  paths: Schema.mutableKey(Schema.optional(Schema.Record(Schema.String, Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))))),
+  pathsBase: Schema.mutableKey(Schema.optional(Schema.String))
 })
 type ConfigOptions = typeof ConfigOptions.Type
 
@@ -328,9 +328,9 @@ export const ImportBinding = Schema.Struct({
   /** Local names and the export each binds: "default", a named export, or "*" for the whole module (namespace, lazy). Type-only names are left out. */
   names: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Struct({ local: Schema.mutableKey(Schema.String), imported: Schema.mutableKey(Schema.String) })))),
   /** Exports the module passes on from this specifier: "*" for `export * from`, else imported → exported pairs. */
-  reexports: Schema.mutableKey(Schema.optionalKey(Schema.Union([Schema.Literal("*"), Schema.mutable(Schema.Array(Schema.Struct({ imported: Schema.mutableKey(Schema.String), exported: Schema.mutableKey(Schema.String) })))]))),
+  reexports: Schema.mutableKey(Schema.optional(Schema.Union([Schema.Literal("*"), Schema.mutable(Schema.Array(Schema.Struct({ imported: Schema.mutableKey(Schema.String), exported: Schema.mutableKey(Schema.String) })))]))),
   /** A router renders what this import loads (`lazy: () => import(…)` in a route, `component: () => import(…)`). */
-  routed: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
+  routed: Schema.mutableKey(Schema.optional(Schema.Boolean))
 })
 export type ImportBinding = typeof ImportBinding.Type
 
@@ -350,7 +350,7 @@ function listItems(list: string): Array<{ from: string; to: string }> {
     const m = t.match(/^([\w$]+|"[^"]*"|'[^']*')(?:\s+as\s+([\w$]+|"[^"]*"|'[^']*'))?$/);
     if (!m) continue;
     const unquote = (s: string) => s.replace(/^["']|["']$/g, "");
-    out.push({ from: unquote(m[1]), to: unquote(m[2] ?? m[1]) });
+    out.push({ from: unquote(m[1]!), to: unquote((m[2] ?? m[1])!) });
   }
   return out;
 }
@@ -362,10 +362,10 @@ function clauseNames(clause: string): ImportBinding["names"] {
   for (const part of clause.replace(/\{[^}]*\}/, "").split(",")) {
     const p = part.trim();
     const ns = p.match(/^\*\s*as\s+([\w$]+)$/);
-    if (ns) names.push({ local: ns[1], imported: "*" });
+    if (ns) names.push({ local: ns[1]!, imported: "*" });
     else if (/^[\w$]+$/.test(p)) names.push({ local: p, imported: "default" });
   }
-  if (brace) for (const { from, to } of listItems(brace[1])) names.push({ local: to, imported: from });
+  if (brace) for (const { from, to } of listItems(brace[1]!)) names.push({ local: to, imported: from });
   return names;
 }
 
@@ -375,23 +375,23 @@ export function importBindings(src: string): ImportBinding[] {
   const out: ImportBinding[] = [];
   for (const m of text.matchAll(STATIC_IMPORT)) {
     if (inStr[m.index!]) continue;
-    if (m[3] !== undefined) out.push({ spec: m[3], index: m.index!, names: clauseNames(m[1]) });
-    else out.push({ spec: m[5], index: m.index!, names: [] });
+    if (m[3] !== undefined) out.push({ spec: m[3], index: m.index!, names: clauseNames(m[1]!) });
+    else out.push({ spec: m[5]!, index: m.index!, names: [] });
   }
   for (const m of text.matchAll(REEXPORT)) {
     if (inStr[m.index!]) continue;
     const head = m[1];
     let reexports: ImportBinding["reexports"];
     if (head === "*") reexports = "*";
-    else if (head.startsWith("*")) reexports = [{ imported: "*", exported: head.replace(/^\*\s*as\s+/, "") }];
-    else reexports = listItems(head.slice(1, -1)).map(({ from, to }) => ({ imported: from, exported: to }));
-    out.push({ spec: m[3], index: m.index!, names: [], reexports });
+    else if (head!.startsWith("*")) reexports = [{ imported: "*", exported: head!.replace(/^\*\s*as\s+/, "") }];
+    else reexports = listItems(head!.slice(1, -1)).map(({ from, to }) => ({ imported: from, exported: to }));
+    out.push({ spec: m[3]!, index: m.index!, names: [], reexports });
   }
   for (const m of text.matchAll(LAZY_IMPORT)) {
-    if (!inStr[m.index!]) out.push({ spec: m[3], index: m.index!, names: [{ local: m[1], imported: "*" }] });
+    if (!inStr[m.index!]) out.push({ spec: m[3]!, index: m.index!, names: [{ local: m[1]!, imported: "*" }] });
   }
   for (const m of text.matchAll(ROUTED_IMPORT)) {
-    if (!inStr[m.index!]) out.push({ spec: m[2], index: m.index!, names: [], routed: true });
+    if (!inStr[m.index!]) out.push({ spec: m[2]!, index: m.index!, names: [], routed: true });
   }
   // `import { X } from "…"; export { X as Y }` and `export default X` pass an import on.
   const byLocal = new Map<string, { binding: ImportBinding; imported: string }>();
@@ -400,7 +400,7 @@ export function importBindings(src: string): ImportBinding[] {
     if (inStr[m.index!]) continue;
     const pairs = m[1] !== undefined ? listItems(m[1]) : [{ from: m[2], to: "default" }];
     for (const { from, to } of pairs) {
-      const hit = byLocal.get(from);
+      const hit = byLocal.get(from!);
       if (!hit) continue;
       const list = Array.isArray(hit.binding.reexports) ? hit.binding.reexports : [];
       if (hit.binding.reexports !== "*") hit.binding.reexports = [...list, { imported: hit.imported, exported: to }];
@@ -414,8 +414,8 @@ export function moduleBindings(file: string, src: string): ImportBinding[] {
   if (!PAGE_FILE.test(file)) return importBindings(src);
   const out: ImportBinding[] = [];
   for (const m of src.matchAll(/(<script\b[^>]*>)([\s\S]*?)<\/script>/gi)) {
-    const start = m.index! + m[1].length;
-    for (const b of importBindings(m[2])) out.push({ ...b, index: b.index + start });
+    const start = m.index! + m[1]!.length;
+    for (const b of importBindings(m[2]!)) out.push({ ...b, index: b.index + start });
   }
   return out;
 }

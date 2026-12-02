@@ -249,10 +249,10 @@ export function checkShell(ctx: AppContext): CheckOutput {
   const copyDirs = new Set<string>();
   for (const s of ctx.sources()) {
     const m = s.abs.match(/^(.*\/_components\/AppShell)\//);
-    if (m) copyDirs.add(m[1]);
+    if (m) copyDirs.add(m[1]!);
   }
   const copies = [...copyDirs].map((d) => checkCopy(ctx, d, entryRel, staticOnly ? renderOf : null)).sort((a, b) => a.length - b.length);
-  if (copies.length && !copies[0].length) return { violations: [], warnings: [] };
+  if (copies.length && !copies[0]!.length) return { violations: [], warnings: [] };
 
   // Route 2: .ds-shell markup with its parts in its subtree or in that of a module that fills its slots.
   let best: { root: Rendered; missing: string[] } | null = null;
@@ -276,7 +276,7 @@ export function checkShell(ctx: AppContext): CheckOutput {
   }
 
   // Neither route passes: an AppShell folder is judged as a template copy, else the markup.
-  if (copies.length) return { violations: copies[0], warnings: [] };
+  if (copies.length) return { violations: copies[0]!, warnings: [] };
   if (unrendered) return { violations: [unrendered], warnings: [] };
   if (best) {
     const { source, classes } = best.root;

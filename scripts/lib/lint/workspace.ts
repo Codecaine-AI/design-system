@@ -91,7 +91,7 @@ export function lineFinder(text: string): (index: number) => number {
     let hi = starts.length - 1;
     while (lo < hi) {
       const mid = (lo + hi + 1) >> 1;
-      if (starts[mid] <= index) lo = mid;
+      if (starts[mid]! <= index) lo = mid;
       else hi = mid - 1;
     }
     return lo + 1;
@@ -137,7 +137,7 @@ export interface ScanSetup {
   opts: Options | null;
   /** Scan paths that do not exist under the root, workspace-relative. */
   missing: string[];
-  error?: string;
+  error?: string | undefined;
 }
 
 export const TW_CONFIGS = ["tailwind.config.js", "tailwind.config.cjs", "tailwind.config.mjs", "tailwind.config.ts", "tailwind.config.cts", "tailwind.config.mts"];
@@ -239,13 +239,13 @@ export interface LiteralScan {
 
 /** scan-literals' common base directory of its roots (report paths are relative to it). */
 function commonDir(paths: string[]): string {
-  if (paths.length === 1) return paths[0];
+  if (paths.length === 1) return paths[0]!;
   const parts = paths.map((p) => p.split(sep));
   const out: string[] = [];
   for (let i = 0; ; i++) {
-    const seg = parts[0][i];
+    const seg = parts[0]![i];
     if (seg === undefined || parts.some((p) => p[i] !== seg)) break;
-    out.push(seg);
+    out.push(seg!);
   }
   return out.join(sep) || sep;
 }
@@ -256,7 +256,7 @@ export function runLiteralScan(setup: ScanSetup): LiteralScan {
   const report = scan(opts);
   const base = commonDir(report.roots.map((r) => (isFile(r) ? dirname(r) : r)));
   const absPaths = report.fileReports.map((f) => {
-    if (report.roots.length === 1 && isFile(report.roots[0]) && f.path === basename(report.roots[0])) return report.roots[0];
+    if (report.roots.length === 1 && isFile(report.roots[0]!) && f.path === basename(report.roots[0]!)) return report.roots[0]!;
     return join(base, f.path);
   });
   return { setup, report, absPaths };
@@ -269,7 +269,7 @@ export function runLiteralScan(setup: ScanSetup): LiteralScan {
 export function splitSpecifier(spec: string): { name: string; subpath: string } | null {
   if (!spec || spec.startsWith(".") || spec.startsWith("/") || /^[a-z]+:/i.test(spec)) return null;
   const parts = spec.replace(/^~/, "").split("/");
-  const n = parts[0].startsWith("@") ? 2 : 1;
+  const n = parts[0]!.startsWith("@") ? 2 : 1;
   if (parts.length < n) return null;
   return { name: parts.slice(0, n).join("/"), subpath: parts.slice(n).join("/") };
 }
@@ -315,7 +315,7 @@ export function resolveExport(pkgDir: string, subpath: string): string | null {
   if (typeof exp === "string" || Array.isArray(exp)) target = key === "." ? pickTarget(exp) : null;
   else if (exp && typeof exp === "object") {
     const keys = Object.keys(exp);
-    if (keys.length && !keys[0].startsWith(".")) target = key === "." ? pickTarget(exp) : null;
+    if (keys.length && !keys[0]!.startsWith(".")) target = key === "." ? pickTarget(exp) : null;
     else if (key in exp) target = pickTarget(exp[key]);
     else {
       for (const k of keys) {

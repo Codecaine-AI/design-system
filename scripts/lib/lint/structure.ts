@@ -87,7 +87,7 @@ export function checkStructure(ctx: AppContext): CheckOutput {
     for (const page of sources) {
       if (page.ext !== "html" && page.ext !== "htm") continue;
       for (const m of stripHtml(page.text).matchAll(/<script\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
-        const hit = resolveModule(m[1] ?? m[2] ?? m[3], page.abs, serveRoot, ctx.root);
+        const hit = resolveModule((m[1] ?? m[2] ?? m[3])!, page.abs, serveRoot, ctx.root);
         const real = hit ? realpathOrNull(hit) : null;
         if (real) entries.add(real);
       }

@@ -162,11 +162,11 @@ export const JournalManifest = Schema.Struct({
   /** Real path of the design-system whose files were journaled. */
   dsDir: Schema.mutableKey(Schema.String),
   files: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Struct({ rel: Schema.mutableKey(Schema.String), sha256: Schema.mutableKey(Schema.String) })))),
-  restoredAt: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  restoredAt: Schema.mutableKey(Schema.optional(Schema.String)),
   /** sha256 of the build's inputs when the journal was written (buildInputsSha256): no build runs once they changed. */
-  buildInputs: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  buildInputs: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Set while a build runs (recorded before it starts); `identity` is the file in the journal holding its pid, group and start time. */
-  activeBuild: Schema.mutableKey(Schema.optionalKey(Schema.Struct({ script: Schema.mutableKey(Schema.String), identity: Schema.mutableKey(Schema.String), requestedAt: Schema.mutableKey(Schema.String) })))
+  activeBuild: Schema.mutableKey(Schema.optional(Schema.Struct({ script: Schema.mutableKey(Schema.String), identity: Schema.mutableKey(Schema.String), requestedAt: Schema.mutableKey(Schema.String) })))
 })
 export type JournalManifest = typeof JournalManifest.Type
 
@@ -452,7 +452,7 @@ export const RestoreResult = Schema.Struct({
   /** Files copied back from the journal; empty when the journal was already restored. */
   restored: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** The build the journal recorded as running (a crashed run's), and what was done about it before restoring. */
-  stoppedBuild: Schema.mutableKey(Schema.optionalKey(StoppedBuild)),
+  stoppedBuild: Schema.mutableKey(Schema.optional(StoppedBuild)),
   build: Schema.mutableKey(CommandResult),
   check: Schema.mutableKey(CommandResult),
   ok: Schema.mutableKey(Schema.Boolean)

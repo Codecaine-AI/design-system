@@ -101,13 +101,13 @@ function declsOnLine(f: SourceFile, line: number): Decl[] {
       if (css && isSelector(t, colon)) continue;
       const stop = css ? ";{}" : inJsString ? ";{}" : ";{}\"'<>";
       let k = i;
-      while (k < le && !stop.includes(t[k]) && !(inJsString && f.inStr![k] === 0)) k++;
-      out.push({ name: m[2], ...trimmed(t, i, k), vkind: "css" });
-    } else if ("'\"`".includes(t[i])) {
+      while (k < le && !stop.includes(t[k]!) && !(inJsString && f.inStr![k] === 0)) k++;
+      out.push({ name: m[2]!, ...trimmed(t, i, k), vkind: "css" });
+    } else if ("'\"`".includes(t[i]!)) {
       const q = t[i];
       let k = i + 1;
       while (k < le && t[k] !== q) k += t[k] === "\\" ? 2 : 1;
-      out.push({ name: m[2], start: i + 1, end: Math.min(k, le), vkind: "quoted" });
+      out.push({ name: m[2]!, start: i + 1, end: Math.min(k, le), vkind: "quoted" });
     } else {
       let k = i;
       let depth = 0;
@@ -120,7 +120,7 @@ function declsOnLine(f: SourceFile, line: number): Decl[] {
         } else if ((ch === "," || ch === "}" || ch === ";") && depth === 0) break;
         k++;
       }
-      out.push({ name: m[2], ...trimmed(t, i, k), vkind: "expr" });
+      out.push({ name: m[2]!, ...trimmed(t, i, k), vkind: "expr" });
     }
   }
   if (f.kind === "js" || f.kind === "html") {
@@ -129,11 +129,11 @@ function declsOnLine(f: SourceFile, line: number): Decl[] {
       const body = m[0];
       const value = m[2] ?? m[3] ?? m[4] ?? m[5] ?? "";
       const offset = body.lastIndexOf(value);
-      out.push({ name: m[1], start: at + offset, end: at + offset + value.length, vkind: m[4] !== undefined ? "attrBrace" : "attr" });
+      out.push({ name: m[1]!, start: at + offset, end: at + offset + value.length, vkind: m[4] !== undefined ? "attrBrace" : "attr" });
     }
     for (const m of lineText.matchAll(/\.font\s*=\s*(['"`])([^'"`\n]*)\1/g)) {
-      const start = ls + m.index! + m[0].indexOf(m[1]) + 1;
-      out.push({ name: "font", start, end: start + m[2].length, vkind: "canvas" });
+      const start = ls + m.index! + m[0].indexOf(m[1]!) + 1;
+      out.push({ name: "font", start, end: start + m[2]!.length, vkind: "canvas" });
     }
   }
   return out.sort((a, b) => a.start - b.start);
@@ -142,8 +142,8 @@ function declsOnLine(f: SourceFile, line: number): Decl[] {
 function trimmed(t: string, a: number, b: number): { start: number; end: number } {
   let s = a;
   let e = b;
-  while (s < e && /\s/.test(t[s])) s++;
-  while (e > s && /\s/.test(t[e - 1])) e--;
+  while (s < e && /\s/.test(t[s]!)) s++;
+  while (e > s && /\s/.test(t[e - 1]!)) e--;
   const imp = t.slice(s, e).match(/\s*!important$/i);
   if (imp) e -= imp[0].length;
   return { start: s, end: e };
@@ -159,7 +159,7 @@ function isSelector(t: string, from: number): boolean {
 }
 
 function firstFamily(value: string): string {
-  const first = value.split(",")[0].trim().replace(/^\\?['"]|\\?['"]$/g, "").trim();
+  const first = value.split(",")[0]!.trim().replace(/^\\?['"]|\\?['"]$/g, "").trim();
   return first.toLowerCase().replace(/\s+/g, " ");
 }
 
@@ -233,7 +233,7 @@ function candidates(f: SourceFile, hit: Hit, lineHits: readonly Hit[]): Span[] {
         const value = f.text.slice(d.start, d.end);
         if (value.includes("${")) continue;
         if (d.vkind === "expr") {
-          for (const m of value.matchAll(/(['"])([a-zA-Z]+)\1/g)) if (m[2].toLowerCase() === hit.value) addWord(d.start + m.index! + 1, m[2].length);
+          for (const m of value.matchAll(/(['"])([a-zA-Z]+)\1/g)) if (m[2]!.toLowerCase() === hit.value) addWord(d.start + m.index! + 1, m[2]!.length);
           continue;
         }
         if (f.kind === "html" && /\?|===|!==|&&|\|\||=>/.test(value)) continue;
@@ -265,7 +265,7 @@ function candidates(f: SourceFile, hit: Hit, lineHits: readonly Hit[]): Span[] {
     default: {
       const group = hit.category === "radius" ? "radius" : hit.category === "fontFamily" ? "fontFamily" : hit.category === "pxSpacing" ? "spacing" : "fontSize";
       for (const d of declsOnLine(f, hit.line)) {
-        if (!DECL_NAMES[group].test(d.name)) continue;
+        if (!DECL_NAMES[group]!.test(d.name)) continue;
         // A definition hit is in its own custom property; any other hit never is (`--offset: 4px; border-radius: 4px`).
         if (hit.definition ? d.name !== hit.definition : d.name.startsWith("--")) continue;
         const span = matchDecl(f, hit, d);
@@ -290,8 +290,8 @@ function matchDecl(f: SourceFile, hit: Hit, d: Decl): Span | null {
     if (/,\s*$/.test(value)) return null;
     if (isShorthand) {
       const m = value.match(/(?:^|\s)\d*\.?\d+(?:px|rem|em|pt|%)(?:\s*\/\s*[\w.%-]+)?\s+(.+)$/);
-      if (!m || firstFamily(m[1]) !== hit.value) return null;
-      const start = d.start + value.length - m[1].length;
+      if (!m || firstFamily(m[1]!) !== hit.value) return null;
+      const start = d.start + value.length - m[1]!.length;
       return { start, end: d.end, slot };
     }
     return firstFamily(value) === hit.value ? { start: d.start, end: d.end, slot } : null;
@@ -312,8 +312,8 @@ function matchDecl(f: SourceFile, hit: Hit, d: Decl): Span | null {
   if (!m) return null;
   const written = `${m[1]}${m[2] ?? "px"}`;
   if (written !== hit.value) return null;
-  const start = d.start + (m.index ?? 0) + m[0].length - (m[1].length + (m[2]?.length ?? 0));
-  return { start, end: start + m[1].length + (m[2]?.length ?? 0), slot };
+  const start = d.start + (m.index ?? 0) + m[0].length - (m[1]!.length + (m[2]?.length ?? 0));
+  return { start, end: start + m[1]!.length + (m[2]?.length ?? 0), slot };
 }
 
 /**
@@ -343,7 +343,7 @@ export function locate(f: SourceFile, hit: Hit, occurrence: number, lineHits: re
     while (a > 0 && f.inStr[a - 1] === 1) a--;
     while (b < f.src.length && f.inStr[b] === 1) b++;
     const q = f.src[a - 1];
-    if (a === span.start && b === span.end && "'\"`".includes(q) && f.src[b] === q) {
+    if (a === span.start && b === span.end && "'\"`".includes(q!) && f.src[b] === q) {
       return { start: a - 1, end: b + 1, slot: "wholeString" };
     }
   }

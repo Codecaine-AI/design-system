@@ -47,9 +47,9 @@ function hue(token: string): number {
 /** Splits `a b c / d` or `a, b, c, d` into channels and alpha. */
 function channels(args: string): { ch: string[]; alpha: string | null } | null {
   const [main, slash] = args.split("/");
-  const ch = main.trim().split(/[\s,]+/).filter(Boolean);
+  const ch = main!.trim().split(/[\s,]+/).filter(Boolean);
   if (slash !== undefined) return ch.length === 3 ? { ch, alpha: slash.trim() } : null;
-  if (ch.length === 4) return { ch: ch.slice(0, 3), alpha: ch[3] };
+  if (ch.length === 4) return { ch: ch.slice(0, 3), alpha: ch[3]! };
   return ch.length === 3 ? { ch, alpha: null } : null;
 }
 
@@ -98,15 +98,15 @@ function oklabToRgb({ L, a, b }: Oklab, alpha: number): Rgba {
 /** `color-mix(in srgb, A p%, B q%)`, with the CSS Color 5 percentage rules and premultiplied alpha. */
 function parseColorMix(args: string): Rgba | null {
   const parts = splitTopLevel(args);
-  if (parts.length !== 3 || !/^in\s+srgb$/i.test(parts[0].trim())) return null;
+  if (parts.length !== 3 || !/^in\s+srgb$/i.test(parts[0]!.trim())) return null;
   const side = (s: string) => {
     const m = s.trim().match(/^(.*?)(?:\s+(\d*\.?\d+)%)?$/);
     if (!m) return null;
-    const color = parseColor(m[1]);
+    const color = parseColor(m[1]!);
     return color ? { color, pct: m[2] === undefined ? null : parseFloat(m[2]) } : null;
   };
-  const a = side(parts[1]);
-  const b = side(parts[2]);
+  const a = side(parts[1]!);
+  const b = side(parts[2]!);
   if (!a || !b) return null;
   let p1 = a.pct;
   let p2 = b.pct;
@@ -159,24 +159,24 @@ function parseColorChannels(input: string): Rgba | null {
   const fn = s.match(/^([a-z-]+)\((.*)\)$/s);
   if (!fn) return null;
   const [, name, args] = fn;
-  if (name === "color-mix") return parseColorMix(args);
-  const parsed = channels(args);
+  if (name === "color-mix") return parseColorMix(args!);
+  const parsed = channels(args!);
   if (!parsed) return null;
   const { ch } = parsed;
   const alpha = parsed.alpha === null ? 1 : clamp01(num(parsed.alpha, 1));
   if (name === "rgb" || name === "rgba") {
     const [r, g, b] = ch.map((c) => clamp01(num(c, 255) / 255));
-    return { r, g, b, a: alpha };
+    return { r: r!, g: g!, b: b!, a: alpha };
   }
   if (name === "hsl" || name === "hsla") {
-    const [r, g, b] = hslToRgb(hue(ch[0]), clamp01(num(ch[1], 100) / 100), clamp01(num(ch[2], 100) / 100));
+    const [r, g, b] = hslToRgb(hue(ch[0]!), clamp01(num(ch[1]!, 100) / 100), clamp01(num(ch[2]!, 100) / 100));
     return { r, g, b, a: alpha };
   }
-  if (name === "oklab") return oklabToRgb({ L: num(ch[0], 1), a: num(ch[1], 0.4), b: num(ch[2], 0.4) }, alpha);
+  if (name === "oklab") return oklabToRgb({ L: num(ch[0]!, 1), a: num(ch[1]!, 0.4), b: num(ch[2]!, 0.4) }, alpha);
   if (name === "oklch") {
-    const C = num(ch[1], 0.4);
-    const h = (hue(ch[2]) * Math.PI) / 180;
-    return oklabToRgb({ L: num(ch[0], 1), a: C * Math.cos(h), b: C * Math.sin(h) }, alpha);
+    const C = num(ch[1]!, 0.4);
+    const h = (hue(ch[2]!) * Math.PI) / 180;
+    return oklabToRgb({ L: num(ch[0]!, 1), a: C * Math.cos(h), b: C * Math.sin(h) }, alpha);
   }
   return null;
 }

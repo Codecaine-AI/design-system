@@ -103,9 +103,9 @@ export function isBuildCache(path: string): boolean {
 export const ParsedResult = Schema.Struct({
   /** Which reader recognized the output. */
   parser: Schema.mutableKey(Schema.Literals(["bun", "vitest", "unittest", "tsc", "none"])),
-  pass: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
-  fail: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
-  errors: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  pass: Schema.mutableKey(Schema.optional(Schema.Number)),
+  fail: Schema.mutableKey(Schema.optional(Schema.Number)),
+  errors: Schema.mutableKey(Schema.optional(Schema.Number)),
   /** Failing test names or tsc errors, sorted and unique. */
   failing: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
 })
@@ -385,7 +385,7 @@ export type Plan = typeof Plan.Type
  * entry sets. A named command the entry does not set is skipped, not refused (`--commands typecheck,build`
  * fits every app); a name that is not a named command (install among them) throws.
  */
-export function plannedCommands(app: AppEntry, opts: { tests?: boolean; commands?: string[] } = {}): Plan {
+export function plannedCommands(app: AppEntry, opts: { tests?: boolean | undefined; commands?: string[] | undefined } = {}): Plan {
   const commands: PlannedCommand[] = [];
   const skipped: string[] = [];
   if (opts.tests !== false) (app.tests?.safe ?? []).forEach((test, i) => commands.push({ label: `tests.safe[${i}]`, cmd: test.cmd, cwd: test.cwd }));
@@ -399,7 +399,7 @@ export function plannedCommands(app: AppEntry, opts: { tests?: boolean; commands
 }
 
 /** Why a run has nothing to execute, with the --commands the entry does set (if any). */
-export function nothingToRun(app: AppEntry, opts: { tests?: boolean; commands?: string[] } = {}): string {
+export function nothingToRun(app: AppEntry, opts: { tests?: boolean | undefined; commands?: string[] | undefined } = {}): string {
   const asked = opts.commands ?? [];
   const others = NAMED_COMMANDS.filter((name) => app.commands?.[name] && !asked.includes(name));
   const tests = opts.tests === false ? "--no-tests" : `${app.id} has no tests.safe command`;
@@ -476,7 +476,7 @@ export interface CommandResult extends PlannedCommand {
   timedOut: boolean;
   seconds: number;
   parsed: ParsedResult;
-  baseline?: TestBaseline;
+  baseline?: TestBaseline | undefined;
   verdict: Verdict;
   writes: WriteReport;
   ok: boolean;
@@ -508,7 +508,7 @@ export interface TestAppOptions {
   registry: Registry;
   tests?: boolean;
   commands?: string[];
-  timeoutMs?: number;
+  timeoutMs?: number | undefined;
 }
 
 function stamp(): string {
@@ -691,7 +691,7 @@ export const CliOptions = Schema.Struct({
   apps: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   commands: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   tests: Schema.mutableKey(Schema.Boolean),
-  timeoutMs: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  timeoutMs: Schema.mutableKey(Schema.optional(Schema.Number)),
   json: Schema.mutableKey(Schema.Boolean)
 })
 export type CliOptions = typeof CliOptions.Type

@@ -140,8 +140,8 @@ export function parseArgs(argv: string[]): Args {
         process.stdout.write(USAGE);
         process.exit(0);
       default:
-        if (a.startsWith("-")) throw new Error(`unknown option ${a}`);
-        args.apps.push(a);
+        if (a!.startsWith("-")) throw new Error(`unknown option ${a}`);
+        args.apps.push(a!);
     }
   }
   return args;

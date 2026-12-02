@@ -85,8 +85,8 @@ function parseArgs(argv: string[]): Args {
       args.pass = p;
     } else if (arg === "--propagate") args.propagate = true;
     else if (arg === "--restore") args.restore = true;
-    else if (arg.startsWith("--")) throw new Error(`unknown option ${arg}`);
-    else args.apps.push(arg);
+    else if (arg!.startsWith("--")) throw new Error(`unknown option ${arg}`);
+    else args.apps.push(arg!);
   }
   if (args.propagate && args.restore) throw new Error("--propagate and --restore are exclusive");
   // Never the owner's tree (unless --root is that tree) and never a git checkout: the shared destination check.
@@ -106,17 +106,17 @@ interface AppResult {
   runtimeVerified: boolean;
   pass: PassId | null;
   designSystem: { dir: string; commit: string | null; dirty: boolean | null; tokensCssSha256: string };
-  playwright?: string;
+  playwright?: string | undefined;
   propagate?: { sentinel: string; dsDir: string; journal: string; restore?: Omit<RestoreResult, "build" | "check"> & { build: boolean; check: boolean } };
   ok: boolean;
   assertions: Assertion[];
   blockedRequests: string[];
   expectedBlocked: string[];
   servedFiles?: RuntimeReport["servedFiles"];
-  baseUrl?: string;
-  ports?: Record<string, number>;
-  startedPorts?: number[];
-  logPath?: string;
+  baseUrl?: string | undefined;
+  ports?: Record<string, number> | undefined;
+  startedPorts?: number[] | undefined;
+  logPath?: string | undefined;
   consoleErrors: string[];
   egress?: RuntimeReport["egress"];
   clock?: string;

@@ -48,7 +48,7 @@ export interface FixtureResult {
   status: CheckStatus;
   fails: number;
   warns: number;
-  note?: string;
+  note?: string | undefined;
   findings: Finding[];
   errors: string[];
   /** The run folder (scorecard.json, report.html, crops/). */
@@ -102,10 +102,10 @@ export const FixtureRunOptions = Schema.Struct({
   /** The workspace root (Playwright and axe resolve from it). */
   root: Schema.mutableKey(Schema.String),
   /** Run folders go here (default <designSystem>/.design-score). */
-  outRoot: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  outRoot: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Write shots/<variant>.png into the fixture folder (default true). */
-  writeShots: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
-  variants: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Variant))))
+  writeShots: Schema.mutableKey(Schema.optional(Schema.Boolean)),
+  variants: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Variant))))
 })
 export type FixtureRunOptions = typeof FixtureRunOptions.Type
 

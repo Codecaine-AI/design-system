@@ -135,8 +135,8 @@ export interface GitRunBytes {
 }
 
 const RunOptions = Schema.Struct({
-  maxBuffer: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
-  timeout: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+  maxBuffer: Schema.mutableKey(Schema.optional(Schema.Number)),
+  timeout: Schema.mutableKey(Schema.optional(Schema.Number))
 })
 type RunOptions = typeof RunOptions.Type
 

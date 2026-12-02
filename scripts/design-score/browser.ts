@@ -26,7 +26,7 @@ export const BrowserInfo = Schema.Struct({
   version: Schema.mutableKey(Schema.String),
   fallback: Schema.mutableKey(Schema.NullOr(Schema.String)),
   /** One line for the console when the fallback is used. */
-  fallbackLine: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String)))
+  fallbackLine: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.String)))
 })
 export type BrowserInfo = typeof BrowserInfo.Type
 

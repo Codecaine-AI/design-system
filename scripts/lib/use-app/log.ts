@@ -19,11 +19,11 @@ export const Action = Schema.Struct({
   /** What it acted on: a URL, a step ("click <selector>"), an element name or a file. */
   target: Schema.mutableKey(Schema.String),
   ok: Schema.mutableKey(Schema.Boolean),
-  error: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  error: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Why the safety rules refused it (lib/use-app/safety.ts); a refused step never runs. */
-  refused: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  refused: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Why it was not attempted (no sidebar toggle on the page); not a failure. */
-  skipped: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  skipped: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type Action = typeof Action.Type
 

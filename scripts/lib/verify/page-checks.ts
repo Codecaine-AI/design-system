@@ -36,13 +36,13 @@ export const ProbeReading = Schema.Struct({
   cssVar: Schema.mutableKey(Schema.String),
   found: Schema.mutableKey(Schema.Boolean),
   /** The element's computed value. */
-  actual: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  actual: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The build's value, computed by a probe element in the element's scope. */
-  build: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  buildValue: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  build: Schema.mutableKey(Schema.optional(Schema.String)),
+  buildValue: Schema.mutableKey(Schema.optional(Schema.String)),
   /** var(--ds-<token>) computed by a probe element in the element's scope; what the app's tokens.css says. */
-  tokenVar: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  tokenDefined: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
+  tokenVar: Schema.mutableKey(Schema.optional(Schema.String)),
+  tokenDefined: Schema.mutableKey(Schema.optional(Schema.Boolean))
 })
 export type ProbeReading = typeof ProbeReading.Type
 
@@ -154,7 +154,7 @@ export interface PageCheckOptions {
   /** Where a fetched font url() came from (font-source.ts): only the package's fonts/ (or a copy of them declared in its fonts.css) passes. */
   fontSource: FontSourceJudge;
   /** --pass; undefined means every check (final acceptance). */
-  pass?: PassId;
+  pass?: PassId | undefined;
   /** The route's waitFor and steps; re-run after anything that reloads the page. */
   prepare?: (page: any) => Promise<void>;
 }

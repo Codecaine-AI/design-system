@@ -50,10 +50,10 @@ export interface FixtureApi {
 }
 
 const SessionSummary = Schema.Struct({
-  label: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  piSessionCount: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
-  eventCount: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
-  latestEventAt: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String)))
+  label: Schema.mutableKey(Schema.optional(Schema.String)),
+  piSessionCount: Schema.mutableKey(Schema.optional(Schema.Number)),
+  eventCount: Schema.mutableKey(Schema.optional(Schema.Number)),
+  latestEventAt: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.String)))
 })
 type SessionSummary = typeof SessionSummary.Type
 

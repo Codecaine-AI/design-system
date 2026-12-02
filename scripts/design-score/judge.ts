@@ -327,9 +327,9 @@ export function packText(card: Pick<Scorecard, "app" | "runId">, runDir: string,
 
 export const JudgeRunOptions = Schema.Struct({
   /** Write judge/pack.md. */
-  pack: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
+  pack: Schema.mutableKey(Schema.optional(Schema.Boolean)),
   /** The command the pack tells the agent to run next. */
-  cli: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  cli: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type JudgeRunOptions = typeof JudgeRunOptions.Type
 

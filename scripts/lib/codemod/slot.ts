@@ -163,12 +163,12 @@ export function valueRange(f: SourceFile, span: Span): [number, number] {
 
 const prevSig = (f: SourceFile, i: number) => {
   let k = i - 1;
-  while (k >= 0 && /\s/.test(f.text[k])) k--;
+  while (k >= 0 && /\s/.test(f.text[k]!)) k--;
   return k;
 };
 const nextSig = (f: SourceFile, i: number) => {
   let k = i;
-  while (k < f.text.length && /\s/.test(f.text[k])) k++;
+  while (k < f.text.length && /\s/.test(f.text[k]!)) k++;
   return k;
 };
 
@@ -372,7 +372,7 @@ function boundaryBefore(f: SourceFile, vs: number): Boundary {
 /** An object or class body that is a type: an interface, a type literal alias, a class. */
 function isTypeBody(f: SourceFile, open: number): boolean {
   let p = open - 1;
-  while (p >= 0 && !";{}".includes(f.text[p])) p--;
+  while (p >= 0 && !";{}".includes(f.text[p]!)) p--;
   return /\b(?:interface\s+[\w$]+|type\s+[\w$]+(?:<[^>]*>)?\s*=|class\s+[\w$]+)[^{]*$/.test(f.text.slice(p + 1, open));
 }
 
@@ -383,7 +383,7 @@ function keyBefore(f: SourceFile, c: number): { key: string | null; start: numbe
   const q = prevSig(f, c);
   if (q < 0) return null;
   if (t[q] === ")") return { type: "a return type, not a value" };
-  if (QUOTE.test(t[q])) {
+  if (QUOTE.test(t[q]!)) {
     const a = f.inStr![q - 1] === 1 ? stringStart(f, q - 1) : q - 1;
     return a < 0 ? null : { key: f.src.slice(a + 1, q), start: a };
   }
@@ -533,7 +533,7 @@ export type Slot = typeof Slot.Type
 const no = (why: string): Slot => ({ ok: false, why: `not known to reach CSS (${why}): edit by hand` });
 
 function importsFrom(f: SourceFile, pkg: RegExp): boolean {
-  for (const m of f.text.matchAll(/\bfrom\s*(["'])([^"'\n]+)\1/g)) if (pkg.test(m[2])) return true;
+  for (const m of f.text.matchAll(/\bfrom\s*(["'])([^"'\n]+)\1/g)) if (pkg.test(m[2]!)) return true;
   return false;
 }
 
@@ -544,16 +544,16 @@ function leftName(lhs: string): { name: string | null; type: string } {
   const typeOnly = (rest: string) => {
     if (!/^(?::[\s\S]*)?$/.test(rest.trim())) return false;
     const lines = rest.trimEnd().split("\n");
-    return lines.length < 2 || !/^\s*[A-Za-z_$][\w$.]*\s*$/.test(lines[lines.length - 1]) || /[|&<,:(=]\s*$/.test(lines[lines.length - 2]);
+    return lines.length < 2 || !/^\s*[A-Za-z_$][\w$.]*\s*$/.test(lines[lines.length - 1]!) || /[|&<,:(=]\s*$/.test(lines[lines.length - 2]!);
   };
   const decl = [...lhs.matchAll(/\b(?:const|let|var)\s+([\w$]+)\s*/g)].pop();
   if (decl) {
     const rest = lhs.slice(decl.index! + decl[0].length);
-    if (typeOnly(rest)) return { name: decl[1], type: rest.replace(/^\s*:/, "") };
+    if (typeOnly(rest)) return { name: decl[1]!, type: rest.replace(/^\s*:/, "") };
   }
   // A typed class field or member: `private boxStyle: CSSProperties`, `styles!: Record<…>`.
   const field = lhs.match(/(?:^|[\s;{}])(?:(?:public|private|protected|readonly|static|declare|override|accessor)\s+)*(#?[\w$]+)\s*[?!]?\s*:([^=;]*)$/);
-  if (field && typeOnly(`:${field[2]}`)) return { name: field[1], type: field[2] };
+  if (field && typeOnly(`:${field[2]}`)) return { name: field[1]!, type: field[2]! };
   return { name: lhs.match(/([\w$]+)\s*$/)?.[1] ?? null, type: "" };
 }
 
@@ -566,7 +566,7 @@ function arrowStart(f: SourceFile, arrow: number): { start: number; returnType: 
   if (t[k] !== ")") {
     // `x => …`, or a return type `(…): T => …`.
     let a = k;
-    while (a > 0 && /[\w$.<>[\]\s|,]/.test(t[a - 1]) && t[a - 1] !== ")") a--;
+    while (a > 0 && /[\w$.<>[\]\s|,]/.test(t[a - 1]!) && t[a - 1] !== ")") a--;
     const colon = prevSig(f, a);
     if (t[colon] === ":" && t[prevSig(f, colon)] === ")") {
       returnType = f.src.slice(colon + 1, arrow);
@@ -601,7 +601,7 @@ function returningFunction(f: SourceFile, at: number): { prelude: string; arrow:
       continue;
     }
     let p = o - 1;
-    while (p >= 0 && !";{}".includes(f.text[p])) p--;
+    while (p >= 0 && !";{}".includes(f.text[p]!)) p--;
     const prelude = f.src.slice(p + 1, o);
     if (/\b(?:if|for|while|switch|catch|with)\s*\([\s\S]*\)\s*$|\b(?:else|try|finally|do)\s*$/.test(prelude) || /^\s*$/.test(prelude)) {
       from = o;
@@ -821,7 +821,7 @@ const consumerCache = new WeakMap<SourceFile, string | null>();
 function nonCssConsumer(f: SourceFile): string | null {
   if (!consumerCache.has(f)) {
     let why: string | null = NON_CSS_CONSUMER_CODE.test(f.text) ? "draws on a canvas" : null;
-    if (!why) for (const m of f.text.matchAll(/\bfrom\s*(["'])([^"'\n]+)\1/g)) if (NON_CSS_CONSUMER_LIB.test(m[2])) why = `imports ${m[2]}`;
+    if (!why) for (const m of f.text.matchAll(/\bfrom\s*(["'])([^"'\n]+)\1/g)) if (NON_CSS_CONSUMER_LIB.test(m[2]!)) why = `imports ${m[2]}`;
     consumerCache.set(f, why);
   }
   return consumerCache.get(f)!;
@@ -833,7 +833,7 @@ const domCache = new WeakMap<SourceFile, string | null>();
 function nonDomRenderer(f: SourceFile): string | null {
   if (!domCache.has(f)) {
     let found: string | null = null;
-    for (const m of f.text.matchAll(/\bfrom\s*(["'])([^"'\n]+)\1/g)) if (NON_DOM.test(m[2])) found = m[2];
+    for (const m of f.text.matchAll(/\bfrom\s*(["'])([^"'\n]+)\1/g)) if (NON_DOM.test(m[2]!)) found = m[2]!;
     domCache.set(f, found);
   }
   return domCache.get(f)!;

@@ -12,7 +12,7 @@ export interface SidebarOptions {
   required: boolean;
   naReason: string;
   /** Re-runs the route's waitFor and steps after the reload. */
-  prepare?: (page: any) => Promise<void>;
+  prepare?: ((page: any) => Promise<void>) | undefined;
 }
 
 /** The two states docs/30-guide/20-layout gives data-sidebar (and the stored value). */

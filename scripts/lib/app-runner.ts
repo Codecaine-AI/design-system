@@ -176,7 +176,7 @@ export interface StartOptions {
    * The registry `app` was loaded from. Its index there fixes the app's port block (47000 + 10 x index);
    * without it the block is the aligned ten-port block of the profile's first port.
    */
-  registry?: Registry;
+  registry?: Registry | undefined;
 }
 
 // -- placeholders, env, fixtures ---------------------------------------------
@@ -720,13 +720,13 @@ interface Internal {
   /** Every run process seen so far, by pid (identity revalidated before use). */
   known: Map<number, ProcInfo>;
   /** static mode without run.start: the port of the built-in server (in this process) while it serves. */
-  staticPort?: number;
+  staticPort?: number | undefined;
   /** The run's current listeners, as last read. */
-  portCache?: { at: number; ports: Set<number> };
+  portCache?: { at: number; ports: Set<number> } | undefined;
   /** Every socket egress sampling saw ("pid local->remote"). */
   sockets: Set<string>;
   /** Electron only, while its launch is in flight or after a stop() that raced it: kill it synchronously. */
-  lateKill?: () => void;
+  lateKill?: (() => void) | undefined;
 }
 const internals = new WeakMap<RunningApp, Internal>();
 /**
@@ -1351,7 +1351,7 @@ export async function startApp(app: AppEntry, opts: StartOptions): Promise<Runni
           handleSIGTERM: false,
           handleSIGHUP: false,
         });
-        launchSettled = launched.then(
+        launchSettled = launched!.then(
           (app) => app,
           () => undefined,
         );
@@ -1713,7 +1713,7 @@ export async function guardedContext(
   opts: {
     colorScheme?: "light" | "dark";
     storageState?: unknown;
-    viewport?: { width: number; height: number };
+    viewport?: { width: number; height: number } | undefined;
     /** Install DETERMINISM_CSS in every frame (default true). */
     determinism?: boolean;
   } = {},

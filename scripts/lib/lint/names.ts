@@ -90,19 +90,19 @@ type Declaration = typeof Declaration.Type
 function declarations(text: string, inStr: Uint8Array | null): Declaration[] {
   const out: Declaration[] = [];
   const real = (quote: number) => !inStr || !inStr[quote];
-  for (const m of text.matchAll(DECL_CSS)) out.push({ index: m.index!, name: m[1], via: "css", at: m.index! });
+  for (const m of text.matchAll(DECL_CSS)) out.push({ index: m.index!, name: m[1]!, via: "css", at: m.index! });
   for (const m of text.matchAll(DECL_SET)) {
-    const quote = m.index! + m[0].length - m[2].length - 1;
-    if (real(quote)) out.push({ index: quote + 1, name: m[2], via: "set", at: m.index! });
+    const quote = m.index! + m[0].length - m[2]!.length - 1;
+    if (real(quote)) out.push({ index: quote + 1, name: m[2]!, via: "set", at: m.index! });
   }
   for (const m of text.matchAll(DECL_KEY)) {
-    const quote = m.index! + m[1].length;
-    if (real(quote)) out.push({ index: quote + 1, name: m[3], via: "key", at: quote });
+    const quote = m.index! + m[1]!.length;
+    if (real(quote)) out.push({ index: quote + 1, name: m[3]!, via: "key", at: quote });
   }
   for (const m of text.matchAll(DECL_COMPUTED)) {
-    const quote = m.index! + m[0].indexOf(m[1]);
+    const quote = m.index! + m[0].indexOf(m[1]!);
     // `at` is the key's `[`: the style object's `{` is the first opener before it, not the bracket.
-    if (real(quote)) out.push({ index: quote + 1, name: m[2], via: "key", at: m.index! });
+    if (real(quote)) out.push({ index: quote + 1, name: m[2]!, via: "key", at: m.index! });
   }
   return out;
 }
@@ -145,13 +145,13 @@ function editDistance(a: string, b: string, max: number): number {
     const cur = [i];
     let best = i;
     for (let j = 1; j <= b.length; j++) {
-      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-      if (cur[j] < best) best = cur[j];
+      cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (cur[j]! < best) best = cur[j]!;
     }
     if (best > max) return max + 1;
     prev = cur;
   }
-  return prev[b.length];
+  return prev[b.length]!;
 }
 
 /**
@@ -231,7 +231,7 @@ function flatten(name: string, b: Binding, out: Bindings, depth = 0): void {
   else if (b.kind === "tree") out.trees.push(name);
   else if (b.kind === "flat") out.flats.push(name);
   else if (b.kind === "group") out.groups.push({ name, group: b.group });
-  else if (depth < 3) for (const [m, mb] of b.members) flatten(`${name}.${m}`, mb, out, depth + 1);
+  else if (b.kind === "ns" && depth < 3) for (const [m, mb] of b.members) flatten(`${name}.${m}`, mb, out, depth + 1);
 }
 
 // The clause is limited to import-clause characters, so a match never spans an earlier import.
@@ -248,7 +248,7 @@ function specifierParts(list: string): Array<[string, string]> {
   const out: Array<[string, string]> = [];
   for (const part of list.split(",")) {
     const pm = part.trim().replace(/^type\s+/, "").match(/^([\w$]+)(?:\s+as\s+([\w$]+))?$/);
-    if (pm) out.push([pm[1], pm[2] ?? pm[1]]);
+    if (pm) out.push([pm[1]!, pm[2] ?? pm[1]!]);
   }
   return out;
 }
@@ -275,27 +275,27 @@ function makeBinder(serveRoot: string, root: string) {
     const locals: Members = new Map();
     for (const m of text.matchAll(IMPORT)) {
       if (inStr[m.index!]) continue;
-      const members = membersOf(m[3], file, depth);
+      const members = membersOf(m[3]!, file, depth);
       if (!members) continue;
-      const clause = m[1].trim();
+      const clause = m[1]!.trim();
       const ns = clause.match(/\*\s*as\s+([\w$]+)/);
-      if (ns) locals.set(ns[1], { kind: "ns", members });
+      if (ns) locals.set(ns[1]!, { kind: "ns", members });
       const def = clause.match(/^([\w$]+)\s*(?:,|$)/);
-      if (def && members.has("default")) locals.set(def[1], members.get("default")!);
+      if (def && members.has("default")) locals.set(def[1]!, members.get("default")!);
       const named = clause.match(/\{([^}]*)\}/);
-      if (named) for (const [name, local] of specifierParts(named[1])) if (members.has(name)) locals.set(local, members.get(name)!);
+      if (named) for (const [name, local] of specifierParts(named[1]!)) if (members.has(name)) locals.set(local, members.get(name)!);
     }
     for (const m of text.matchAll(REQUIRE_BIND)) {
       if (inStr[m.index!]) continue;
-      const members = membersOf(m[3], file, depth);
+      const members = membersOf(m[3]!, file, depth);
       if (!members) continue;
-      if (!m[1].startsWith("{")) {
-        locals.set(m[1], { kind: "ns", members });
+      if (!m[1]!.startsWith("{")) {
+        locals.set(m[1]!, { kind: "ns", members });
         continue;
       }
-      for (const part of m[1].slice(1, -1).split(",")) {
+      for (const part of m[1]!.slice(1, -1).split(",")) {
         const pm = part.trim().match(/^([\w$]+)\s*(?::\s*([\w$]+))?\s*(?:=[\s\S]*)?$/);
-        if (pm && members.has(pm[1])) locals.set(pm[2] ?? pm[1], members.get(pm[1])!);
+        if (pm && members.has(pm[1]!)) locals.set((pm[2] ?? pm[1])!, members.get(pm[1]!)!);
       }
     }
     return locals;
@@ -313,15 +313,15 @@ function makeBinder(serveRoot: string, root: string) {
     const out: Members = new Map();
     for (const m of text.matchAll(EXPORT_FROM)) {
       if (inStr[m.index!]) continue;
-      const members = membersOf(m[3], file, depth);
+      const members = membersOf(m[3]!, file, depth);
       if (!members) continue;
       const what = m[1];
       if (what === "*") {
         for (const [k, v] of members) if (k !== "default") out.set(k, v);
-      } else if (what.startsWith("*")) {
-        out.set(what.replace(/^\*\s*as\s+/, ""), { kind: "ns", members });
+      } else if (what!.startsWith("*")) {
+        out.set(what!.replace(/^\*\s*as\s+/, ""), { kind: "ns", members });
       } else {
-        for (const [name, exposed] of specifierParts(what.slice(1, -1))) if (members.has(name)) out.set(exposed, members.get(name)!);
+        for (const [name, exposed] of specifierParts(what!.slice(1, -1))) if (members.has(name)) out.set(exposed, members.get(name)!);
       }
     }
     // `export { a as b }` and `export default a` of names the module imported.
@@ -329,8 +329,8 @@ function makeBinder(serveRoot: string, root: string) {
     const defaults = [...text.matchAll(EXPORT_DEFAULT)].filter((m) => !inStr[m.index!]);
     if (lists.length || defaults.length) {
       const locals = localsOf(file, text, inStr, depth);
-      for (const m of lists) for (const [local, exposed] of specifierParts(m[1])) if (locals.has(local)) out.set(exposed, locals.get(local)!);
-      for (const m of defaults) if (locals.has(m[1])) out.set("default", locals.get(m[1])!);
+      for (const m of lists) for (const [local, exposed] of specifierParts(m[1]!)) if (locals.has(local)) out.set(exposed, locals.get(local)!);
+      for (const m of defaults) if (locals.has(m[1]!)) out.set("default", locals.get(m[1]!)!);
     }
     pending.delete(file);
     exportsCache.set(file, out);
@@ -444,7 +444,7 @@ export function checkNames(ctx: AppContext): CheckOutput {
 
       for (const fn of b.fns) {
         const re = new RegExp(`(?<![\\w$.])${namePattern(fn)}\\s*\\(\\s*(["'\`])([^"'\`$]*)\\1`, "g");
-        for (const m of text.matchAll(re)) if (!strs[m.index!]) checkPath(m[2], m.index! + m[0].indexOf(m[1]) + 1, fn.replace(/^.*\./, ""));
+        for (const m of text.matchAll(re)) if (!strs[m.index!]) checkPath(m[2]!, m.index! + m[0].indexOf(m[1]!) + 1, fn.replace(/^.*\./, ""));
       }
 
       for (const fl of b.flats) {
@@ -455,19 +455,19 @@ export function checkNames(ctx: AppContext): CheckOutput {
         for (const m of text.matchAll(re)) {
           if (strs[m.index!]) continue;
           const group = m[1] ?? m[2];
-          const idx = m.index! + m[0].lastIndexOf(m[4]);
+          const idx = m.index! + m[0].lastIndexOf(m[4]!);
           checked.add(idx);
-          if (!GROUPS.has(group)) add(rel, line(m.index!), `flat.${group} is not a token group (base, light, dark)`);
-          else if (!notionOk && NOTION_PATH.test(m[4])) add(rel, line(m.index!), `token path "${m[4]}" is docs-system compat (color.notion.*); only ${NOTION_REPO} may use it`);
-          else if (!ds.groups[group as TokenGroup].has(m[4])) add(rel, line(m.index!), `token path "${m[4]}" is not in flat.${group} of the current build`);
+          if (!GROUPS.has(group!)) add(rel, line(m.index!), `flat.${group} is not a token group (base, light, dark)`);
+          else if (!notionOk && NOTION_PATH.test(m[4]!)) add(rel, line(m.index!), `token path "${m[4]}" is docs-system compat (color.notion.*); only ${NOTION_REPO} may use it`);
+          else if (!ds.groups[group as TokenGroup].has(m[4]!)) add(rel, line(m.index!), `token path "${m[4]}" is not in flat.${group} of the current build`);
         }
       }
       for (const { name, group } of b.groups) {
         const re = new RegExp(`(?<![\\w$.])${namePattern(name)}\\s*\\[\\s*(["'\`])([^"'\`$]+)\\1\\s*\\]`, "g");
         for (const m of text.matchAll(re)) {
           if (strs[m.index!]) continue;
-          checked.add(m.index! + m[0].indexOf(m[2]));
-          if (!ds.groups[group].has(m[2])) add(rel, line(m.index!), `token path "${m[2]}" is not in json/${group}.json of the current build`);
+          checked.add(m.index! + m[0].indexOf(m[2]!));
+          if (!ds.groups[group].has(m[2]!)) add(rel, line(m.index!), `token path "${m[2]}" is not in json/${group}.json of the current build`);
         }
       }
 
@@ -478,19 +478,19 @@ export function checkNames(ctx: AppContext): CheckOutput {
         );
         for (const m of text.matchAll(re)) {
           if (strs[m.index!]) continue;
-          const segs = [...m[1].matchAll(/\.\s*([A-Za-z_$][\w$]*)|\[\s*(?:"([^"]*)"|'([^']*)'|(\d+))\s*\]/g)].map((s) => s[1] ?? s[2] ?? s[3] ?? s[4]);
-          for (const s of m[1].matchAll(/\[\s*["']([^"']*)["']/g)) checked.add(m.index! + m[0].indexOf(s[1]));
+          const segs = [...m[1]!.matchAll(/\.\s*([A-Za-z_$][\w$]*)|\[\s*(?:"([^"]*)"|'([^']*)'|(\d+))\s*\]/g)].map((s) => s[1] ?? s[2] ?? s[3] ?? s[4]);
+          for (const s of m[1]!.matchAll(/\[\s*["']([^"']*)["']/g)) checked.add(m.index! + m[0].indexOf(s[1]!));
           let node: any = ds.tree;
           const walked: string[] = [];
           for (const seg of segs) {
             if (node === null || typeof node !== "object") break; // a value: the rest is a property of the string
-            if (!(seg in node)) {
+            if (!(seg! in node)) {
               const shown = `tokens.${[...walked, seg].join(".")}`;
               add(rel, line(m.index!), `${shown} does not exist in the current build`);
               break;
             }
-            walked.push(seg);
-            node = node[seg];
+            walked.push(seg!);
+            node = node[seg!];
             if (!notionOk && walked.length === 3 && walked[1] === "color" && walked[2] === "notion") {
               add(rel, line(m.index!), `tokens.${walked.join(".")} is docs-system compat (color.notion.*); only ${NOTION_REPO} may use it`);
               break;
@@ -504,10 +504,10 @@ export function checkNames(ctx: AppContext): CheckOutput {
     // only a near miss of a real path is one (`color.surface.nope`), never an app's own key (`layout.radius`).
     for (const m of src.matchAll(/(["'`])([A-Za-z][\w.-]*)\1/g)) {
       const start = m.index! + 1;
-      if (!strs[start] || checked.has(start) || !PATH_STRING.test(m[2]) || FILE_NAME.test(m[2])) continue;
-      const real = ds.prefixes.has(m[2]);
-      const near = real ? null : nearMissOf(m[2], ds.prefixes);
-      if (!notionOk && NOTION_PATH.test(m[2]) && (real || near)) {
+      if (!strs[start] || checked.has(start) || !PATH_STRING.test(m[2]!) || FILE_NAME.test(m[2]!)) continue;
+      const real = ds.prefixes.has(m[2]!);
+      const near = real ? null : nearMissOf(m[2]!, ds.prefixes);
+      if (!notionOk && NOTION_PATH.test(m[2]!) && (real || near)) {
         add(rel, line(start), `token path "${m[2]}" is docs-system compat (color.notion.*); only ${NOTION_REPO} may use it`);
       } else if (near) add(rel, line(start), `token path "${m[2]}" does not exist in the current build (did you mean "${near}"?)`);
     }

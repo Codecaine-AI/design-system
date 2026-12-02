@@ -165,11 +165,11 @@ export function sameDir(a: string, b: string): boolean {
 
 export const SafeOutputOptions = Schema.Struct({
   /** The run's --root. Writes inside the owner's tree are allowed only when root is an owner root (OWNER_ROOTS). */
-  root: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  root: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Names the destination in errors ("--out-dir", "pack --out"). */
-  label: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  label: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The owner's tree; tests pass a temp dir. Default OWNER_TREE. */
-  ownerTree: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  ownerTree: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type SafeOutputOptions = typeof SafeOutputOptions.Type
 
@@ -204,11 +204,11 @@ export const SafeChildBase = Schema.Struct({
   /** The output dir the nested path lives under (validated with safeOutputPath here). */
   base: Schema.mutableKey(Schema.String),
   /** The run's --root (as for safeOutputPath: the owner's tree is allowed only when root is an owner root). */
-  root: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  root: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The owner's tree; tests pass a temp dir. Default OWNER_TREE. */
-  ownerTree: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  ownerTree: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Names the destination in errors. */
-  label: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  label: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type SafeChildBase = typeof SafeChildBase.Type
 
@@ -254,11 +254,11 @@ export function safeChildPath(base: string | SafeChildBase, ...segments: string[
 
 export const SafeTempOptions = Schema.Struct({
   /** The temp base to check; default os.tmpdir() (which honors an inherited TMPDIR). */
-  tmp: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  tmp: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The real home; default from the user database (not $HOME). */
-  home: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  home: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The owner's tree; tests pass a temp dir. Default OWNER_TREE. */
-  ownerTree: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  ownerTree: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type SafeTempOptions = typeof SafeTempOptions.Type
 

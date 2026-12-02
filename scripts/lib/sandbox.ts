@@ -85,23 +85,23 @@ export const SandboxPolicy = Schema.Struct({
   /** Directories the run may write (the app's own checkouts, the run's temp dir). */
   writable: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Names of sandbox-exec -D parameters whose values are writable dirs (Chromium's profile dir). */
-  writableParams: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
+  writableParams: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
   /** Directories inside which every `.git` entry, and everything under one, is read-only (the writable checkouts). */
-  gitProtected: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
+  gitProtected: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
   /** Directories inside `writable` the run may not write (the design-system checkout, the tool's out dir). */
-  readOnly: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
+  readOnly: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
   /** Directories under `home` the run may read (the --root tree, runtimes, the browser cache). */
-  readable: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
+  readable: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
   /** Paths the run may neither read nor write, even inside `readable` (they win over it). */
   hidden: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Paths inside `hidden` the run may still read (not write): the design-system checkout the tool runs from. */
-  readableInHidden: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
+  readableInHidden: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
   /** Loopback ports the run may connect to. Omitted: every loopback port except `deniedPorts` (legacy). */
-  connectPorts: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.Number)))),
+  connectPorts: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.Number)))),
   /** Loopback ports the run may listen on; "any" for an Electron app (DevTools and the inspector bind port 0). */
-  bindPorts: Schema.mutableKey(Schema.optionalKey(Schema.Union([Schema.mutable(Schema.Array(Schema.Number)), Schema.Literal("any")]))),
+  bindPorts: Schema.mutableKey(Schema.optional(Schema.Union([Schema.mutable(Schema.Array(Schema.Number)), Schema.Literal("any")]))),
   /** Unix sockets the run may connect to: exact paths, and every socket under these dirs. */
-  unixSockets: Schema.mutableKey(Schema.optionalKey(Schema.Struct({ paths: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))), dirs: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) }))),
+  unixSockets: Schema.mutableKey(Schema.optional(Schema.Struct({ paths: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))), dirs: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) }))),
   /** Loopback ports the run may never connect to or listen on, whatever else allows them (owner ports). */
   deniedPorts: Schema.mutableKey(Schema.Array(Schema.Number))
 })
@@ -272,38 +272,38 @@ export const RunPolicyOptions = Schema.Struct({
    * decision 29), or the checkouts test:apps scans. Default: none, so a run writes only its temp dir.
    * Every `.git` entry inside them stays read-only.
    */
-  writable: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
+  writable: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
   /** Inside `writable`, never writable: other repositories' checkouts nested there, git dirs inside --root. */
-  readOnly: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
-  home: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  ownerTree: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  readOnly: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
+  home: Schema.mutableKey(Schema.optional(Schema.String)),
+  ownerTree: Schema.mutableKey(Schema.optional(Schema.String)),
   /**
    * The design-system checkout the tool runs from: readable, never writable. Default DESIGN_SYSTEM_ROOT.
    * `<root>/codecaine/core/design-system`, when it exists, is read-only as well, whichever checkout the tool runs from.
    */
-  designSystem: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  designSystem: Schema.mutableKey(Schema.optional(Schema.String)),
   /** The app's port block (registry: 47000 + 10 x index): connect and listen. */
-  blockPorts: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.Number)))),
+  blockPorts: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.Number)))),
   /** runProfile.allowedLocalPorts: connect only. */
-  allowedLocalPorts: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.Number)))),
+  allowedLocalPorts: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.Number)))),
   /** Electron: listen on any non-owner loopback port (DevTools, the inspector). */
-  bindAnyPort: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
+  bindAnyPort: Schema.mutableKey(Schema.optional(Schema.Boolean)),
   /**
    * Test suites (decision 31): connect only to the app's block and the ephemeral range 49152-65535, minus
    * `listeners` (every port something listened on when the run started) and the denied ports; listen on
    * any port but those (Seatbelt cannot single out a bind to port 0, nor a loopback address from 0.0.0.0:
    * the caller checks for listeners beyond loopback, egress.ts exposedListeners). Owner ports never.
    */
-  suiteNetwork: Schema.mutableKey(Schema.optionalKey(Schema.Struct({ listeners: Schema.mutableKey(Schema.Array(Schema.Number)) }))),
+  suiteNetwork: Schema.mutableKey(Schema.optional(Schema.Struct({ listeners: Schema.mutableKey(Schema.Array(Schema.Number)) }))),
   /**
    * Superseded by suiteNetwork (decision 31): connect to and listen on any loopback port except
    * `deniedPorts` and `extraDeniedPorts` (decision 27). Never for app runs.
    */
-  anyLoopback: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
+  anyLoopback: Schema.mutableKey(Schema.optional(Schema.Boolean)),
   /** The ports never contacted or bound (default OWNER_PORTS; tests pass stand-ins). */
-  deniedPorts: Schema.mutableKey(Schema.optionalKey(Schema.Array(Schema.Number))),
+  deniedPorts: Schema.mutableKey(Schema.optional(Schema.Array(Schema.Number))),
   /** Denied on top of `deniedPorts` (with anyLoopback: the listeners found at start). */
-  extraDeniedPorts: Schema.mutableKey(Schema.optionalKey(Schema.Array(Schema.Number)))
+  extraDeniedPorts: Schema.mutableKey(Schema.optional(Schema.Array(Schema.Number)))
 })
 export type RunPolicyOptions = typeof RunPolicyOptions.Type
 
@@ -382,8 +382,8 @@ export const PackPolicyOptions = Schema.Struct({
   staging: Schema.mutableKey(Schema.String),
   /** npm's HOME (its cache, config and TMPDIR live there). */
   npmHome: Schema.mutableKey(Schema.String),
-  home: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  ownerTree: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  home: Schema.mutableKey(Schema.optional(Schema.String)),
+  ownerTree: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type PackPolicyOptions = typeof PackPolicyOptions.Type
 
@@ -414,10 +414,10 @@ export const BrowserPolicyOptions = Schema.Struct({
   /** Loopback ports the browser may connect to: the running app's block and allowedLocalPorts. */
   connectPorts: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Number))),
   /** More dirs under the home it may read (snapshot:sheet's file: pages). */
-  readable: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
-  home: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  ownerTree: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  deniedPorts: Schema.mutableKey(Schema.optionalKey(Schema.Array(Schema.Number)))
+  readable: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String)))),
+  home: Schema.mutableKey(Schema.optional(Schema.String)),
+  ownerTree: Schema.mutableKey(Schema.optional(Schema.String)),
+  deniedPorts: Schema.mutableKey(Schema.optional(Schema.Array(Schema.Number)))
 })
 export type BrowserPolicyOptions = typeof BrowserPolicyOptions.Type
 

@@ -56,7 +56,7 @@ const USAGE = "usage: bun run use:app --app <id> [--root <dir>] [--out-dir <dir>
 
 const Args = Schema.Struct({
   app: Schema.mutableKey(Schema.String),
-  root: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  root: Schema.mutableKey(Schema.optional(Schema.String)),
   outDir: Schema.mutableKey(Schema.String),
   registry: Schema.mutableKey(Schema.String)
 })

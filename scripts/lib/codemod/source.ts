@@ -58,12 +58,12 @@ export function prepareSource(rel: string, src: string, kind: FileKind): SourceF
     let plain = text;
     for (const [a, b] of code) plain = plain.slice(0, a) + plain.slice(a, b).replace(/[^\n]/g, " ") + plain.slice(b);
     for (const m of plain.matchAll(/(<style\b[^>]*>)([\s\S]*?)<\/style>/gi)) {
-      const start = m.index! + m[1].length;
-      styles.push([start, start + m[2].length]);
+      const start = m.index! + m[1]!.length;
+      styles.push([start, start + m[2]!.length]);
     }
     for (const m of plain.matchAll(/(<script\b[^>]*>)([\s\S]*?)(?:<\/script>|$)/gi)) {
-      const start = m.index! + m[1].length;
-      scripts.push([start, start + m[2].length]);
+      const start = m.index! + m[1]!.length;
+      scripts.push([start, start + m[2]!.length]);
     }
   }
   if (inStr) {
@@ -89,11 +89,11 @@ export function markdownCode(src: string): Array<[number, number]> {
     const end = at + line.length;
     const m = line.match(/^\s*(`{3,}|~{3,})/);
     if (fence) {
-      if (m && m[1][0] === fence.mark[0] && m[1].length >= fence.mark.length && /^\s*[`~]+\s*$/.test(line)) {
+      if (m && m[1]![0] === fence.mark[0] && m[1]!.length >= fence.mark.length && /^\s*[`~]+\s*$/.test(line)) {
         out.push([fence.at, end]);
         fence = null;
       }
-    } else if (m) fence = { at, mark: m[1] };
+    } else if (m) fence = { at, mark: m[1]! };
     else if (/^(?: {4}|\t)/.test(line) && line.trim() && (prevBlank || indented)) {
       out.push([at, end]);
       indented = true;
@@ -124,12 +124,12 @@ const JS_PRELUDE = /\b(?:const|let|var|function|return|import|export|if|else|for
  */
 export function holdsCssRule(text: string): boolean {
   for (const m of text.matchAll(/([^{};]*)\{([^{}]*)\}/g)) {
-    const selector = m[1].replace(/\[[^\]]*\]/g, "[]").trim();
+    const selector = m[1]!.replace(/\[[^\]]*\]/g, "[]").trim();
     const body = m[2];
     if (!selector || JS_PRELUDE.test(selector) || /=>|=/.test(selector) || /(?:^|[^:\w-])[\w$]+\s*\([^)]*\)\s*$/.test(selector)) continue;
-    if (!/(?:^|[;\s])(?:--[\w-]+|-?[a-z][a-z0-9-]*)\s*:\s*[^;]/.test(body)) continue;
+    if (!/(?:^|[;\s])(?:--[\w-]+|-?[a-z][a-z0-9-]*)\s*:\s*[^;]/.test(body!)) continue;
     // A JS object: comma-separated keys, or quoted values only, and no `;`.
-    if (!body.includes(";") && (/,\s*["']?[A-Za-z_$][\w$-]*["']?\s*:/.test(body) || /:\s*["'`][^"'`]*["'`]\s*,?\s*$/.test(body.trim()))) continue;
+    if (!body!.includes(";") && (/,\s*["']?[A-Za-z_$][\w$-]*["']?\s*:/.test(body!) || /:\s*["'`][^"'`]*["'`]\s*,?\s*$/.test(body!.trim()))) continue;
     return true;
   }
   return false;
@@ -157,12 +157,12 @@ function cssTemplates(src: string, inStr: Uint8Array): Array<[number, number]> {
       }
       if (/<\/?[a-z][\w-]*[\s>/]/i.test(body)) {
         for (const m of body.matchAll(/(<style\b[^>]*>)([\s\S]*?)<\/style>/gi)) {
-          const start = open + m.index! + m[1].length;
-          out.push([start, start + m[2].length]);
+          const start = open + m.index! + m[1]!.length;
+          out.push([start, start + m[2]!.length]);
         }
         for (const m of body.matchAll(/\sstyle\s*=\s*(["'])([^"']*)\1/gi)) {
-          const start = open + m.index! + m[0].length - m[2].length - 1;
-          out.push([start, start + m[2].length]);
+          const start = open + m.index! + m[0].length - m[2]!.length - 1;
+          out.push([start, start + m[2]!.length]);
         }
       } else if (holdsCssRule(body)) out.push([open, i + 1]);
       open = -1;
@@ -183,7 +183,7 @@ export function lineOf(f: SourceFile, index: number): number {
   let hi = f.starts.length - 1;
   while (lo < hi) {
     const mid = (lo + hi + 1) >> 1;
-    if (f.starts[mid] <= index) lo = mid;
+    if (f.starts[mid]! <= index) lo = mid;
     else hi = mid - 1;
   }
   return lo + 1;

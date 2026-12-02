@@ -126,9 +126,9 @@ export function branches(prelude: string): string[] {
 export function themeOf(chain: string | string[]): Theme | null {
   const preludes = typeof chain === "string" ? [chain] : chain;
   for (let i = preludes.length - 1; i >= 0; i--) {
-    const themes = branches(preludes[i]).map((b) => marksOf(b).pop()?.theme ?? null);
+    const themes = branches(preludes[i]!).map((b) => marksOf(b).pop()?.theme ?? null);
     if (themes.every((t) => t === null)) continue;
-    return themes.every((t) => t === themes[0]) ? themes[0] : null;
+    return themes.every((t) => t === themes[0]) ? themes[0]! : null;
   }
   return null;
 }
@@ -202,7 +202,7 @@ export function classHints(classes: string): string {
     const cls = raw.split(":").pop()!.replace(/^!/, "");
     const color = cls.match(COLOR_UTILITY);
     if (color) {
-      if (!NO_ROLE_COLOR.test(color[1])) out.push(color[1]);
+      if (!NO_ROLE_COLOR.test(color[1]!)) out.push(color[1]!);
     } else if (cls && !UTILITY.test(cls) && /^[a-z][\w-]*$/i.test(cls)) out.push(cls);
   }
   return out.join(" ");
@@ -223,7 +223,7 @@ export const STATE_GROUPS: Record<string, string[]> = {
   outline: ["active", "selected", "current", "checked", "dragging", "drop", "target"],
   hover: ["hover"],
 };
-const groupsOf = (words: Set<string>) => Object.keys(STATE_GROUPS).filter((g) => STATE_GROUPS[g].some((w) => words.has(w)));
+const groupsOf = (words: Set<string>) => Object.keys(STATE_GROUPS).filter((g) => STATE_GROUPS[g]!.some((w) => words.has(w)));
 /** Values of `data-state` that name a state of a group. */
 const DATA_STATES = new Set(["active", "checked", "selected", "current", "pressed"]);
 
@@ -324,7 +324,7 @@ function wordStates(parts: string[], variants: string[] = []): Set<string> {
   for (const v of variants) {
     if (/^(?:(?:group|peer)(?:-[\w]+)?-)?(?:not|has|in)-/.test(v) || /^(?:not|has)\b/.test(v)) continue;
     const data = v.match(/^(?:group-|peer-)?data-\[\s*state\s*=\s*["']?(\w+)["']?\s*\]$/);
-    if (data && DATA_STATES.has(data[1].toLowerCase())) out.add(data[1].toLowerCase());
+    if (data && DATA_STATES.has(data[1]!.toLowerCase())) out.add(data[1]!.toLowerCase());
     else if (!/^(?:group-|peer-)?(?:data|aria)-\[/.test(v)) for (const w of nameWords(v)) if (FREE_STATES.has(w)) out.add(w);
   }
   return out;
@@ -386,7 +386,7 @@ function tagHints(name: string, text: string): { hints: string; classes: string;
       depth = Math.max(0, depth - 1);
       continue;
     }
-    if (depth > 0 || !/[A-Za-z_:@]/.test(ch) || (i > 0 && /[-\w:.]/.test(attrs[i - 1]))) continue;
+    if (depth > 0 || !/[A-Za-z_:@]/.test(ch!) || (i > 0 && /[-\w:.]/.test(attrs[i - 1]!))) continue;
     ATTR.lastIndex = i;
     m = ATTR.exec(attrs);
     if (!m || m.index !== i) continue;
@@ -397,8 +397,8 @@ function tagHints(name: string, text: string): { hints: string; classes: string;
       const lit = attrs.slice(m.index + m[0].length).match(/^\s*(?:(true|false)|(["'`])(\w*)\2)\s*\}/);
       value = lit ? (lit[1] ?? lit[3]) : undefined;
     } else if (value === undefined) value = m[0].includes("=") ? m[0].slice(m[0].indexOf("=") + 1).trim() : true;
-    const state = attributeState(attr, value);
-    if (/^(?:className|class)$/.test(attr)) {
+    const state = attributeState(attr!, value);
+    if (/^(?:className|class)$/.test(attr!)) {
       // `className={`…`}`: the whole literal (classHints reads its static chunks); `{"…"}`: the string.
       const open = attrs.slice(i).match(/^[\w-]+\s*=\s*\{\s*(["'`])/);
       const literal = open ? attrs.slice(i + open[0].length) : "";
@@ -409,8 +409,8 @@ function tagHints(name: string, text: string): { hints: string; classes: string;
     } else if (state !== undefined) {
       if (state) states.push(state);
     } else {
-      out.push(attr);
-      if (typeof value === "string" && ENUM_ATTRS.test(attr) && /^[a-z][\w-]*$/i.test(value.trim())) out.push(value.trim());
+      out.push(attr!);
+      if (typeof value === "string" && ENUM_ATTRS.test(attr!) && /^[a-z][\w-]*$/i.test(value.trim())) out.push(value.trim());
     }
     if (m[0].endsWith("{")) depth++;
     i = m.index + m[0].length - 1;
@@ -449,7 +449,7 @@ function enclosingBlocks(f: SourceFile, index: number, limit = 8): Array<{ prelu
         continue;
       }
       let p = k - 1;
-      while (p >= floor && !";{}".includes(t[p])) p--;
+      while (p >= floor && !";{}".includes(t[p]!)) p--;
       const prelude = t.slice(p + 1, k).replace(/\s+/g, " ").trim();
       out.push({ prelude: prelude.length > 120 ? prelude.slice(-120) : prelude, open: k });
     }
@@ -481,7 +481,7 @@ function ownDeclarations(f: SourceFile, open: number, js: boolean): Array<{ prop
   let start = open + 1;
   const flush = (end: number) => {
     const m = t.slice(start, end).match(/^\s*(["'`]?)(--[\w-]+|-?[A-Za-z_$][\w$-]*)\1\s*:(?!:)\s*([\s\S]*?)\s*$/);
-    if (m) out.push({ prop: m[2], value: m[3] });
+    if (m) out.push({ prop: m[2]!, value: m[3]! });
   };
   for (let k = open + 1; k < t.length && k - open < 20000; k++) {
     if (skipStrings && f.inStr && f.inStr[k] === 1) continue;
@@ -550,7 +550,7 @@ function splitVariants(raw: string): string[] {
 function bgClassColor(value: string): Rgba | null {
   const arb = value.match(/^\[(?:color:)?(.+)\](\/\d{1,3})?$/);
   const pal = value.match(/^([a-z]+-(?:50|[1-9]00|950)|white|black)(\/\d{1,3})?$/);
-  const raw = arb ? arb[1].replace(/_/g, " ") : pal ? TAILWIND_PALETTE[pal[1]] : null;
+  const raw = arb ? arb[1]!.replace(/_/g, " ") : pal ? TAILWIND_PALETTE[pal[1]!] : null;
   const c = raw ? parseColor(raw) : null;
   const mod = (arb ?? pal)?.[2];
   return c ? { ...c, a: c.a * (mod ? Number(mod.slice(1)) / 100 : 1) } : null;
@@ -566,7 +566,7 @@ function surfaceFromClasses(classes: string, variants: string[]): Surface | null
     const cls = parts.pop()!.replace(/^!|!$/g, "");
     const m = cls.match(/^bg-(.+)$/);
     if (!m || parts.includes("dark") !== dark) continue;
-    const s = { source: `the class string's ${cls}`, text: cls, color: bgClassColor(m[1]) };
+    const s = { source: `the class string's ${cls}`, text: cls, color: bgClassColor(m[1]!) };
     if (parts.length === (dark ? 1 : 0)) found = s;
     else alternates.push(s);
   }
@@ -619,7 +619,7 @@ function svgPaintTags(f: SourceFile) {
     for (const m of t.matchAll(re)) {
       const e = tagEnd(t, m.index! + m[0].length);
       if (!e || e.self) continue;
-      const name = SVG_PAINT.find((x) => x.toLowerCase() === m[2].toLowerCase())!;
+      const name = SVG_PAINT.find((x) => x.toLowerCase() === m[2]!.toLowerCase())!;
       tags.push({ at: m.index!, end: e.end, name, close: m[1] === "/", attrs: t.slice(m.index! + m[0].length, e.end - 1) });
     }
     const masks: Array<[number, number]> = [];
@@ -629,7 +629,7 @@ function svgPaintTags(f: SourceFile) {
       else {
         const i = open.map((x) => x.name).lastIndexOf(tag.name);
         if (i < 0) continue;
-        if (open[i].name === "mask") masks.push([open[i].at, tag.end]);
+        if (open[i]!.name === "mask") masks.push([open[i]!.at, tag.end]);
         open.splice(i);
       }
     }
@@ -658,7 +658,7 @@ function maskedAt(f: SourceFile, index: number): string | null {
     }
   }
   for (let i = stack.length - 1; i >= 0; i--) {
-    const { name, attrs } = stack[i];
+    const { name, attrs } = stack[i]!;
     if (name === "mask" || name === "clipPath") return name;
     // A paint server counts when a mask references its id (`url(#hatch)`, `url(#${hatchId})`).
     const id = attrs.match(/\bid\s*=\s*(?:"([^"]+)"|'([^']+)'|\{\s*([\w$.]+)\s*\})/);
@@ -689,8 +689,8 @@ export function enclosingTag(f: SourceFile, index: number): { name: string; text
       const m = t.slice(k + 1, k + 64).match(/^([A-Za-z][\w.:-]*)/);
       if (!m) return null;
       // In JS, `a<b; c = "#fff"` and `if (n<min) c = "#fff"` are comparisons, not tags.
-      if (f.kind === "js" && !jsxTagText(f, k, index, m[1].length)) return null;
-      return { name: m[1], text: t.slice(k, index) };
+      if (f.kind === "js" && !jsxTagText(f, k, index, m[1]!.length)) return null;
+      return { name: m[1]!, text: t.slice(k, index) };
     }
   }
   return null;
@@ -749,7 +749,7 @@ function ownerOnLine(f: SourceFile, index: number): string | null {
   let best: string | null = null;
   for (const m of before.matchAll(/(['"]?)([-\w$]+)\1\s*(?::(?!:)|=(?![=>]))/g)) {
     const tail = before.slice(m.index! + m[0].length);
-    if (!/[,;]/.test(tail.replace(/\([^()]*\)/g, "").replace(/(["'`])[^"'`]*\1/g, ""))) best = m[2];
+    if (!/[,;]/.test(tail.replace(/\([^()]*\)/g, "").replace(/(["'`])[^"'`]*\1/g, ""))) best = m[2]!;
   }
   return best;
 }
@@ -782,7 +782,7 @@ export function readContext(f: SourceFile, span: Span, opts: { defaultTheme: The
   if (span.slot === "class") {
     const cls = f.src.slice(span.start, span.end);
     let v = span.start;
-    while (v > 0 && !/[\s"'`{(,]/.test(f.src[v - 1])) v--;
+    while (v > 0 && !/[\s"'`{(,]/.test(f.src[v - 1]!)) v--;
     variants.push(...splitVariants(f.src.slice(v, span.start)).filter(Boolean));
     property = cls.match(TW_PREFIX)?.[1] ?? null;
     // The class string: siblings tell the role (a button's bg, an input's border).
@@ -790,8 +790,8 @@ export function readContext(f: SourceFile, span: Span, opts: { defaultTheme: The
     let b = span.end;
     // In CSS the class string is the @apply declaration only: it stops at `;`, `{` or `}`.
     const stop = css ? /["'`;{}]/ : /["'`]/;
-    while (a > 0 && !stop.test(f.src[a - 1]) && span.start - a < 600) a--;
-    while (b < f.src.length && !stop.test(f.src[b]) && b - span.end < 600) b++;
+    while (a > 0 && !stop.test(f.src[a - 1]!) && span.start - a < 600) a--;
+    while (b < f.src.length && !stop.test(f.src[b]!) && b - span.end < 600) b++;
     selector = f.src.slice(a, b).replace(/\s+/g, " ").trim();
     hintParts.push(classHints(selector), variants.join(" "));
     stateWords.push(classHints(selector));
@@ -802,8 +802,8 @@ export function readContext(f: SourceFile, span: Span, opts: { defaultTheme: The
   if (css) {
     const { start, decl } = declarationBefore(t, span.start);
     const m = decl.match(/^\s*([-\w$@]+)\s*:/);
-    if (span.slot !== "class") property = m ? m[1] : property;
-    if (m && /^(--|\$|@)/.test(m[1])) definition = m[1];
+    if (span.slot !== "class") property = (m ? m[1] : property)!;
+    if (m && /^(--|\$|@)/.test(m[1]!)) definition = m[1]!;
     const blocks = enclosingBlocks(f, start).reverse();
     const chain = blocks.map((b) => b.prelude);
     if (span.slot === "class") property = property ?? "@apply";
@@ -811,7 +811,7 @@ export function readContext(f: SourceFile, span: Span, opts: { defaultTheme: The
     // The subject element: the last one in the innermost selector (`.nav li a` styles the `a`), the
     // same in every branch of its list (`a, .chip` styles no one element).
     const subjects = branches(chain[chain.length - 1] ?? "").map((b) => [...b.matchAll(new RegExp(ELEMENTS.source, "g"))].pop()?.[1] ?? null);
-    component = subjects.every((x) => x === subjects[0]) ? subjects[0] : null;
+    component = (subjects.every((x) => x === subjects[0]) ? subjects[0] : null)!;
     chainParts.push(...chain);
     for (const s of chainStates(chain)) {
       if (!states.has(s)) chainOnly.add(s);
@@ -821,11 +821,11 @@ export function readContext(f: SourceFile, span: Span, opts: { defaultTheme: The
     // a theme selector. Elsewhere it switches the browser's colors, not the tokens: an island.
     blocks.forEach((b, i) => {
       const scheme = schemeOf(ownDeclarations(f, b.open, false));
-      const switches = !!scheme && (rootPrelude(chain[i]) || themeOf(chain[i]) !== null);
-      darkParts.push(switches ? `.${scheme}` : chain[i]);
-      if (scheme && !switches) island = { scheme, prelude: chain[i] };
+      const switches = !!scheme && (rootPrelude(chain[i]!) || themeOf(chain[i]!) !== null);
+      darkParts.push((switches ? `.${scheme}` : chain[i])!);
+      if (scheme && !switches) island = { scheme, prelude: chain[i]! };
     });
-    if (span.slot !== "class" && blocks.length) surface = surfaceFromDecls(ownDeclarations(f, blocks[blocks.length - 1].open, false), "the rule's");
+    if (span.slot !== "class" && blocks.length) surface = surfaceFromDecls(ownDeclarations(f, blocks[blocks.length - 1]!.open, false), "the rule's");
   } else if (f.kind === "js" || f.kind === "html") {
     if (span.slot !== "class") property = ownerOnLine(f, span.start);
     if (property && /^(--|\$)/.test(property)) definition = property;
@@ -872,7 +872,7 @@ export function readContext(f: SourceFile, span: Span, opts: { defaultTheme: The
         const w = nameWords(k);
         const own = i === names.length - 1;
         if (w.some((x) => x === "dark" || x === "night")) darkParts.push(".dark");
-        else if (!own && (k === "light" || (w[0] === "light" && w.length === 2 && /^(?:theme|mode|palette|colors?|scheme)$/.test(w[1])))) darkParts.push(".light");
+        else if (!own && (k === "light" || (w[0] === "light" && w.length === 2 && /^(?:theme|mode|palette|colors?|scheme)$/.test(w[1]!)))) darkParts.push(".light");
       });
     }
   }

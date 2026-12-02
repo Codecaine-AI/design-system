@@ -25,12 +25,12 @@ import { DESIGN_SYSTEM_ROOT, workspaceRoot } from "../lib/registry";
 import { Schema } from "effect"
 
 const FramesSpec = Schema.Struct({
-  step: Schema.mutableKey(Schema.Struct({ hover: Schema.mutableKey(Schema.optionalKey(Schema.String)), press: Schema.mutableKey(Schema.optionalKey(Schema.String)), focus: Schema.mutableKey(Schema.optionalKey(Schema.String)), click: Schema.mutableKey(Schema.optionalKey(Schema.String)), js: Schema.mutableKey(Schema.optionalKey(Schema.String)) })),
+  step: Schema.mutableKey(Schema.Struct({ hover: Schema.mutableKey(Schema.optional(Schema.String)), press: Schema.mutableKey(Schema.optional(Schema.String)), focus: Schema.mutableKey(Schema.optional(Schema.String)), click: Schema.mutableKey(Schema.optional(Schema.String)), js: Schema.mutableKey(Schema.optional(Schema.String)) })),
   times: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Number))),
-  clip: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  pad: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
-  reduced: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
-  viewport: Schema.mutableKey(Schema.optionalKey(Schema.Struct({ width: Schema.mutableKey(Schema.Number), height: Schema.mutableKey(Schema.Number) })))
+  clip: Schema.mutableKey(Schema.optional(Schema.String)),
+  pad: Schema.mutableKey(Schema.optional(Schema.Number)),
+  reduced: Schema.mutableKey(Schema.optional(Schema.Boolean)),
+  viewport: Schema.mutableKey(Schema.optional(Schema.Struct({ width: Schema.mutableKey(Schema.Number), height: Schema.mutableKey(Schema.Number) })))
 })
 type FramesSpec = typeof FramesSpec.Type
 

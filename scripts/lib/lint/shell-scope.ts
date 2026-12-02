@@ -45,7 +45,7 @@ function splitTop(text: string, sep: (c: string) => boolean): string[] {
     if (c === '"' || c === "'") quote = c;
     else if (c === "(" || c === "[") depth++;
     else if (c === ")" || c === "]") depth = Math.max(0, depth - 1);
-    else if (depth === 0 && sep(c)) {
+    else if (depth === 0 && sep(c!)) {
       out.push(text.slice(start, i));
       start = i + 1;
     }
@@ -169,7 +169,7 @@ export function cssInString(text: string, inStr: Uint8Array, index: number): str
   let interp = 0;
   for (let i = index - 1; i >= 0 && index - i < 20_000; i--) {
     if (inStr[i]) {
-      if (interp === 0) chars.push(text[i]);
+      if (interp === 0) chars.push(text[i]!);
       continue;
     }
     const c = text[i];
@@ -232,7 +232,7 @@ const CLASS_ATTR = /(?<![\w-])class(?:Name)?\s*=\s*(\{[^}]*\}|"[^"]*"|'[^']*'|`[
 
 /** True when the tag's class attribute holds `ds-shell`. */
 export function tagIsShell(text: string, span: [number, number]): boolean {
-  for (const m of text.slice(span[0], span[1] + 1).matchAll(CLASS_ATTR)) if (SHELL_CLASS.test(m[1])) return true;
+  for (const m of text.slice(span[0], span[1] + 1).matchAll(CLASS_ATTR)) if (SHELL_CLASS.test(m[1]!)) return true;
   return false;
 }
 
@@ -258,8 +258,8 @@ export function inShellClassString(text: string, inStr: Uint8Array | null, index
     while (s > 0 && inStr[s - 1]) s--;
     while (e < text.length && inStr[e]) e++;
   } else {
-    while (s > 0 && !/["'\n]/.test(text[s - 1])) s--;
-    while (e < text.length && !/["'\n]/.test(text[e])) e++;
+    while (s > 0 && !/["'\n]/.test(text[s - 1]!)) s--;
+    while (e < text.length && !/["'\n]/.test(text[e]!)) e++;
   }
   return SHELL_CLASS.test(text.slice(s, e).replace(/\[[^\]]*\]/g, " "));
 }
@@ -295,8 +295,8 @@ function receiverOf(text: string, inStr: Uint8Array, at: number): string | null 
   const before = text.slice(Math.max(0, at - 400), at);
   const m = /([\s\S]*?)[?!]?\s*\.\s*style\s*[?!]?\s*\??\.\s*$/.exec(before);
   if (!m) return null;
-  let end = at - (before.length - m[1].length); // offset just after the receiver
-  while (end > 0 && /\s/.test(text[end - 1])) end--;
+  let end = at - (before.length - m[1]!.length); // offset just after the receiver
+  while (end > 0 && /\s/.test(text[end - 1]!)) end--;
   let i = end - 1;
   for (; i >= 0; i--) {
     if (inStr[i]) continue;
@@ -310,7 +310,7 @@ function receiverOf(text: string, inStr: Uint8Array, at: number): string | null 
       }
       continue;
     }
-    if (/[\w$.?!<>]/.test(c) || (/\s/.test(c) && /^\s*[.?]/.test(text.slice(i, end)))) continue;
+    if (/[\w$.?!<>]/.test(c!) || (/\s/.test(c!) && /^\s*[.?]/.test(text.slice(i, end)))) continue;
     break;
   }
   const expr = text.slice(i + 1, end).trim();
@@ -332,7 +332,7 @@ function normalize(expr: string): string {
       continue;
     }
     if (c === '"' || c === "'" || c === "`") quote = c;
-    if (/\s/.test(c) || (c === "!" && code[i + 1] !== "=") || (c === "?" && code[i + 1] === ".")) continue;
+    if (/\s/.test(c!) || (c === "!" && code[i + 1] !== "=") || (c === "?" && code[i + 1] === ".")) continue;
     s += c;
   }
   while (s.startsWith("(") && s.endsWith(")")) {
@@ -357,8 +357,8 @@ const NAME = /^([A-Za-z_$][\w$]*)(?:\.current)?$/;
 export function makeReceiverCheck(text: string, inStr: Uint8Array) {
   const bindings = new Map<string, string>();
   for (const m of text.matchAll(/(?<![\w$.])(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=;\n]*)?=(?![=>])([^;\n]*)/g)) {
-    if (inStr[m.index!] || bindings.has(m[1])) continue;
-    bindings.set(m[1], m[2]);
+    if (inStr[m.index!] || bindings.has(m[1]!)) continue;
+    bindings.set(m[1]!, m[2]!);
   }
   const refShell = new Map<string, boolean>();
   const refOnShell = (name: string): boolean => {
@@ -380,13 +380,13 @@ export function makeReceiverCheck(text: string, inStr: Uint8Array) {
     const s = normalize(expr);
     if (DOCUMENT_ELEMENT.test(s)) return true;
     const q = QUERY.exec(s) ?? QUERY_ALL.exec(s);
-    if (q) return selectorListIsShell(q[2], false);
+    if (q) return selectorListIsShell(q[2]!, false);
     const c = BY_CLASS.exec(s);
-    if (c) return c[2].split(/\s+/).includes("ds-shell");
+    if (c) return c[2]!.split(/\s+/).includes("ds-shell");
     const n = NAME.exec(s);
     if (!n) return false;
-    if (refOnShell(n[1])) return true;
-    const bound = bindings.get(n[1]);
+    if (refOnShell(n[1]!)) return true;
+    const bound = bindings.get(n[1]!);
     return bound !== undefined && depth < MAX_ALIAS && isShell(bound, depth + 1);
   };
   /** True when the `setProperty` call whose name starts at `at` sets the property on the shell element or the root element. */

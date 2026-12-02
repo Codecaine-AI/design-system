@@ -97,7 +97,7 @@ export function loadDesignSystem(dir: string = DESIGN_SYSTEM_ROOT): DesignSystem
   const definedNames = new Set<string>();
   for (const f of [...walk(join(dir, "dist")), ...walk(join(dir, "css"))]) {
     if (!f.endsWith(".css")) continue;
-    for (const m of readFileSync(f, "utf8").matchAll(DECLARED_NAME)) definedNames.add(m[1]);
+    for (const m of readFileSync(f, "utf8").matchAll(DECLARED_NAME)) definedNames.add(m[1]!);
   }
 
   const tree = JSON.parse(readFileSync(join(dir, "dist/json/tokens.json"), "utf8")) as Record<TokenGroup, any>;

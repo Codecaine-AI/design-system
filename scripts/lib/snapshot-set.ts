@@ -61,13 +61,13 @@ export const ShotProvenance = Schema.Struct({
    * sha256 of the app repo's uncommitted content: `git diff --binary HEAD`, then each untracked file
    * under the app's root and scan paths with the sha256 of its content. Older manifests lack it.
    */
-  appContentSha256: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  appContentSha256: Schema.mutableKey(Schema.optional(Schema.String)),
   /** HEAD of the design-system the app renders with (inside --root). */
   designSystemHead: Schema.mutableKey(Schema.String),
   /** sha256 of that design-system's dist/css/tokens.css. */
   tokensCssSha256: Schema.mutableKey(Schema.NullOr(Schema.String)),
   /** sha256 over every file of that design-system's dist/, css/ and fonts/ (path and content). Older manifests lack it. */
-  designSystemFilesSha256: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  designSystemFilesSha256: Schema.mutableKey(Schema.optional(Schema.String)),
   capturedAt: Schema.mutableKey(Schema.String)
 })
 export type ShotProvenance = typeof ShotProvenance.Type
@@ -100,7 +100,7 @@ export const ExpectedShot = Schema.Struct({
   route: Schema.mutableKey(Schema.String),
   theme: Schema.mutableKey(Theme),
   gating: Schema.mutableKey(Schema.Boolean),
-  darkDiffers: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
+  darkDiffers: Schema.mutableKey(Schema.optional(Schema.Boolean))
 })
 export type ExpectedShot = typeof ExpectedShot.Type
 
@@ -118,7 +118,7 @@ export interface RunRecord {
   mode: string;
   startedAt?: string;
   finishedAt?: string;
-  baseUrl?: string;
+  baseUrl?: string | undefined;
   ports?: Record<string, number>;
   startedPorts?: number[];
   logPath?: string;
@@ -126,7 +126,7 @@ export interface RunRecord {
   unsandboxed?: boolean;
   /** Isolation violations the runner recorded (egress, owner ports). */
   violations?: string[];
-  startError?: string;
+  startError?: string | undefined;
   stopError?: string;
   blockedRequests?: string[];
   expectedBlocked?: string[];
@@ -286,7 +286,7 @@ export interface PixelDiff {
   masked: number;
   total: number;
   maxDelta: number;
-  bbox?: Box;
+  bbox?: Box | undefined;
 }
 
 const CHANGED = [255, 0, 255, 255] as const;
@@ -384,20 +384,20 @@ export const ShotDiff = Schema.Struct({
   theme: Schema.mutableKey(Schema.Union([Theme, Schema.Literal("unknown")])),
   status: Schema.mutableKey(ShotStatus),
   gating: Schema.mutableKey(Schema.Boolean),
-  reason: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  reason: Schema.mutableKey(Schema.optional(Schema.String)),
   sizeMatch: Schema.mutableKey(Schema.Boolean),
-  sizeA: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Tuple([Schema.Number, Schema.Number])))),
-  sizeB: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Tuple([Schema.Number, Schema.Number])))),
+  sizeA: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Tuple([Schema.Number, Schema.Number])))),
+  sizeB: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Tuple([Schema.Number, Schema.Number])))),
   /** Changed pixels outside masks (every pixel outside the smaller image when the sizes differ). */
   changedPixels: Schema.mutableKey(Schema.Number),
   maskedPixels: Schema.mutableKey(Schema.Number),
   totalPixels: Schema.mutableKey(Schema.Number),
   percentChanged: Schema.mutableKey(Schema.Number),
   maxChannelDelta: Schema.mutableKey(Schema.Number),
-  bbox: Schema.mutableKey(Schema.optionalKey(Box)),
+  bbox: Schema.mutableKey(Schema.optional(Box)),
   masks: Schema.mutableKey(Schema.mutable(Schema.Array(Box))),
   /** The capture error a manifest recorded for this shot. */
-  error: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  error: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Why the shot cannot pass, besides its status (unstable, unlisted PNG, mask boxes differ, dark equals light). */
   problems: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Reported, never failing (dark equals light on a route without darkDiffers). */

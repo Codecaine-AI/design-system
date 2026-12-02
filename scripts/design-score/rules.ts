@@ -13,9 +13,9 @@ export type RuleArea = (typeof RULE_AREAS)[number];
 
 export const RuleRef = Schema.Struct({
   id: Schema.mutableKey(Schema.String),
-  title: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  area: Schema.mutableKey(Schema.optionalKey(Schema.String)),
-  check: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.Union([Schema.String, Schema.mutable(Schema.Array(Schema.String))]))))
+  title: Schema.mutableKey(Schema.optional(Schema.String)),
+  area: Schema.mutableKey(Schema.optional(Schema.String)),
+  check: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.Union([Schema.String, Schema.mutable(Schema.Array(Schema.String))]))))
 })
 export type RuleRef = typeof RuleRef.Type
 

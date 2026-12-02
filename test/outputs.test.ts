@@ -262,7 +262,9 @@ describe("package.json", () => {
     expect(pkg.publishConfig.access).toBe("public");
     // SemVer 2.0.0: major.minor.patch, then an optional prerelease and build metadata.
     expect(pkg.version).toMatch(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/);
-    for (const key of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) expect(pkg).not.toHaveProperty(key);
+    // Nothing a consumer installs. devDependencies (the port preset's effect pin and typecheck tools) never install
+    // with the package, and the build path (scripts/build.ts and its imports) imports none of them.
+    for (const key of ["dependencies", "peerDependencies", "optionalDependencies"]) expect(pkg).not.toHaveProperty(key);
   });
 
   test("exports resolve to the files the package ships", () => {

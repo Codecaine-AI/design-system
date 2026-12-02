@@ -103,15 +103,15 @@ function ledgerTable(markdown: string): { header: string; rows: string[] } | nul
   const start = lines.findIndex((l) => /^##\s+app_ledger\s*$/i.test(l.trim()));
   if (start === -1) return null;
   let i = start + 1;
-  while (i < lines.length && !lines[i].trim().startsWith("|")) {
-    if (/^#{1,2}\s/.test(lines[i])) return null;
+  while (i < lines.length && !lines[i]!.trim().startsWith("|")) {
+    if (/^#{1,2}\s/.test(lines[i]!)) return null;
     i++;
   }
   if (i >= lines.length) return null;
-  const header = lines[i];
+  const header = lines[i]!;
   const rows: string[] = [];
-  for (i++; i < lines.length && lines[i].trim().startsWith("|"); i++) {
-    if (!SEPARATOR.test(lines[i].trim())) rows.push(lines[i]);
+  for (i++; i < lines.length && lines[i]!.trim().startsWith("|"); i++) {
+    if (!SEPARATOR.test(lines[i]!.trim())) rows.push(lines[i]!);
   }
   return { header, rows };
 }
@@ -131,7 +131,7 @@ function parseLiterals(text: string, id: string, problems: string[]): LedgerRow[
     return { baseline: null, now: null };
   }
   return {
-    baseline: parseCount(parts[0], "literal baseline", id, problems),
+    baseline: parseCount(parts[0]!, "literal baseline", id, problems),
     now: parseCount(parts[1] ?? "", "literal count", id, problems),
   };
 }
@@ -208,7 +208,7 @@ export const PassCell = Schema.Struct({
   status: Schema.mutableKey(Schema.NullOr(Schema.String)),
   applicable: Schema.mutableKey(Schema.Boolean),
   /** The registry's reason when the pass is n/a. */
-  reason: Schema.mutableKey(Schema.optionalKey(Schema.String))
+  reason: Schema.mutableKey(Schema.optional(Schema.String))
 })
 export type PassCell = typeof PassCell.Type
 

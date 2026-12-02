@@ -111,7 +111,7 @@ export const InlineContext = Schema.Struct({
   /** Real path of the module. */
   file: Schema.mutableKey(Schema.String),
   /** Real path of the design-system package the app resolves (for `/@codecaine-ai/design-system/…` URLs). */
-  designSystem: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String)))
+  designSystem: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.String)))
 })
 export type InlineContext = typeof InlineContext.Type
 
@@ -129,8 +129,8 @@ export function inlineStylesheets(text: string, inStr: Uint8Array, ctx: InlineCo
     if (inStr[m.index!]) continue;
     const start = m.index! + m[0].length;
     const span: [number, number] = [start, expressionEnd(text, inStr, start)];
-    bindings.push({ name: m[1], span });
-    if (!rhs.has(m[1])) rhs.set(m[1], span);
+    bindings.push({ name: m[1]!, span });
+    if (!rhs.has(m[1]!)) rhs.set(m[1]!, span);
   }
 
   /** The string literals of a span in order, `const` bindings it names substituted (up to MAX_ALIAS deep). */
@@ -165,11 +165,11 @@ export function inlineStylesheets(text: string, inStr: Uint8Array, ctx: InlineCo
     const parts = lits.map((s) => s.trim()).filter(Boolean);
     for (let i = 0; i < parts.length; i++) {
       const lit = parts[i];
-      const parsed = splitSpecifier(lit.replace(/[?#].*$/, ""));
+      const parsed = splitSpecifier(lit!.replace(/[?#].*$/, ""));
       if (parsed?.name === PACKAGE_NAME) {
         if (CSS_FILE.test(parsed.subpath)) {
-          const p = resolveSpecifier(lit, ctx.file);
-          return p ? hit(lit.replace(/[?#].*$/, ""), p) : null;
+          const p = resolveSpecifier(lit!, ctx.file);
+          return p ? hit(lit!.replace(/[?#].*$/, ""), p) : null;
         }
         if (parsed.subpath === "" || parsed.subpath === "package.json") {
           const dir = findPackageDir(PACKAGE_NAME, dirname(ctx.file));
@@ -177,8 +177,8 @@ export function inlineStylesheets(text: string, inStr: Uint8Array, ctx: InlineCo
           return dir && rest ? hit(DS_URL_PREFIX + rest, join(dir, rest)) : null;
         }
       }
-      const urlPath = designSystemUrlPath(lit);
-      if (urlPath !== null) return ctx.designSystem ? hit(lit.replace(/[?#].*$/, ""), join(ctx.designSystem, urlPath)) : null;
+      const urlPath = designSystemUrlPath(lit!);
+      if (urlPath !== null) return ctx.designSystem ? hit(lit!.replace(/[?#].*$/, ""), join(ctx.designSystem, urlPath)) : null;
     }
     const joined = parts.join("/").replace(/\/{2,}/g, "/").replace(/[?#].*$/, "");
     if (!CSS_FILE.test(joined) || joined.startsWith("/") || /^[a-z]+:/i.test(joined)) return null;
@@ -243,15 +243,15 @@ export function inlineStylesheets(text: string, inStr: Uint8Array, ctx: InlineCo
       if (c === "(" || c === "[" || c === "{") depth++;
       else if (c === ")" || c === "]" || c === "}") {
         if (--depth < 0) return null;
-      } else if (depth > 0 || /\s/.test(c)) continue;
+      } else if (depth > 0 || /\s/.test(c!)) continue;
       else if (c === "+") {
         if (!operand || text[i + 1] === "+" || text[i + 1] === "=") return null;
         out.push([from, i]);
         from = i + 1;
         operand = false;
         continue;
-      } else if (/[-*/%<>=!&|^~?:,;@#]/.test(c)) return null;
-      else if (/[A-Za-z_$]/.test(c) && !/[\w$]/.test(text[i - 1] ?? "")) {
+      } else if (/[-*/%<>=!&|^~?:,;@#]/.test(c!)) return null;
+      else if (/[A-Za-z_$]/.test(c!) && !/[\w$]/.test(text[i - 1] ?? "")) {
         const word = /^[A-Za-z_$][\w$]*/.exec(text.slice(i, end))![0];
         if (word === "in" || word === "instanceof" || word === "yield") return null;
         i += word.length - 1;
@@ -301,8 +301,8 @@ export function inlineStylesheets(text: string, inStr: Uint8Array, ctx: InlineCo
   const wholeReads = (start: number, end: number, nested = 0): Array<{ index: number; reads: InlineRead[] }> => {
     const found: Array<{ index: number; reads: InlineRead[] }> = [];
     for (let [a, b] of concatOperands(start, end) ?? []) {
-      while (a < b && !inStr[a] && /\s/.test(text[a])) a++;
-      while (b > a && !inStr[b - 1] && /\s/.test(text[b - 1])) b--;
+      while (a < b && !inStr[a] && /\s/.test(text[a]!)) a++;
+      while (b > a && !inStr[b - 1] && /\s/.test(text[b - 1]!)) b--;
       if (a >= b || inStr[a]) continue;
       if (text[a] === "`") {
         if (nested < MAX_ALIAS) for (const [x, y] of templateParts(a, b) ?? []) found.push(...wholeReads(x, y, nested + 1));
@@ -337,7 +337,7 @@ export function inlineStylesheets(text: string, inStr: Uint8Array, ctx: InlineCo
         i = close;
         continue;
       }
-      if (/["'`]/.test(text[i])) found.push(...wholeReads(i, end)); // the literal's closing quote
+      if (/["'`]/.test(text[i]!)) found.push(...wholeReads(i, end)); // the literal's closing quote
       break;
     }
     return found;
@@ -346,9 +346,9 @@ export function inlineStylesheets(text: string, inStr: Uint8Array, ctx: InlineCo
   // Default imports of a file's text.
   const textMap = new Map<string, InlineRead[]>();
   for (const m of text.matchAll(DEFAULT_IMPORT)) {
-    if (inStr[m.index!] || !(TEXT_QUERY.test(m[3]) || m[4])) continue;
-    const read = fileOf([m[3]]);
-    if (read) textMap.set(m[1], [read]);
+    if (inStr[m.index!] || !(TEXT_QUERY.test(m[3]!) || m[4])) continue;
+    const read = fileOf([m[3]!]);
+    if (read) textMap.set(m[1]!, [read]);
   }
   // Bindings that hold a file's text, or text built from such bindings, in source order.
   for (const { name, span } of bindings) {

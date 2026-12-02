@@ -28,7 +28,7 @@ export const MotionRecord = Schema.Struct({
   /** data-ds-probe of the control the target sits in, or null. */
   probe: Schema.mutableKey(Schema.NullOr(Schema.String)),
   /** The motionAllow entry whose selector the target matches (its props are then allowed), or absent. */
-  allowed: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.Struct({ name: Schema.mutableKey(Schema.String), props: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) }))))
+  allowed: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.Struct({ name: Schema.mutableKey(Schema.String), props: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) }))))
 })
 export type MotionRecord = typeof MotionRecord.Type
 
