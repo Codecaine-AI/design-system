@@ -86,6 +86,7 @@ import { DESIGN_SYSTEM_ROOT, resolvePath, validateRegistry, type AppEntry, type 
 import { safeAppId, safeOutputPath, safeTempBase } from "./safe-paths";
 import { SYSTEM_BIN, SYSTEM_PATH } from "./system-bin";
 import { BROWSER_PROFILE_PARAM, browserPolicy, runPolicy, SANDBOX_EXEC, sandboxCommand, sandboxProfile, sandboxUnavailable, writeProfileFile, type SandboxPolicy } from "./sandbox";
+import { Schema } from "effect"
 
 /** The owner's ports (scripts/lib/owner.ts). No run binds or contacts them, whatever its profile says. */
 export { OWNER_PORTS };
@@ -148,12 +149,14 @@ export interface RunningApp {
   egress?: EgressStats;
 }
 
-export interface EgressStats {
-  samples: number;
-  failures: string[];
-  connections: number;
-}
+export const EgressStats = Schema.Struct({
+  samples: Schema.mutableKey(Schema.Number),
+  failures: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  connections: Schema.mutableKey(Schema.Number)
+})
+export type EgressStats = typeof EgressStats.Type
 
+// TODO(port:S-STRUCT) StartOptions stays a TypeScript type: it uses the imported type Registry.
 export interface StartOptions {
   root: string;
   outDir: string;
@@ -178,11 +181,12 @@ export interface StartOptions {
 
 // -- placeholders, env, fixtures ---------------------------------------------
 
-export interface PlaceholderContext {
-  root: string;
-  tmp: string;
-  ports: Record<string, number>;
-}
+export const PlaceholderContext = Schema.Struct({
+  root: Schema.mutableKey(Schema.String),
+  tmp: Schema.mutableKey(Schema.String),
+  ports: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Number)))
+})
+export type PlaceholderContext = typeof PlaceholderContext.Type
 
 /** Substitutes {tmp}, {root}, {ds} and {port:<name>}. An unknown port name throws; other braces stay as written. */
 export function expandPlaceholders(text: string, ctx: PlaceholderContext): string {
@@ -242,10 +246,11 @@ function copyFixtures(app: AppEntry, tmp: string) {
 }
 
 /** A run's port block: ten ports from `start`. Registry apps get 47000 + 10 x their index; tool tests use 46900-46999. */
-export interface PortBlock {
-  start: number;
-  size: number;
-}
+export const PortBlock = Schema.Struct({
+  start: Schema.mutableKey(Schema.Number),
+  size: Schema.mutableKey(Schema.Number)
+})
+export type PortBlock = typeof PortBlock.Type
 
 /** Tool tests' ports (TOOLING_CONTRACT.md); a profile living only here is a test stand-in, not a registry app. */
 export const TEST_PORT_RANGE = { min: 46900, max: 46999 } as const;
@@ -333,13 +338,15 @@ export function validateLoadedRegistry(registry: Registry, source = "apps.json")
 // -- processes ----------------------------------------------------------------
 
 /** A process and its identity: pid plus start time, so a reused pid is never mistaken for it. */
-export interface ProcInfo {
-  pid: number;
-  ppid: number;
-  pgid: number;
-  started: string;
-}
+export const ProcInfo = Schema.Struct({
+  pid: Schema.mutableKey(Schema.Number),
+  ppid: Schema.mutableKey(Schema.Number),
+  pgid: Schema.mutableKey(Schema.Number),
+  started: Schema.mutableKey(Schema.String)
+})
+export type ProcInfo = typeof ProcInfo.Type
 
+// TODO(port:S-STRUCT) RootProc stays a TypeScript type: it uses the type NodeJS.Signals, which has no Schema here.
 /** A process the run started: its pid and its start time, and the child handle when this process spawned it. */
 export interface RootProc {
   pid: number;
@@ -550,13 +557,15 @@ function signalRootGroups(roots: readonly RootProc[], sig: NodeJS.Signals) {
   }
 }
 
-export interface KillResult {
+export const KillResult = Schema.Struct({
   /** Every run process is gone, read from a working process table. False when `ps` failed or some survived. */
-  confirmed: boolean;
+  confirmed: Schema.mutableKey(Schema.Boolean),
   /** Run processes still alive at the end (empty when unknown). */
-  left: ProcInfo[];
-}
+  left: Schema.mutableKey(Schema.mutable(Schema.Array(ProcInfo)))
+})
+export type KillResult = typeof KillResult.Type
 
+// TODO(port:A-FN): killRun: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Stops a run's processes: SIGTERM, wait, SIGKILL, to the roots' descendants and process groups, plus
  * `known` processes seen earlier (a descendant that left its group). Every process is revalidated by
@@ -654,6 +663,7 @@ function spawnLogged(cmd: string, cwd: string, env: Record<string, string>, logP
   return { child, output: () => text, exited: () => code };
 }
 
+// TODO(port:A-FN): runToExit: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /**
  * Runs one command to completion in its own process group; kills strays it left behind. While it runs,
  * its root is in `roots`, so a stop() (Ctrl-C) during a build stops the build too.
@@ -727,6 +737,7 @@ const live = new Set<RunningApp>();
 /** Set by the signal and crash handlers and at exit: no new run may start. */
 let shuttingDown = false;
 
+// TODO(port:A-FN): stopAllApps: it uses `stop` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 /**
  * For CLI signal handlers: stop every app this process started and has not stopped, and wait for stops
  * already in flight (a tool's own stop() racing the signal), so nothing is left when the process exits.
@@ -885,6 +896,7 @@ function captureProcesses(internal: Internal, persist: () => void): ProcInfo[] |
   return procs;
 }
 
+// TODO(port:A-FN): sampleEgress: it uses `stop` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 /** One egress sample: the run's processes, their identities, their TCP sockets; violations recorded. */
 async function sampleEgress(running: RunningApp, internal: Internal, egress: EgressStats, persist: () => void) {
   const procs = captureProcesses(internal, persist);
@@ -983,6 +995,7 @@ function blockPorts(block: PortBlock | null): number[] {
   return block ? Array.from({ length: block.size }, (_, i) => block.start + i) : [];
 }
 
+// TODO(port:A-FN): startApp: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 export async function startApp(app: AppEntry, opts: StartOptions): Promise<RunningApp> {
   if (shuttingDown) throw new Error(`${app?.id}: this process is shutting down; no new runs`);
   const mode = app.run?.mode;
@@ -1119,6 +1132,7 @@ export async function startApp(app: AppEntry, opts: StartOptions): Promise<Runni
   };
   let sampling = true;
   let wake: (() => void) | undefined;
+  // TODO(port:A-CALLBACK): sampleOnce: it uses `running` where the rule cannot yield an Effect, and a runner must not run inside an Effect
   const sampleOnce = async () => {
     try {
       // Adopt Electron from its launcher's pid file only while it is still our child: a pid read after
@@ -1142,6 +1156,7 @@ export async function startApp(app: AppEntry, opts: StartOptions): Promise<Runni
     rmSync(tmp, { recursive: true, force: true });
     rmSync(toolDir, { recursive: true, force: true });
   };
+  // TODO(port:A-CALLBACK): doStop: it uses `stop` where the rule cannot yield an Effect, and a runner must not run inside an Effect
   const doStop = async () => {
     sampling = false;
     wake?.();
@@ -1214,6 +1229,7 @@ export async function startApp(app: AppEntry, opts: StartOptions): Promise<Runni
   internals.set(running, internal);
   live.add(running);
   // Sampling starts before the first spawn, so nothing a run process does at startup goes unobserved.
+  // TODO(port:A-CALLBACK): callback: it uses `sampleOnce` where the rule cannot yield an Effect, and a runner must not run inside an Effect
   const sampler = (async () => {
     while (sampling) {
       await sampleOnce();
@@ -1584,6 +1600,7 @@ const MAX_REDIRECTS = 20;
 /** How long the tool waits for one routed response. */
 const ROUTE_FETCH_TIMEOUT_MS = 60_000;
 
+// TODO(port:A-FN): installGuard: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Installs the request guard on a context; returns the list of blocked requests. A local port is allowed
  * while a run process listens on it right now (re-read at most PORT_CACHE_MS ago, and again before a
@@ -1621,6 +1638,7 @@ export async function installGuard(context: any, running: RunningApp): Promise<(
     addViolation(running, `a redirect chain left the run's ports: ${from} -> ${to}`);
   };
   const isHttp = (raw: string) => /^https?:/i.test(raw);
+  // TODO(port:A-CALLBACK): route callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   await context.route(
     () => true,
     async (route: any) => {
@@ -1683,6 +1701,7 @@ export async function installGuard(context: any, running: RunningApp): Promise<(
   return () => [...blocked];
 }
 
+// TODO(port:A-FN): guardedContext: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /**
  * A browser context with the request guard: aborts and records every request and WebSocket to a local
  * port the run does not hold (and not in allowedLocalPorts), to an owner port, and to any non-loopback
@@ -1721,6 +1740,7 @@ export async function guardedContext(
 
 // -- browsers -------------------------------------------------------------------
 
+// TODO(port:S-STRUCT) BrowserOptions stays a TypeScript type: it uses RunningApp, which stays a TypeScript type.
 export interface BrowserOptions {
   /**
    * The run the browser visits: Chromium may connect only to its port block and allowedLocalPorts on
@@ -1761,6 +1781,7 @@ function browserLauncher(dir: string, executable: string, policy: SandboxPolicy)
   return path;
 }
 
+// TODO(port:A-FN): launchBrowser: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /**
  * Chromium for snapshot, verify and the profile proof: LAUNCH_OPTIONS (plus `opts.launch`), the headless
  * shell started inside sandbox-exec under browserPolicy (decision 29): it may connect only to the
@@ -1818,6 +1839,7 @@ function looksLikeRunRoot(pid: number): boolean {
   return command.startsWith("/bin/sh -c { cat >/dev/null; kill -KILL 0; }") || command.includes(ELECTRON_LOADER);
 }
 
+// TODO(port:A-FN): cleanupRuns: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Stops what crashed runs left behind: for every <outDir>/runs/<id>.json whose tool process is gone,
  * signals the processes that are provably the run's: a recorded root that still exists with the same

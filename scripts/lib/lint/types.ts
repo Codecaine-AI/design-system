@@ -11,17 +11,22 @@ import type { DesignSystemBuild } from "./design-system";
 import type { LoadGraph } from "./loads";
 import type { ModuleGraph } from "./modules";
 import type { LiteralScan, SourceFile } from "./workspace";
+import { Schema } from "effect"
 
-export type PassNumber = 1 | 2 | 3;
-export type CheckStatus = "pass" | "fail" | "n/a" | "warn";
+export const PassNumber = Schema.Literals([1, 2, 3])
+export type PassNumber = typeof PassNumber.Type
+export const CheckStatus = Schema.Literals(["pass", "fail", "n/a", "warn"])
+export type CheckStatus = typeof CheckStatus.Type
 
 /** One violation or warning. `file` is workspace-relative (absolute when outside the root); `line` is 1-based, 0 when the finding is about a file or the app as a whole. */
-export interface Finding {
-  file: string;
-  line: number;
-  message: string;
-}
+export const Finding = Schema.Struct({
+  file: Schema.mutableKey(Schema.String),
+  line: Schema.mutableKey(Schema.Number),
+  message: Schema.mutableKey(Schema.String)
+})
+export type Finding = typeof Finding.Type
 
+// TODO(port:S-STRUCT) CheckResult stays a TypeScript type: it uses the imported type CheckId.
 export interface CheckResult {
   id: CheckId;
   status: CheckStatus;
@@ -31,6 +36,7 @@ export interface CheckResult {
   warnings: Finding[];
 }
 
+// TODO(port:S-STRUCT) AppResult stays a TypeScript type: it uses CheckResult, which stays a TypeScript type.
 export interface AppResult {
   id: string;
   ok: boolean;
@@ -39,6 +45,7 @@ export interface AppResult {
   literals: { hard: number | null; floor: number };
 }
 
+// TODO(port:S-STRUCT) LintReport stays a TypeScript type: it uses AppResult, which stays a TypeScript type.
 export interface LintReport {
   root: string;
   pass: PassNumber | null;
@@ -47,11 +54,12 @@ export interface LintReport {
 }
 
 /** What a check returns. `na` says the app data leaves nothing to check (a non-shell app has no shell); for a check the registry requires, that is a violation. */
-export interface CheckOutput {
-  violations: Finding[];
-  warnings: Finding[];
-  na?: string;
-}
+export const CheckOutput = Schema.Struct({
+  violations: Schema.mutableKey(Schema.mutable(Schema.Array(Finding))),
+  warnings: Schema.mutableKey(Schema.mutable(Schema.Array(Finding))),
+  na: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type CheckOutput = typeof CheckOutput.Type
 
 /** Everything a check needs about one app. Expensive parts are computed once, on first use. */
 export interface AppContext {

@@ -36,6 +36,7 @@ const CHECKS: Record<CheckId, Check> = {
   structure: checkStructure,
 };
 
+// TODO(port:S-STRUCT) LintOptions stays a TypeScript type: it uses the imported type Registry.
 interface LintOptions {
   /** The workspace tree to check. */
   root: string;

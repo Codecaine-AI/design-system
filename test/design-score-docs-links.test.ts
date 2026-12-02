@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { Glob } from "bun";
+import { Schema } from "effect"
 
 // Every code link in docs/ is a span whose attributes.reference is { kind: "source", path, symbol?, line? }.
 // The path must exist. A symbol must name exactly one place in the file: a declaration
@@ -12,8 +13,19 @@ import { Glob } from "bun";
 const ROOT = join(import.meta.dir, "..");
 const DOCS = join(ROOT, "docs");
 
-type SourceRef = { kind: "source"; path: string; symbol?: string; line?: number };
-type Link = { page: string; text: string; ref: SourceRef };
+const SourceRef = Schema.Struct({
+  kind: Schema.mutableKey(Schema.Literal("source")),
+  path: Schema.mutableKey(Schema.String),
+  symbol: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  line: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+})
+type SourceRef = typeof SourceRef.Type
+const Link = Schema.Struct({
+  page: Schema.mutableKey(Schema.String),
+  text: Schema.mutableKey(Schema.String),
+  ref: Schema.mutableKey(SourceRef)
+})
+type Link = typeof Link.Type
 
 function collect(node: unknown, page: string, out: Link[]): void {
   if (Array.isArray(node)) {

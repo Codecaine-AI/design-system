@@ -23,6 +23,7 @@ import { snapshotApp, writeRegistry } from "./snapshot-support.ts";
 import { browserSkip, FIXTURES, MIRROR } from "./verify-support.ts";
 
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), "ds-use-app-")));
+// TODO(port:A-CALLBACK): afterAll callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 afterAll(async () => {
   try {
     await finishScratch(scratch); // stop what this file started, clean crashed runs' records, then no listener may be left
@@ -160,6 +161,7 @@ describe("refusals", () => {
   const out = join(scratch, "refusals-out");
   const args = (...extra: string[]) => [...extra, "--registry", registry, "--out-dir", out];
 
+  // TODO(port:A-CALLBACK): test.each([ ["no --app", args(), 2, /--app is... callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test.each([
     ["no --app", args(), 2, /--app is required/],
     ["an unknown option", args("--app", "idle", "--bogus"), 2, /unknown option --bogus/],

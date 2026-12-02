@@ -8,8 +8,10 @@
 import type { PassId } from "../registry.ts";
 import type { LintCheck } from "./lint.ts";
 import { formatCount, lintSummary, PASS_IDS, type AppState, type ProgressModel, type ProgressRow } from "./model.ts";
+import { Schema } from "effect"
 
-type Tone = "success" | "info" | "warning" | "danger" | "neutral" | "none";
+const Tone = Schema.Literals(["success", "info", "warning", "danger", "neutral", "none"])
+type Tone = typeof Tone.Type
 
 const MAX_VIOLATIONS = 50;
 

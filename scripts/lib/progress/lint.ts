@@ -11,15 +11,19 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSyn
 import { join, resolve } from "node:path";
 import type { CheckId } from "../registry.ts";
 import { safeTempBase } from "../safe-paths.ts";
+import { Schema } from "effect"
 
-export type CheckStatus = "pass" | "fail" | "n/a" | "warn";
+export const CheckStatus = Schema.Literals(["pass", "fail", "n/a", "warn"])
+export type CheckStatus = typeof CheckStatus.Type
 
-export interface LintViolation {
-  file: string;
-  line: number;
-  message: string;
-}
+export const LintViolation = Schema.Struct({
+  file: Schema.mutableKey(Schema.String),
+  line: Schema.mutableKey(Schema.Number),
+  message: Schema.mutableKey(Schema.String)
+})
+export type LintViolation = typeof LintViolation.Type
 
+// TODO(port:S-STRUCT) LintCheck stays a TypeScript type: it uses the imported type CheckId.
 export interface LintCheck {
   id: CheckId | string;
   status: CheckStatus | string;
@@ -30,6 +34,7 @@ export interface LintCheck {
   reason?: string;
 }
 
+// TODO(port:S-STRUCT) LintApp stays a TypeScript type: it uses LintCheck, which stays a TypeScript type.
 export interface LintApp {
   id: string;
   ok: boolean;
@@ -37,6 +42,7 @@ export interface LintApp {
   literals: { hard: number; floor: number } | null;
 }
 
+// TODO(port:S-STRUCT) LintReport stays a TypeScript type: it uses LintApp, which stays a TypeScript type.
 export interface LintReport {
   root: string;
   pass: string | null;
@@ -44,6 +50,7 @@ export interface LintReport {
   apps: LintApp[];
 }
 
+// TODO(port:S-ALIAS) LintSource stays a TypeScript type: it uses LintReport, which stays a TypeScript type.
 export type LintSource =
   | { available: true; origin: string; report: LintReport }
   | { available: false; origin: string; reason: string };

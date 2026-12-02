@@ -23,6 +23,7 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 
 import { HOME_FORBIDDEN, OWNER_PRIVATE, OWNER_ROOTS, OWNER_TREE } from "./owner";
 import { SYSTEM_BIN, SYSTEM_PATH } from "./system-bin";
+import { Schema } from "effect"
 
 export { OWNER_TREE };
 
@@ -162,14 +163,15 @@ export function sameDir(a: string, b: string): boolean {
   return ia !== null ? ia === identity(b) : canonicalPath(a) === canonicalPath(b);
 }
 
-export interface SafeOutputOptions {
+export const SafeOutputOptions = Schema.Struct({
   /** The run's --root. Writes inside the owner's tree are allowed only when root is an owner root (OWNER_ROOTS). */
-  root?: string;
+  root: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** Names the destination in errors ("--out-dir", "pack --out"). */
-  label?: string;
+  label: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** The owner's tree; tests pass a temp dir. Default OWNER_TREE. */
-  ownerTree?: string;
-}
+  ownerTree: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type SafeOutputOptions = typeof SafeOutputOptions.Type
 
 /**
  * Validates a destination before anything is created there and returns its canonical path. Refuses
@@ -198,16 +200,17 @@ export function safeSegment(name: string, label = "name"): string {
   return name;
 }
 
-export interface SafeChildBase {
+export const SafeChildBase = Schema.Struct({
   /** The output dir the nested path lives under (validated with safeOutputPath here). */
-  base: string;
+  base: Schema.mutableKey(Schema.String),
   /** The run's --root (as for safeOutputPath: the owner's tree is allowed only when root is an owner root). */
-  root?: string;
+  root: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** The owner's tree; tests pass a temp dir. Default OWNER_TREE. */
-  ownerTree?: string;
+  ownerTree: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** Names the destination in errors. */
-  label?: string;
-}
+  label: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type SafeChildBase = typeof SafeChildBase.Type
 
 /**
  * The destination `<base>/<segment>/.../<segment>` for a nested output write (snapshot shots, verify
@@ -249,14 +252,15 @@ export function safeChildPath(base: string | SafeChildBase, ...segments: string[
   return current;
 }
 
-export interface SafeTempOptions {
+export const SafeTempOptions = Schema.Struct({
   /** The temp base to check; default os.tmpdir() (which honors an inherited TMPDIR). */
-  tmp?: string;
+  tmp: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** The real home; default from the user database (not $HOME). */
-  home?: string;
+  home: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** The owner's tree; tests pass a temp dir. Default OWNER_TREE. */
-  ownerTree?: string;
-}
+  ownerTree: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type SafeTempOptions = typeof SafeTempOptions.Type
 
 /**
  * The base dir for mkdtemp callers (scratch dirs, staging, npm HOME): os.tmpdir() made canonical, which

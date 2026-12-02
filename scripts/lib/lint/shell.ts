@@ -40,6 +40,7 @@ import { TEMPLATE_APPSHELL, dsClassesIn } from "./design-system";
 import { importersOf, isPageFile, moduleBindings, subtreeOf, type ModuleGraph } from "./modules";
 import type { AppContext, CheckOutput, Finding } from "./types";
 import { lineAt, lineFinder, readText, realpathOrNull, type SourceFile } from "./workspace";
+import { Schema } from "effect"
 
 export const SHELL_CLASSES = ["ds-shell", "ds-sidebar", "ds-sidebar-toggle", "ds-workspace", "ds-topbar", "ds-main"];
 
@@ -48,6 +49,7 @@ const HTML_FILE = /\.html?$/i;
 /** Barrels followed between a module and the file that renders its component. */
 const MAX_BARRELS = 2;
 
+// TODO(port:S-STRUCT) Rendered stays a TypeScript type: it uses the imported type SourceFile.
 interface Rendered {
   source: SourceFile;
   /** Each ds-* class the file renders, at its first offset. */
@@ -70,13 +72,14 @@ function renderedSources(ctx: AppContext): Map<string, Rendered> {
 // ---------------------------------------------------------------------------
 // Is a file's component rendered?
 
-interface RenderInfo {
-  rendered: boolean;
+const RenderInfo = Schema.Struct({
+  rendered: Schema.mutableKey(Schema.Boolean),
   /** Modules that render the file's component with props or children: their imports can fill its slots. */
-  composers: string[];
+  composers: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** The first import that binds the file (or a barrel of it) without rendering anything from it. */
-  unrendered: { file: string; index: number; names: string[]; from: string } | null;
-}
+  unrendered: Schema.mutableKey(Schema.NullOr(Schema.Struct({ file: Schema.mutableKey(Schema.String), index: Schema.mutableKey(Schema.Number), names: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))), from: Schema.mutableKey(Schema.String) })))
+})
+type RenderInfo = typeof RenderInfo.Type
 
 const escape = (s: string) => s.replace(/\$/g, "\\$");
 const CALLS = "(?:createElement|h|jsxs?|jsxDEV|_jsxs?)";

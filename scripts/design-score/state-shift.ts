@@ -18,7 +18,9 @@
  * run (the audit's "opening Status widens the column").
  */
 import type { Box, RawFinding } from "./types";
+import { Schema } from "effect"
 
+// TODO(port:S-STRUCT) ShiftBox stays a TypeScript type: it uses the imported type Box.
 export interface ShiftBox {
   /** Client rect (viewport coordinates). */
   rect: Box;
@@ -27,15 +29,16 @@ export interface ShiftBox {
   visible: boolean;
 }
 
-export interface ShiftMove {
-  index: number;
-  dx: number;
-  dy: number;
-  dw: number;
-  dh: number;
+export const ShiftMove = Schema.Struct({
+  index: Schema.mutableKey(Schema.Number),
+  dx: Schema.mutableKey(Schema.Number),
+  dy: Schema.mutableKey(Schema.Number),
+  dw: Schema.mutableKey(Schema.Number),
+  dh: Schema.mutableKey(Schema.Number),
   /** The largest of |dx|, |dy|, |dw|, |dh| in layout px. */
-  size: number;
-}
+  size: Schema.mutableKey(Schema.Number)
+})
+export type ShiftMove = typeof ShiftMove.Type
 
 /**
  * Neighbours that moved or resized by `min` px or more between two snapshots of the same element list.
@@ -78,11 +81,12 @@ export function dropScrollbarMoves(moves: ShiftMove[], gutters: number[]): { kep
 
 // --- in-page helpers (self-contained) ---------------------------------------------------------------
 
-interface PageArg {
-  ignore: string[];
-  open: string[];
-  max: number;
-}
+const PageArg = Schema.Struct({
+  ignore: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  open: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  max: Schema.mutableKey(Schema.Number)
+})
+type PageArg = typeof PageArg.Type
 
 /**
  * Picks the candidates into window.__dsShift and marks unstable elements. Self-contained.
@@ -353,18 +357,21 @@ export function shiftAct(arg: { kind: "focus" | "blur" | "box" | "tab-back"; i: 
 
 const NO_MOTION = "*, *::before, *::after { transition: none !important; animation-duration: 0s !important; animation-delay: 0s !important; caret-color: transparent !important; }";
 
-export interface ShiftOptions {
-  ignore: string[];
-  open: string[];
-  max: number;
-}
+export const ShiftOptions = Schema.Struct({
+  ignore: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  open: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  max: Schema.mutableKey(Schema.Number)
+})
+export type ShiftOptions = typeof ShiftOptions.Type
 
+// TODO(port:S-STRUCT) ShiftHit stays a TypeScript type: it uses `RawFinding & { count?: number; group?: string }`, which has no exact Schema.
 export interface ShiftHit {
   finding: RawFinding & { count?: number; group?: string };
   /** Take the crop from a screenshot of this moment (the state with the shift). */
   png: Uint8Array | null;
 }
 
+// TODO(port:A-FN): measure: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** Measures one change: snapshot, act, settle, snapshot, diff; returns the finding (or null). */
 async function measure(page: any, pick: string, ignore: string[], act: () => Promise<void>, verb: string, undo: () => Promise<void>, stats: { scrollbar: number }): Promise<ShiftHit | null> {
   const before = await page.evaluate(shiftSnapshot, { pick, ignore });
@@ -414,6 +421,7 @@ async function measure(page: any, pick: string, ignore: string[], act: () => Pro
   return hit;
 }
 
+// TODO(port:A-FN): keepScroll: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Saves the window's and every scroll container's scroll position. The returned function blurs the
  * focused element and puts every saved position back: run it before stateShiftPass, so the pass picks
@@ -429,6 +437,7 @@ export async function keepScroll(page: any): Promise<() => Promise<void>> {
     }
     (window as unknown as { __dsScroll?: unknown }).__dsScroll = { x: window.scrollX, y: window.scrollY, saved };
   });
+  // TODO(port:A-CALLBACK): callback: it sits inside a ported function, and a runner must not run inside an Effect
   return async () => {
     await page.evaluate(() => {
       (document.activeElement as HTMLElement | null)?.blur?.();
@@ -441,6 +450,7 @@ export async function keepScroll(page: any): Promise<() => Promise<void>> {
   };
 }
 
+// TODO(port:A-FN): stateShiftPass: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /** The R-state-shift pass on an open page. */
 export async function stateShiftPass(page: any, o: ShiftOptions): Promise<{ hits: ShiftHit[]; note: string }> {
   const style = await page.addStyleTag({ content: NO_MOTION });
@@ -455,6 +465,7 @@ export async function stateShiftPass(page: any, o: ShiftOptions): Promise<{ hits
     await page.waitForTimeout(300);
     const unstable = await page.evaluate(shiftStability, 1);
     const rest = picked.neutral;
+    // TODO(port:A-CALLBACK): park: convertible: no await or throw in try, no runner in reach, no returned Promise
     const park = async () => {
       if (rest) await page.mouse.move(rest[0], rest[1]);
     };
@@ -469,6 +480,7 @@ export async function stateShiftPass(page: any, o: ShiftOptions): Promise<{ hits
     };
     for (let i = 0; i < picked.hover; i++) {
       tried++;
+      // TODO(port:A-CALLBACK): measure callback: convertible: no await or throw in try, no runner in reach, no returned Promise
       keep(await measure(page, `hover:${i}`, o.ignore, async () => {
         const box = await page.evaluate((k: number) => {
           const el = (window as unknown as { __dsShift?: { hover: Element[] } }).__dsShift?.hover[k];
@@ -479,6 +491,7 @@ export async function stateShiftPass(page: any, o: ShiftOptions): Promise<{ hits
         if (box) await page.mouse.move(box.x, box.y);
       }, "hovering", park, stats));
       tried++;
+      // TODO(port:A-CALLBACK): measure callback: convertible: no await or throw in try, no runner in reach, no returned Promise
       keep(await measure(page, `focus:${i}`, o.ignore, async () => {
         await page.evaluate(shiftAct, { kind: "focus", i });
       }, "focusing", async () => {
@@ -488,6 +501,8 @@ export async function stateShiftPass(page: any, o: ShiftOptions): Promise<{ hits
     for (let i = 0; i < picked.open; i++) {
       if (page.url() !== startUrl) break;
       tried++;
+      // TODO(port:A-CALLBACK): measure callback: convertible: no await or throw in try, no runner in reach, no returned Promise
+      // TODO(port:A-CALLBACK): measure callback: it uses `park` where the rule cannot yield an Effect, and a runner must not run inside an Effect
       keep(await measure(page, `open:${i}`, o.ignore, async () => {
         const box = await page.evaluate(shiftAct, { kind: "box", i });
         if (box) await page.mouse.click(box.x + box.w / 2, box.y + box.h / 2);
@@ -501,6 +516,8 @@ export async function stateShiftPass(page: any, o: ShiftOptions): Promise<{ hits
     for (let i = 0; i < picked.tabs; i++) {
       if (page.url() !== startUrl) break;
       tried++;
+      // TODO(port:A-CALLBACK): measure callback: convertible: no await or throw in try, no runner in reach, no returned Promise
+      // TODO(port:A-CALLBACK): measure callback: it uses `park` where the rule cannot yield an Effect, and a runner must not run inside an Effect
       keep(await measure(page, `tab:${i}`, o.ignore, async () => {
         const box = await page.evaluate((k: number) => {
           const el = (window as unknown as { __dsShift?: { tabs: Array<{ tab: Element }> } }).__dsShift?.tabs[k]?.tab;
@@ -524,6 +541,7 @@ export async function stateShiftPass(page: any, o: ShiftOptions): Promise<{ hits
   }
 }
 
+// TODO(port:A-FN): watchBefore: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** The `shiftWatch` part: boxes of the watched elements before the page's actions and after them. */
 export async function watchBefore(page: any, selector: string, ignore: string[]): Promise<ShiftBox[] | null> {
   const ok = await page.evaluate(() => {
@@ -536,6 +554,7 @@ export async function watchBefore(page: any, selector: string, ignore: string[])
   return snap.boxes.length ? snap.boxes : null;
 }
 
+// TODO(port:A-FN): watchAfter: convertible: no await or throw in try, no runner in reach, no returned Promise
 export async function watchAfter(page: any, before: ShiftBox[], selector: string, ignore: string[], what: string): Promise<ShiftHit | null> {
   const after = await page.evaluate(shiftSnapshot, { pick: null, ignore });
   const moves = diffShift(before, after.boxes).sort((a, b) => b.size - a.size);

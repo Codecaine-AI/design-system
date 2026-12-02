@@ -16,6 +16,7 @@
 import { attributeAt } from "./context.ts";
 import type { Span } from "./locate.ts";
 import { cssRegionAt, type SourceFile } from "./source.ts";
+import { Schema } from "effect"
 
 const QUOTE = /["'`]/;
 const isId = (ch: string | undefined) => ch !== undefined && /[\w$]/.test(ch);
@@ -293,20 +294,14 @@ function inTypeArgs(f: SourceFile, vs: number): boolean {
 // ---------------------------------------------------------------------------
 // Holders
 
-export type Holder =
-  | { kind: "key"; key: string | null; open: number }
-  | { kind: "assign"; lhs: string }
-  | { kind: "attr"; name: string; tag: string }
-  | { kind: "arg"; callee: string; calleeStart: number; index: number; open: number }
-  | { kind: "array"; open: number }
-  | { kind: "spread"; open: number }
-  | { kind: "arrow"; at: number }
-  | { kind: "return"; at: number }
-  | { kind: "template"; start: number; end: number }
-  | { kind: "type"; why: string }
-  | { kind: "other"; why: string };
+export const Holder = Schema.Union([Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("key")), key: Schema.mutableKey(Schema.NullOr(Schema.String)), open: Schema.mutableKey(Schema.Number) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("assign")), lhs: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("attr")), name: Schema.mutableKey(Schema.String), tag: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("arg")), callee: Schema.mutableKey(Schema.String), calleeStart: Schema.mutableKey(Schema.Number), index: Schema.mutableKey(Schema.Number), open: Schema.mutableKey(Schema.Number) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("array")), open: Schema.mutableKey(Schema.Number) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("spread")), open: Schema.mutableKey(Schema.Number) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("arrow")), at: Schema.mutableKey(Schema.Number) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("return")), at: Schema.mutableKey(Schema.Number) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("template")), start: Schema.mutableKey(Schema.Number), end: Schema.mutableKey(Schema.Number) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("type")), why: Schema.mutableKey(Schema.String) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("other")), why: Schema.mutableKey(Schema.String) })])
+export type Holder = typeof Holder.Type
 
-type Boundary = { at: number; kind: "colon" | "assign" | "arrow" | "open" | "comma" | "semi" | "start" };
+const Boundary = Schema.Struct({
+  at: Schema.mutableKey(Schema.Number),
+  kind: Schema.mutableKey(Schema.Literals(["colon", "assign", "arrow", "open", "comma", "semi", "start"]))
+})
+type Boundary = typeof Boundary.Type
 
 /**
  * What ends the expression that starts at `vs`, walking back: an unpaired `:` (a key or an
@@ -532,7 +527,8 @@ export function isCanvasValue(f: SourceFile, span: Span): boolean {
 // ---------------------------------------------------------------------------
 // Does it reach CSS?
 
-export type Slot = { ok: true; property: string | null; how: string } | { ok: false; why: string };
+export const Slot = Schema.Union([Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(true)), property: Schema.mutableKey(Schema.NullOr(Schema.String)), how: Schema.mutableKey(Schema.String) }), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), why: Schema.mutableKey(Schema.String) })])
+export type Slot = typeof Slot.Type
 
 const no = (why: string): Slot => ({ ok: false, why: `not known to reach CSS (${why}): edit by hand` });
 

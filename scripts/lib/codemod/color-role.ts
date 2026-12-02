@@ -14,17 +14,19 @@ import { chroma, composite, deltaE, rgbToOklab, toHex, type Rgba } from "./color
 import { branches, selectorBranches, themeOf, type Context, type Surface } from "./context.ts";
 import type { Theme, TokenData } from "./tokens.ts";
 import { HOST_CONTRACT, type HostAlias, type HostRead } from "../host-contract.ts";
+import { Schema } from "effect"
 
-export interface ColorPick {
-  path: string | null;
-  method: "role" | "nearest" | null;
-  deltaE: number | null;
-  why: string;
+export const ColorPick = Schema.Struct({
+  path: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  method: Schema.mutableKey(Schema.NullOr(Schema.Literals(["role", "nearest"]))),
+  deltaE: Schema.mutableKey(Schema.NullOr(Schema.Number)),
+  why: Schema.mutableKey(Schema.String),
   /** The row names a token but gets no ready replacement: approving it is a deliberate hand edit (a flagged host-contract row). */
-  handEdit?: true;
+  handEdit: Schema.mutableKey(Schema.optionalKey(Schema.Literal(true))),
   /** The literal's alpha, kept on the token: color-mix(in srgb, var(--ds-x) N%, transparent), or a Tailwind /N modifier. */
-  keepAlpha?: number;
-}
+  keepAlpha: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+})
+export type ColorPick = typeof ColorPick.Type
 
 /** A generic family pick farther than this is not proposed: the role is probably misread. */
 export const ROLE_MAX_DE = 20;
@@ -54,7 +56,8 @@ const SAME_CHROMA_RATIO = 0.4;
 /** A literal this transparent paints nothing: no token is proposed. */
 const INVISIBLE_ALPHA = 0.02;
 
-export type PropRole = "text" | "background" | "border" | "svgFill" | "svgStroke" | "shadow" | "accent" | null;
+export const PropRole = Schema.NullOr(Schema.Literals(["text", "background", "border", "svgFill", "svgStroke", "shadow", "accent"]))
+export type PropRole = typeof PropRole.Type
 
 const HUES = ["gray", "blue", "teal", "green", "yellow", "orange", "red", "violet", "pink", "amber"];
 
@@ -114,6 +117,7 @@ const TONES: Record<string, string> = { amber: "warning", yellow: "warning", ora
 /** Words with hyphens and underscores split, for \b matching (`status-error` -> `status error`). */
 const plain = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().replace(/[^a-z0-9:]+/g, " ");
 
+// TODO(port:S-STRUCT) Family stays a TypeScript type: it refers to itself, and a recursive Schema needs Schema.suspend.
 interface Family {
   paths: string[];
   label: string;
@@ -392,7 +396,8 @@ function compatible(literal: Rgba, token: Rgba, page: Rgba, de: number): boolean
   return Math.abs(lc - tc) <= SAME_CHROMA || Math.min(lc, tc) / Math.max(lc, tc) >= SAME_CHROMA_RATIO;
 }
 
-type Verdict = { ok: true; path: string; de: number; keepAlpha?: number; note: string } | { ok: false; reason: string };
+const Verdict = Schema.Union([Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(true)), path: Schema.mutableKey(Schema.String), de: Schema.mutableKey(Schema.Number), keepAlpha: Schema.mutableKey(Schema.optionalKey(Schema.Number)), note: Schema.mutableKey(Schema.String) }), Schema.Struct({ ok: Schema.mutableKey(Schema.Literal(false)), reason: Schema.mutableKey(Schema.String) })])
+type Verdict = typeof Verdict.Type
 
 /**
  * A translucent literal's token with its alpha kept, or null: a translucent token drawn the same
@@ -461,11 +466,12 @@ function evaluate(data: TokenData, literal: Rgba, theme: Theme, family: Family, 
 const round = (n: number) => Math.round(n * 10) / 10;
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-export interface Allow {
-  appId: string;
+export const Allow = Schema.Struct({
+  appId: Schema.mutableKey(Schema.String),
   /** Root-relative path of the file the literal sits in. */
-  file?: string;
-}
+  file: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type Allow = typeof Allow.Type
 
 /**
  * Token paths a proposal may use here: Notion compat only in the docs-system repo
@@ -517,11 +523,12 @@ export interface ConsumerIndex {
   readers?(name: string): Reader[];
 }
 
-export interface Reader {
-  role: string;
-  at: string;
-  states: string[];
-}
+export const Reader = Schema.Struct({
+  role: Schema.mutableKey(Schema.String),
+  at: Schema.mutableKey(Schema.String),
+  states: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type Reader = typeof Reader.Type
 
 /** The shadcn names of the published host contract (scripts/lib/host-contract.ts): `--muted` -> its alias. */
 const CONTRACT = new Map(

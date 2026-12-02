@@ -8,20 +8,23 @@
  */
 
 import { NAMED_COLORS } from "./named-colors.ts";
+import { Schema } from "effect"
 
 /** sRGB channels 0..1 and alpha 0..1. */
-export interface Rgba {
-  r: number;
-  g: number;
-  b: number;
-  a: number;
-}
+export const Rgba = Schema.Struct({
+  r: Schema.mutableKey(Schema.Number),
+  g: Schema.mutableKey(Schema.Number),
+  b: Schema.mutableKey(Schema.Number),
+  a: Schema.mutableKey(Schema.Number)
+})
+export type Rgba = typeof Rgba.Type
 
-export interface Oklab {
-  L: number;
-  a: number;
-  b: number;
-}
+export const Oklab = Schema.Struct({
+  L: Schema.mutableKey(Schema.Number),
+  a: Schema.mutableKey(Schema.Number),
+  b: Schema.mutableKey(Schema.Number)
+})
+export type Oklab = typeof Oklab.Type
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 

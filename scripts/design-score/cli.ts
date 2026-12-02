@@ -177,6 +177,7 @@ const jobs = Number(jobsArg);
 
 let running: RunningApp | null = null;
 let baseUrl = flag("--base-url") ?? config.baseUrl;
+// TODO(port:A-FN): cleanup: convertible: no await or throw in try, no runner in reach, no returned Promise
 const cleanup = async () => {
   if (running) await running.stop().catch(() => undefined);
 };

@@ -1,3 +1,5 @@
+import { Schema } from "effect"
+
 /**
  * Evaluates the resolved color values the build accepts (#rrggbb, #rrggbbaa, rgba(), transparent,
  * currentcolor excluded, color-mix() in srgb) to sRGB channels, the way a browser computes them.
@@ -5,12 +7,13 @@
  */
 
 /** sRGB channels 0-255 (unrounded) and alpha 0-1. */
-export interface Rgba {
-  r: number;
-  g: number;
-  b: number;
-  a: number;
-}
+export const Rgba = Schema.Struct({
+  r: Schema.mutableKey(Schema.Number),
+  g: Schema.mutableKey(Schema.Number),
+  b: Schema.mutableKey(Schema.Number),
+  a: Schema.mutableKey(Schema.Number)
+})
+export type Rgba = typeof Rgba.Type
 
 /** Splits at top-level commas. */
 function splitArgs(text: string): string[] {

@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import type { Theme } from "./tokens.ts";
 
+// TODO(port:S-STRUCT) Row stays a TypeScript type: it uses the imported type Theme.
 export interface Row {
   id: number;
   /** Root-relative path of the source file. */
@@ -36,6 +37,7 @@ export interface Row {
   approve: string;
 }
 
+// TODO(port:S-STRUCT) Table stays a TypeScript type: it uses Row, which stays a TypeScript type.
 export interface Table {
   tool: "codemod-literals";
   version: 1;

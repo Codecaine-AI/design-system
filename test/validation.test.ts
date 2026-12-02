@@ -5,8 +5,10 @@
  */
 import { describe, expect, test } from "bun:test";
 import { loadModel, type Sources, TokenError } from "../scripts/build.ts";
+import { Schema } from "effect"
 
-type Json = Record<string, any>;
+const Json = Schema.Record(Schema.String, Schema.mutableKey(Schema.Any))
+type Json = typeof Json.Type
 
 const token = (type: string, value: string | number) => ({ $type: type, $value: value });
 

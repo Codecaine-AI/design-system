@@ -25,6 +25,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { dirname, join, resolve } from "node:path";
 import { renderHostContractCss } from "./lib/host-contract.ts";
 import { renderTailwindV3Preset } from "./lib/tailwind-v3.ts";
+import { Schema } from "effect"
 
 // ---------------------------------------------------------------------------
 // Types and constants
@@ -46,20 +47,24 @@ export const TOKEN_TYPES = [
   "shadow",
 ] as const;
 export type TokenType = (typeof TOKEN_TYPES)[number];
-export type TokenValue = string | number;
+export const TokenValue = Schema.Union([Schema.String, Schema.Number])
+export type TokenValue = typeof TokenValue.Type
 
-export interface SourceFile {
+export const SourceFile = Schema.Struct({
   /** Path shown in messages, e.g. "tokens/base/space.tokens.json". */
-  file: string;
-  json: unknown;
-}
+  file: Schema.mutableKey(Schema.String),
+  json: Schema.mutableKey(Schema.Unknown)
+})
+export type SourceFile = typeof SourceFile.Type
 
-export interface Sources {
-  base: SourceFile[];
+export const Sources = Schema.Struct({
+  base: Schema.mutableKey(Schema.mutable(Schema.Array(SourceFile))),
   /** One file per theme; the theme name is the file name before ".tokens.json". */
-  themes: SourceFile[];
-}
+  themes: Schema.mutableKey(Schema.mutable(Schema.Array(SourceFile)))
+})
+export type Sources = typeof Sources.Type
 
+// TODO(port:S-STRUCT) Token stays a TypeScript type: it uses TokenType, which stays a TypeScript type.
 export interface Token {
   id: string;
   path: string[];
@@ -71,6 +76,7 @@ export interface Token {
   order: number;
 }
 
+// TODO(port:S-STRUCT) Model stays a TypeScript type: it uses the generic type `Map<string, Token>`.
 export interface Model {
   /** Theme names, default theme first, the rest sorted. */
   themes: string[];
@@ -383,13 +389,14 @@ export function shadowProblem(value: string): string | null {
 /** The only files the build reads: tokens/base/<name>.tokens.json and tokens/themes/<theme>.tokens.json. */
 const TOKEN_FILE_RE = /^tokens\/(?:base|themes)\/[^/]+\.tokens\.json$/;
 
-export interface DuplicateKey {
+export const DuplicateKey = Schema.Struct({
   /** Dotted path of the object that holds the key twice; "" for the file root. */
-  path: string;
-  key: string;
+  path: Schema.mutableKey(Schema.String),
+  key: Schema.mutableKey(Schema.String),
   /** 1-based line of the repeated key. */
-  line: number;
-}
+  line: Schema.mutableKey(Schema.Number)
+})
+export type DuplicateKey = typeof DuplicateKey.Type
 
 /**
  * Keys that appear twice in one JSON object. JSON.parse keeps only the last of them, so this reads the raw
@@ -461,6 +468,7 @@ export function readSources(root: string = ROOT): Sources {
   return sources;
 }
 
+// TODO(port:S-STRUCT) Collected stays a TypeScript type: it uses Token, which stays a TypeScript type.
 interface Collected {
   tokens: Token[];
   groups: Map<string, string>;
@@ -836,16 +844,17 @@ export function renderTokensCss(model: Model, first: string = model.themes[0]): 
 // Tailwind v4
 // ---------------------------------------------------------------------------
 
-export interface TailwindEntry {
+export const TailwindEntry = Schema.Struct({
   /** Theme variable, e.g. "--background-color-page". */
-  key: string;
+  key: Schema.mutableKey(Schema.String),
   /** Value written into @theme, e.g. "var(--ds-color-surface-page)". */
-  value: string;
+  value: Schema.mutableKey(Schema.String),
   /** Token the key reads. */
-  token: string;
+  token: Schema.mutableKey(Schema.String),
   /** Example utilities, e.g. ["bg-page"]. */
-  utilities: string[];
-}
+  utilities: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type TailwindEntry = typeof TailwindEntry.Type
 
 const HUES = new Set(["gray", "blue", "teal", "green", "yellow", "orange", "red", "violet", "pink", "amber"]);
 
@@ -1115,6 +1124,7 @@ export function renderTailwindStrictCss(): string {
 // JSON and JS
 // ---------------------------------------------------------------------------
 
+// TODO(port:S-STRUCT) Nested stays a TypeScript type: it refers to itself, and a recursive Schema needs Schema.suspend.
 type Nested = { [key: string]: Nested | TokenValue };
 
 function nest(flat: Map<string, TokenValue>): Nested {

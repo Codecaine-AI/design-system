@@ -85,6 +85,7 @@ build, an --out-dir in the owner's tree or in any git checkout, a lint/ or repor
 under --out-dir that is a symlink).
 `;
 
+// TODO(port:S-STRUCT) Args stays a TypeScript type: it uses the imported type PassNumber.
 interface Args {
   root: string;
   pass: PassNumber | null;

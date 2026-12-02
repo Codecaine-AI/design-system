@@ -22,15 +22,17 @@ import { join } from "node:path";
 import { launch } from "./browser";
 import { fixturesRoot, serveFixtures, VARIANTS } from "./fixture";
 import { DESIGN_SYSTEM_ROOT, workspaceRoot } from "../lib/registry";
+import { Schema } from "effect"
 
-interface FramesSpec {
-  step: { hover?: string; press?: string; focus?: string; click?: string; js?: string };
-  times: number[];
-  clip?: string;
-  pad?: number;
-  reduced?: boolean;
-  viewport?: { width: number; height: number };
-}
+const FramesSpec = Schema.Struct({
+  step: Schema.mutableKey(Schema.Struct({ hover: Schema.mutableKey(Schema.optionalKey(Schema.String)), press: Schema.mutableKey(Schema.optionalKey(Schema.String)), focus: Schema.mutableKey(Schema.optionalKey(Schema.String)), click: Schema.mutableKey(Schema.optionalKey(Schema.String)), js: Schema.mutableKey(Schema.optionalKey(Schema.String)) })),
+  times: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Number))),
+  clip: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  pad: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  reduced: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
+  viewport: Schema.mutableKey(Schema.optionalKey(Schema.Struct({ width: Schema.mutableKey(Schema.Number), height: Schema.mutableKey(Schema.Number) })))
+})
+type FramesSpec = typeof FramesSpec.Type
 
 const ids = (process.argv[2] ?? "").split(",").filter(Boolean);
 if (!ids.length) {

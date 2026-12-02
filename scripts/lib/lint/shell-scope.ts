@@ -1,3 +1,5 @@
+import { Schema } from "effect"
+
 /**
  * Where a `--ds-layout-*` declaration sits, for the names check (decision 32, docs/30-guide/20-layout
  * "To change a size for one app, override the token on the shell"). An override is shell-scoped when:
@@ -191,7 +193,8 @@ export function cssInString(text: string, inStr: Uint8Array, index: number): str
 // ---------------------------------------------------------------------------
 // Tags
 
-type Mode = "all" | "code" | "string";
+const Mode = Schema.Literals(["all", "code", "string"])
+type Mode = typeof Mode.Type
 
 /** Is the character at `i` one the scan reads in this mode? */
 const reads = (mode: Mode, inStr: Uint8Array | null, i: number) => mode === "all" || !inStr || (mode === "string" ? inStr[i] === 1 : inStr[i] === 0);

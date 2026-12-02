@@ -8,6 +8,7 @@ import type { Hit } from "../../scan-literals.ts";
 import { parseColor } from "./color.ts";
 import { isCanvasValue } from "./slot.ts";
 import { isCssAt, lineRange, type SourceFile } from "./source.ts";
+import { Schema } from "effect"
 
 /**
  * How a literal sits in the source, which decides the replacement form.
@@ -18,13 +19,15 @@ import { isCssAt, lineRange, type SourceFile } from "./source.ts";
  * - class: a Tailwind class: the design-system utility
  * - canvas: canvas 2D (`ctx.fillStyle`, `ctx.font`): var() does not resolve there
  */
-export type Slot = "text" | "wholeString" | "number" | "attrBrace" | "class" | "canvas";
+export const Slot = Schema.Literals(["text", "wholeString", "number", "attrBrace", "class", "canvas"])
+export type Slot = typeof Slot.Type
 
-export interface Span {
-  start: number;
-  end: number;
-  slot: Slot;
-}
+export const Span = Schema.Struct({
+  start: Schema.mutableKey(Schema.Number),
+  end: Schema.mutableKey(Schema.Number),
+  slot: Schema.mutableKey(Slot)
+})
+export type Span = typeof Span.Type
 
 const HEX = /(?<![&\w$\\/])#([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/g;
 const COLOR_FN =
@@ -68,13 +71,14 @@ const DECL_NAMES: Record<string, RegExp> = {
 const PROP_RE = /(?<![\w$-])(['"]?)([-\w]+)\1\s*:(?!:)/g;
 const ATTR_RE = /(?<![\w$.-])(fontSize|font-size|fontFamily|font-family)\s*=\s*(?:"([^"]*)"|'([^']*)'|\{\s*(-?\d+(?:\.\d+)?)\s*\}|\{\s*["'`]([^"'`]*)["'`]\s*\})/g;
 
-interface Decl {
-  name: string;
+const Decl = Schema.Struct({
+  name: Schema.mutableKey(Schema.String),
   /** Value span in the file and how it is written. */
-  start: number;
-  end: number;
-  vkind: "css" | "quoted" | "expr" | "attr" | "attrBrace" | "canvas";
-}
+  start: Schema.mutableKey(Schema.Number),
+  end: Schema.mutableKey(Schema.Number),
+  vkind: Schema.mutableKey(Schema.Literals(["css", "quoted", "expr", "attr", "attrBrace", "canvas"]))
+})
+type Decl = typeof Decl.Type
 
 /** Declarations (CSS, JS objects, JSX/HTML attributes, canvas fonts) that start on one line. */
 function declsOnLine(f: SourceFile, line: number): Decl[] {

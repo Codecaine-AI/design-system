@@ -19,15 +19,18 @@ describe.skipIf(Boolean(browserSkip))("theme.switch per role", () => {
   let server: ReturnType<typeof Bun.serve>;
   let browser: any;
 
+  // TODO(port:A-CALLBACK): beforeAll callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   beforeAll(async () => {
     server = Bun.serve({ hostname: "127.0.0.1", port: PORT, fetch: (request) => fixtureResponse(new URL(request.url).pathname) });
     browser = await loadPlaywright(MIRROR).chromium.launch(LAUNCH_OPTIONS);
   });
+  // TODO(port:A-CALLBACK): afterAll callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   afterAll(async () => {
     await browser?.close();
     server?.stop(true);
   });
 
+  // TODO(port:A-CALLBACK): themeSwitch: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   async function themeSwitch(app: AppEntry): Promise<Assertion | undefined> {
     const context = await browser.newContext(CONTEXT_OPTIONS);
     try {
@@ -41,6 +44,7 @@ describe.skipIf(Boolean(browserSkip))("theme.switch per role", () => {
     }
   }
 
+  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("a dark switch that changes the page and text but not the panel and its border fails", async () => {
     const found = await themeSwitch(fixtureApp({ shell: false }));
     expect(found).toMatchObject({
@@ -52,6 +56,7 @@ describe.skipIf(Boolean(browserSkip))("theme.switch per role", () => {
     });
   }, 30_000);
 
+  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("a role whose probes are each limited to one theme leaves the switch unchecked for that role", async () => {
     // Panel and border waived in dark (theme.switch skips them); the border is probed in light and in dark, never both.
     const [page, panel, text, border] = PROBES;

@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { targetIn } from "./paths.ts";
 import { fileSha, lineSha, type Row, type Table } from "./table.ts";
 
+// TODO(port:S-STRUCT) ApplyResult stays a TypeScript type: it uses the imported type Row.
 export interface ApplyResult {
   applied: Row[];
   /** Approved rows that were not applied, with the reason. */

@@ -9,21 +9,23 @@ import { TAILWIND_PALETTE } from "./tailwind-palette.ts";
 import type { Context } from "./context.ts";
 import { pickColor } from "./color-role.ts";
 import { colorUtility, cssVarName, cssVarRef, pxScale, themeUtility, type TokenData } from "./tokens.ts";
+import { Schema } from "effect"
 
-export interface Pick {
-  path: string | null;
-  method: "role" | "nearest" | null;
-  deltaE: number | null;
-  why: string;
+export const Pick = Schema.Struct({
+  path: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  method: Schema.mutableKey(Schema.NullOr(Schema.Literals(["role", "nearest"]))),
+  deltaE: Schema.mutableKey(Schema.NullOr(Schema.Number)),
+  why: Schema.mutableKey(Schema.String),
   /** CSS value that replaces the literal; default `var(<path>)`. */
-  css?: string;
+  css: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** Tailwind class that replaces the literal (class slot). */
-  utility?: string | null;
+  utility: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String))),
   /** Color picks: the literal's alpha, kept on the token. */
-  keepAlpha?: number;
+  keepAlpha: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
   /** Names a token but offers no ready replacement: approving the row is a deliberate hand edit. */
-  handEdit?: true;
-}
+  handEdit: Schema.mutableKey(Schema.optionalKey(Schema.Literal(true)))
+})
+export type Pick = typeof Pick.Type
 
 const none = (why: string): Pick => ({ path: null, method: null, deltaE: null, why });
 
@@ -167,15 +169,17 @@ function colorOfClass(value: string, palette: boolean, mod?: string): Rgba | nul
  * The Tailwind that compiles a file's classes: v4 (also "none": a Tailwind-free app's stray
  * classes), v3 (only what the design-system preset generates), or "uno" (UnoCSS: no class rewrites).
  */
-export type TailwindTarget = "v4" | "v3" | "none" | "uno";
+export const TailwindTarget = Schema.Literals(["v4", "v3", "none", "uno"])
+export type TailwindTarget = typeof TailwindTarget.Type
 
-export interface ClassOptions {
-  appId: string;
+export const ClassOptions = Schema.Struct({
+  appId: Schema.mutableKey(Schema.String),
   /** Root-relative path of the file (token guards). */
-  file?: string;
+  file: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** The Tailwind that compiles the class: v3 hosts get only utilities their preset generates; UnoCSS hosts get none. */
-  tailwind?: TailwindTarget;
-}
+  tailwind: Schema.mutableKey(Schema.optionalKey(TailwindTarget))
+})
+export type ClassOptions = typeof ClassOptions.Type
 
 export function pickClass(data: TokenData, cls: string, ctx: Context, opts: ClassOptions): Pick & { root?: string } {
   if (opts.tailwind === "uno") {

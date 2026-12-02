@@ -40,6 +40,7 @@ import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 
 import { canonicalPath, safeTempBase } from "./safe-paths";
 import { SYSTEM_BIN, SYSTEM_PATH } from "./system-bin";
+import { Schema } from "effect"
 
 /**
  * The config every call overrides: nothing a repository sets may run a command or touch the index, and
@@ -117,6 +118,7 @@ export function gitEnv(): Record<string, string> {
   };
 }
 
+// TODO(port:S-STRUCT) GitRun stays a TypeScript type: it uses the type Error, which has no Schema here.
 export interface GitRun {
   status: number | null;
   stdout: string;
@@ -124,6 +126,7 @@ export interface GitRun {
   error?: Error;
 }
 
+// TODO(port:S-STRUCT) GitRunBytes stays a TypeScript type: it uses the type Buffer, which has no Schema here.
 export interface GitRunBytes {
   status: number | null;
   stdout: Buffer;
@@ -131,11 +134,13 @@ export interface GitRunBytes {
   error?: Error;
 }
 
-interface RunOptions {
-  maxBuffer?: number;
-  timeout?: number;
-}
+const RunOptions = Schema.Struct({
+  maxBuffer: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  timeout: Schema.mutableKey(Schema.optionalKey(Schema.Number))
+})
+type RunOptions = typeof RunOptions.Type
 
+// TODO(port:S-STRUCT) SpawnOptions stays a TypeScript type: it uses ObjectFormat, which stays a TypeScript type.
 interface SpawnOptions extends RunOptions {
   /** The repository's object format (its empty tree is the attribute source). Default sha1: calls before a repository is known read no attributes. */
   format?: ObjectFormat;
@@ -153,6 +158,7 @@ function spawnGit(cwd: string, args: readonly string[], opts: SpawnOptions & { b
   });
 }
 
+// TODO(port:S-STRUCT) RepoPaths stays a TypeScript type: it uses ObjectFormat, which stays a TypeScript type.
 export interface RepoPaths {
   /** The work tree (canonical). */
   workTree: string;
@@ -332,6 +338,7 @@ function configState(paths: Pick<RepoPaths, "gitDir" | "commonDir">): string {
   return hash.digest("hex");
 }
 
+// TODO(port:S-STRUCT) GitPin stays a TypeScript type: it uses RepoPaths, which stays a TypeScript type.
 export interface GitPin extends RepoPaths {
   /** gitEntryState(workTree) when the pin was recorded. */
   entry: string;

@@ -9,9 +9,12 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Schema } from "effect"
 
-export type Theme = "light" | "dark";
+export const Theme = Schema.Literals(["light", "dark"])
+export type Theme = typeof Theme.Type
 
+// TODO(port:S-STRUCT) BuildValues stays a TypeScript type: it uses a record key `Theme`.
 export interface BuildValues {
   /** Design-system directory the values were read from. */
   dir: string;
@@ -43,7 +46,8 @@ export function buildValue(values: BuildValues, path: string, theme: Theme): str
   return String(value);
 }
 
-type Rgba = [number, number, number, number];
+const Rgba = Schema.mutable(Schema.Tuple([Schema.Number, Schema.Number, Schema.Number, Schema.Number]))
+type Rgba = typeof Rgba.Type
 
 const NUM = String.raw`[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?`;
 const RGB_RE = new RegExp(String.raw`^rgba?\(\s*(${NUM})[\s,]+(${NUM})[\s,]+(${NUM})(?:\s*[,/]\s*(${NUM})(%?))?\s*\)$`, "i");

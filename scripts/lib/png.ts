@@ -9,6 +9,7 @@
  */
 import { deflateSync, inflateSync } from "node:zlib";
 
+// TODO(port:S-STRUCT) RgbaImage stays a TypeScript type: it uses the type Uint8Array, which has no Schema here.
 export interface RgbaImage {
   width: number;
   height: number;

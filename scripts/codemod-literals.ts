@@ -116,6 +116,7 @@ apply options:
   its rows: run propose again.
 `;
 
+// TODO(port:S-STRUCT) Args stays a TypeScript type: it uses the imported type Theme.
 interface Args {
   command: "propose" | "apply" | null;
   app: string | null;

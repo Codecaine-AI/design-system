@@ -27,6 +27,7 @@ const DEAD_PORT = 46968;
 const LATE_PORT = 46967;
 const values = loadBuildValues(DESIGN_SYSTEM_ROOT);
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), "ds-verify-run-")));
+// TODO(port:A-CALLBACK): afterAll callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 afterAll(async () => {
   try {
     await finishScratch(scratch); // stop what this file started, clean crashed runs' records, then no listener may be left
@@ -59,9 +60,11 @@ test("a run with an isolation violation, an unproven profile or no OS sandbox fa
 
 describe.skipIf(Boolean(browserSkip))("inRunningApp", () => {
   let browser: any;
+  // TODO(port:A-CALLBACK): beforeAll callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   beforeAll(async () => {
     browser = await loadPlaywright(MIRROR).chromium.launch(LAUNCH_OPTIONS);
   });
+  // TODO(port:A-CALLBACK): afterAll callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   afterAll(async () => {
     await browser?.close();
   });
@@ -85,6 +88,7 @@ describe.skipIf(Boolean(browserSkip))("inRunningApp", () => {
     );
   const byId = (assertions: Assertion[]) => Object.fromEntries(assertions.map((a) => [a.id, a]));
 
+  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("a wired app passes every assertion, including the bound URL, served files and requests", async () => {
     const report = await verify(runnableApp(), makeRoot());
     expect(report.assertions.filter((a) => a.status !== "pass").map((a) => `${a.id}: ${a.message}`)).toEqual([]);
@@ -95,6 +99,7 @@ describe.skipIf(Boolean(browserSkip))("inRunningApp", () => {
     expect(report.clock).toBe("fixed");
   }, 60_000);
 
+  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("a verify route whose waitFor appears only after its steps: steps first, then waitFor (capture's order)", async () => {
     const app = runnableApp();
     app.routes = [{ id: "home", path: "/", steps: [{ action: "click", target: ".reveal" }], waitFor: ".revealed" }];
@@ -102,11 +107,13 @@ describe.skipIf(Boolean(browserSkip))("inRunningApp", () => {
     expect(report.assertions.filter((a) => a.status !== "pass").map((a) => `${a.id}: ${a.message}`)).toEqual([]);
   }, 60_000);
 
+  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("a port the app binds after it is ready is read again before the report: it shows in startedPorts", async () => {
     const report = await verify(runnableApp(`/?bind=${LATE_PORT}`), makeRoot());
     expect(report.startedPorts).toContain(LATE_PORT);
   }, 60_000);
 
+  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("a stylesheet served from outside the root and a request to a port the run did not start fail; a request to an unbound named port is expected-blocked", async () => {
     const root = makeRoot();
     const elsewhere = mkdtempSync(join(scratch, "elsewhere-"));

@@ -10,11 +10,14 @@ import { type Assertion, fail, pass, type ResponseLog } from "./assertions";
 import { fontAssertions, fontProbeSelectors, type FontSourceJudge, readFonts } from "./fonts";
 import { checkSidebar } from "./sidebar";
 import { type BuildValues, buildValue, sameComputedValue, type Theme, tokenCssVar } from "./tokens";
+import { Schema } from "effect"
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// TODO(port:A-FN): settle: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** Fonts settled and two frames painted; styles are final (the context disables transitions). */
 export async function settle(page: any): Promise<void> {
+  // TODO(port:A-CALLBACK): evaluate callback: it sits inside a ported function, and a runner must not run inside an Effect
   await page
     .evaluate(async () => {
       await Promise.race([document.fonts.ready, new Promise((resolve) => setTimeout(resolve, 10_000))]);
@@ -26,22 +29,24 @@ export async function settle(page: any): Promise<void> {
 
 // -- token probes ---------------------------------------------------------------
 
-export interface ProbeReading {
-  selector: string;
-  property: string;
-  token: string;
-  cssVar: string;
-  found: boolean;
+export const ProbeReading = Schema.Struct({
+  selector: Schema.mutableKey(Schema.String),
+  property: Schema.mutableKey(Schema.String),
+  token: Schema.mutableKey(Schema.String),
+  cssVar: Schema.mutableKey(Schema.String),
+  found: Schema.mutableKey(Schema.Boolean),
   /** The element's computed value. */
-  actual?: string;
+  actual: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** The build's value, computed by a probe element in the element's scope. */
-  build?: string;
-  buildValue?: string;
+  build: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  buildValue: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** var(--ds-<token>) computed by a probe element in the element's scope; what the app's tokens.css says. */
-  tokenVar?: string;
-  tokenDefined?: boolean;
-}
+  tokenVar: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  tokenDefined: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
+})
+export type ProbeReading = typeof ProbeReading.Type
 
+// TODO(port:A-FN): readProbes: it returns `page.evaluate((items: Array<VerifySpec["probe...`, which may be a Promise
 /**
  * Reads each probe in the browser. Both expected sides are computed by hidden probe elements placed
  * in the element's scope (inside it, or in its nearest HTML parent for void and SVG elements), so
@@ -98,6 +103,7 @@ export function probeAssertions(readings: ProbeReading[], theme: Theme, label: s
 
 // -- theme ------------------------------------------------------------------------
 
+// TODO(port:A-FN): switchToDark: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** Applies the registry's dark switch. Returns true when it reloaded or navigated the page. */
 export async function switchToDark(page: any, darkSwitch: VerifySpec["darkSwitch"]): Promise<boolean> {
   switch (darkSwitch.kind) {
@@ -127,6 +133,7 @@ export async function switchToDark(page: any, darkSwitch: VerifySpec["darkSwitch
   }
 }
 
+// TODO(port:A-FN): themeMarkers: it returns `page.evaluate(() => ({ htmlDataTheme: documen...`, which may be a Promise
 /** The theme markers on <html> and <body>, for the report. */
 export async function themeMarkers(page: any): Promise<Record<string, string | null>> {
   return page.evaluate(() => ({
@@ -169,6 +176,7 @@ export function verifySpecAssertion(app: Pick<AppEntry, "theme" | "verify">): As
 
 const probeKey = (p: { selector: string; property: string; token: string }) => `${p.selector}\u0000${p.property}\u0000${p.token}`;
 
+// TODO(port:A-FN): checkPage: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Every runtime assertion on a page that shows the verify route: the spec covers every role, token
  * probes in the default theme (after the storage lightSwitch or the lightSteps, when the entry has one), web fonts, the
@@ -279,6 +287,7 @@ export async function checkPage(page: any, opts: PageCheckOptions): Promise<Asse
 
 // -- propagate ----------------------------------------------------------------------
 
+// TODO(port:A-FN): sentinelAssertions: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * --propagate: the page background computes to the sentinel. Uses the app's color.surface.page probes,
  * else body background-color.

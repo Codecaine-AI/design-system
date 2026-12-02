@@ -130,6 +130,7 @@ describe("theme switch: tokens.css (light first) and tokens-dark-first.css (dark
 });
 
 describe("dist/js", () => {
+  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("exports resolved values and cssVar()", async () => {
     const js = await import("../dist/js/index.js");
     expect(js.tokens.light.color.surface.page).toBe("#fdfdfd");

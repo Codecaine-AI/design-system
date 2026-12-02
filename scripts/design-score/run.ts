@@ -23,6 +23,7 @@ import { judgeRun } from "./judge";
 import { decodePng } from "../lib/png";
 import type { Action, AllowedFinding, AppConfig, Box, Finding, PageCheck, PageResult, PageSpec, RawFinding, Scorecard, Shot, ThemeSpec } from "./types";
 
+// TODO(port:S-STRUCT) RunOptions stays a TypeScript type: it uses the imported type AppConfig.
 export interface RunOptions {
   root: string;
   designSystem: string;
@@ -84,6 +85,7 @@ function capped(list: RawFinding[], cap: number): { kept: RawFinding[]; fails: n
   };
 }
 
+// TODO(port:A-FN): runActions: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 async function runActions(page: any, actions: Action[] = []): Promise<void> {
   for (const a of actions) {
     const required = a.required !== false;
@@ -118,6 +120,7 @@ function urlFor(base: string, path: string, theme: ThemeSpec): string {
   return url.toString();
 }
 
+// TODO(port:A-FN): guardReadOnly: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Keeps a scored context read-only: anything but a GET, HEAD or OPTIONS request is aborted, and every
  * WebSocket is closed before it reaches its server (no connectToServer). Each one goes into `blocked`.
@@ -136,6 +139,7 @@ export async function guardReadOnly(ctx: any, blocked: string[]): Promise<void> 
   });
 }
 
+// TODO(port:A-FN): runScore: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 export async function runScore(opts: RunOptions): Promise<{ dir: string; scorecard: Scorecard }> {
   const { config } = opts;
   // Playwright reads a timeout of 0 as no limit, so a page could hang the run. Checked here, where the CLI and the fixtures meet.
@@ -195,6 +199,7 @@ export async function runScore(opts: RunOptions): Promise<{ dir: string; scoreca
   const shotsCache = new ShotCache();
   const blockedAll: string[] = [];
 
+  // TODO(port:A-CALLBACK): newContext: convertible: no await or throw in try, no runner in reach, no returned Promise
   const newContext = async (theme: ThemeSpec, themeName: string, viewport: { width: number; height: number }, reducedMotion: "reduce" | "no-preference", recorder: boolean) => {
     const ctx = await browser.newContext({
       viewport,
@@ -220,10 +225,12 @@ export async function runScore(opts: RunOptions): Promise<{ dir: string; scoreca
     return ctx;
   };
 
+  // TODO(port:A-CALLBACK): open: convertible: no await or throw in try, no runner in reach, no returned Promise
   const open = async (ctx: any, spec: PageSpec, theme: ThemeSpec) => {
     const page = await ctx.newPage();
     for (const m of spec.mock ?? []) {
       // Page routes run before the context's write guard; anything but a GET falls through to it.
+      // TODO(port:A-CALLBACK): route callback: it returns `route.fallback()`, which may be a Promise
       await page.route((url: URL) => url.pathname === m.path, async (route: any) => {
         if (route.request().method() !== "GET") return route.fallback();
         const response = await route.fetch();
@@ -258,6 +265,7 @@ export async function runScore(opts: RunOptions): Promise<{ dir: string; scoreca
     return rel;
   };
 
+  // TODO(port:A-CALLBACK): scorePage: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   const scorePage = async (spec: PageSpec): Promise<PageResult> => {
     const checks: Record<string, PageCheck> = {};
     const shots: Shot[] = [];
@@ -493,6 +501,7 @@ export async function runScore(opts: RunOptions): Promise<{ dir: string; scoreca
 
   try {
     const queue = [...pages];
+    // TODO(port:A-CALLBACK): from callback: it uses `scorePage` where the rule cannot yield an Effect, and a runner must not run inside an Effect
     const workers = Array.from({ length: Math.max(1, Math.min(opts.jobs, queue.length)) }, async () => {
       for (let spec = queue.shift(); spec; spec = queue.shift()) results.push(await scorePage(spec));
     });

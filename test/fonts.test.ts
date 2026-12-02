@@ -6,15 +6,17 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { PKG, parseCss, readJson, workspaceRoot } from "./support.ts";
+import { Schema } from "effect"
 
-interface Face {
-  family: string;
-  weight: string;
-  style: string;
-  display: string;
+const Face = Schema.Struct({
+  family: Schema.mutableKey(Schema.String),
+  weight: Schema.mutableKey(Schema.String),
+  style: Schema.mutableKey(Schema.String),
+  display: Schema.mutableKey(Schema.String),
   /** Absolute path of the woff2 file the src url() points at. */
-  file: string;
-}
+  file: Schema.mutableKey(Schema.String)
+})
+type Face = typeof Face.Type
 
 function faces(cssPath: string): Face[] {
   return parseCss(readFileSync(cssPath, "utf8"))

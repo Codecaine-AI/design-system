@@ -28,6 +28,7 @@ import { dirname, join, sep } from "node:path";
 import { appsHaveStarted, discoverRepo, gitAt, gitDirsOf, gitEntryState, pinFor } from "./git";
 import { resolvePath, type AppEntry } from "./registry";
 import { canonicalPath } from "./safe-paths";
+import { Schema } from "effect"
 
 export { gitDirsOf };
 
@@ -55,17 +56,19 @@ export function nestedCheckouts(dir: string): string[] {
   return find([dir, "-mindepth", "2", "(", "-name", "node_modules", "-prune", ")", "-o", "(", "-name", ".git", "-print", "-prune", ")"]).map((path) => canonicalPath(dirname(path)));
 }
 
-export interface AppScope {
+export const AppScope = Schema.Struct({
   /** The dirs under --root a run of the app may write: its own checkouts (or its own folder, fallback). */
-  writable: string[];
+  writable: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Which of `writable` are git checkouts (their `.git` entries stay read-only). */
-  checkouts: string[];
+  checkouts: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Inside `writable`, never writable: other repositories' checkouts nested there, git dirs inside --root. */
-  readOnly: string[];
+  readOnly: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Set when a dir of the app is in no checkout inside --root: the folder used instead. */
-  fallback?: string;
-}
+  fallback: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type AppScope = typeof AppScope.Type
 
+// TODO(port:S-STRUCT) ScopedApp stays a TypeScript type: it intersects `Pick<AppEntry, "id" | "repo" | "root" | "scan">`, which is not a struct of this file.
 /**
  * The write scope of an app run (decision 29): the checkouts holding the app's repo, root, scan paths and
  * run.cwd (a launcher in another repository, such as agent-kernel's example that hosts the trace-viewer
@@ -114,15 +117,16 @@ export function appScope(root: string, app: ScopedApp): AppScope {
   return { writable, checkouts, readOnly: [...readOnly].sort(), ...(fallback ? { fallback } : {}) };
 }
 
-export interface WriteScope {
+export const WriteScope = Schema.Struct({
   /** Every checkout whose `git status` is compared, with its git dir (absolute, recorded before any run). */
-  checkouts: string[];
-  gitDirs: Record<string, string>;
+  checkouts: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  gitDirs: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.String))),
   /** Top-most dirs `find` walks: also the only dirs (with the run's temp dir) a run may write. */
-  scan: string[];
+  scan: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Nested checkouts `find` skips and the run may not write (the app touches none of them). */
-  prune: string[];
-}
+  prune: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type WriteScope = typeof WriteScope.Type
 
 /**
  * The checkouts a test:apps run touches: those holding `dirs`, every checkout nested in those and (unless

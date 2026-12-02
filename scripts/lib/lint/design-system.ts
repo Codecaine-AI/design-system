@@ -17,9 +17,12 @@ import { DESIGN_SYSTEM_ROOT } from "../registry";
 import type { FileKind } from "../../scan-literals";
 import { classContexts } from "./class-context";
 import { isDir, isFile, toPosix } from "./workspace";
+import { Schema } from "effect"
 
-export type TokenGroup = "base" | "light" | "dark";
+export const TokenGroup = Schema.Literals(["base", "light", "dark"])
+export type TokenGroup = typeof TokenGroup.Type
 
+// TODO(port:S-STRUCT) DesignSystemBuild stays a TypeScript type: it uses the generic type `Set<string>`.
 export interface DesignSystemBuild {
   dir: string;
   commit: string;

@@ -32,18 +32,20 @@ import { DESIGN_SYSTEM_ROOT, loadRegistry, REGISTRY_PATH, workspaceRoot } from "
 import { toolOutputDir } from "./lib/output-dir.ts";
 import { safeChildPath } from "./lib/safe-paths.ts";
 import { SYSTEM_BIN, SYSTEM_PATH } from "./lib/system-bin.ts";
+import { Schema } from "effect"
 
 const USAGE =
   "usage: bun run progress [--root <dir>] [--out-dir <dir>] [--lint-json <file>] [--baseline-lint <file>] [--state <file>] [--registry <file>]";
 
-export interface ProgressOptions {
-  root: string;
-  outDir: string;
-  lintJson: string | null;
-  baselineLint: string | null;
-  state: string;
-  registry: string;
-}
+export const ProgressOptions = Schema.Struct({
+  root: Schema.mutableKey(Schema.String),
+  outDir: Schema.mutableKey(Schema.String),
+  lintJson: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  baselineLint: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  state: Schema.mutableKey(Schema.String),
+  registry: Schema.mutableKey(Schema.String)
+})
+export type ProgressOptions = typeof ProgressOptions.Type
 
 const FLAGS = {
   "--root": "root",

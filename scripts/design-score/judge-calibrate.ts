@@ -29,28 +29,31 @@ import { dirname, join, resolve } from "node:path";
 
 import { DESIGN_SYSTEM_ROOT } from "../lib/registry";
 import { judgeRules, LOOK, ruleLines } from "./judge";
+import { Schema } from "effect"
 
-export interface CalibrationItem {
-  q: number;
-  kind: "still" | "motion";
-  split: "tune" | "held-out";
-  good: 1 | 2;
-  poster?: string;
-  clip?: string;
+export const CalibrationItem = Schema.Struct({
+  q: Schema.mutableKey(Schema.Number),
+  kind: Schema.mutableKey(Schema.Literals(["still", "motion"])),
+  split: Schema.mutableKey(Schema.Literals(["tune", "held-out"])),
+  good: Schema.mutableKey(Schema.Literals([1, 2])),
+  poster: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  clip: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** Poster pixels: the top of the answer bar, and the first row kept. */
-  barTop: number;
-  top?: number;
-  frames?: number;
-  windows?: Record<"1" | "2", [number, number]>;
-  layout?: "same";
-  visible?: boolean;
-  rules: string[];
-  differs: string;
-}
+  barTop: Schema.mutableKey(Schema.Number),
+  top: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  frames: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  windows: Schema.mutableKey(Schema.optionalKey(Schema.Record(Schema.Literals(["1", "2"]), Schema.mutableKey(Schema.mutable(Schema.Tuple([Schema.Number, Schema.Number])))))),
+  layout: Schema.mutableKey(Schema.optionalKey(Schema.Literal("same"))),
+  visible: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
+  rules: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  differs: Schema.mutableKey(Schema.String)
+})
+export type CalibrationItem = typeof CalibrationItem.Type
 
-export interface Manifest {
-  items: CalibrationItem[];
-}
+export const Manifest = Schema.Struct({
+  items: Schema.mutableKey(Schema.mutable(Schema.Array(CalibrationItem)))
+})
+export type Manifest = typeof Manifest.Type
 
 export const MANIFEST_PATH = join(import.meta.dir, "judge-calibration.json");
 
@@ -58,10 +61,12 @@ export function loadManifest(path = MANIFEST_PATH): Manifest {
   return JSON.parse(readFileSync(path, "utf8")) as Manifest;
 }
 
-export type Order = "AB" | "BA";
+export const Order = Schema.Literals(["AB", "BA"])
+export type Order = typeof Order.Type
 export const BETTER = ["A", "B", "same", "unsure"] as const;
 export type Better = (typeof BETTER)[number];
 
+// TODO(port:S-STRUCT) PairVerdict stays a TypeScript type: it uses Better, which stays a TypeScript type.
 export interface PairVerdict {
   better: Better;
   rule: string;
@@ -77,11 +82,12 @@ export function picked(order: Order, better: Better): 1 | 2 | null {
 /** An opaque, stable pair id: it shows neither the question nor the order. */
 export const pairId = (q: number, order: Order) => "p" + createHash("sha256").update(`issue-20-q${q}-${order}`).digest("hex").slice(0, 6);
 
-export interface Pair {
-  id: string;
-  q: number;
-  order: Order;
-}
+export const Pair = Schema.Struct({
+  id: Schema.mutableKey(Schema.String),
+  q: Schema.mutableKey(Schema.Number),
+  order: Schema.mutableKey(Order)
+})
+export type Pair = typeof Pair.Type
 
 /** Both orders of each item, in id order (a fixed shuffle). */
 export function pairsOf(items: CalibrationItem[]): Pair[] {
@@ -241,6 +247,7 @@ export function validatePairVerdicts(json: unknown, pairIds: string[], ruleIds: 
   return { pairs: errors.length ? {} : pairs, errors };
 }
 
+// TODO(port:S-STRUCT) ItemResult stays a TypeScript type: it uses `CalibrationItem["kind"]`, which has no exact Schema.
 export interface ItemResult {
   q: number;
   kind: CalibrationItem["kind"];
@@ -254,10 +261,11 @@ export interface ItemResult {
   ruleMatch: boolean;
 }
 
-export interface Tally {
-  agreed: number;
-  total: number;
-}
+export const Tally = Schema.Struct({
+  agreed: Schema.mutableKey(Schema.Number),
+  total: Schema.mutableKey(Schema.Number)
+})
+export type Tally = typeof Tally.Type
 
 export function tally(results: ItemResult[], keep: (r: ItemResult) => boolean = () => true): Tally {
   const rows = results.filter(keep);

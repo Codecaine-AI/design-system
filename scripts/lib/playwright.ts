@@ -19,6 +19,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpat
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, normalize, relative, sep } from "node:path";
+import { Schema } from "effect"
 
 /** Where Playwright lives: Core's own node_modules (workspace-relative). */
 export const CORE_NODE_MODULES = "codecaine/core/node_modules";
@@ -90,11 +91,12 @@ export class PackageChanged extends Error {
   override name = "PackageChanged";
 }
 
-interface Pin {
-  dirs: string[];
-  hash: string;
-  module: any;
-}
+const Pin = Schema.Struct({
+  dirs: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  hash: Schema.mutableKey(Schema.String),
+  module: Schema.mutableKey(Schema.Any)
+})
+type Pin = typeof Pin.Type
 
 const pinned = new Map<string, Pin>();
 /** Roots an app was started from (startApp): Playwright inside one of them must have been pinned before. */

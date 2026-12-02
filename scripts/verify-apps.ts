@@ -56,6 +56,7 @@ import { type BuildValues, loadBuildValues } from "./lib/verify/tokens";
 
 const USAGE = `usage: bun run verify:apps [--root <dir>] [--out-dir <dir>] [--pass <1|2|3>] [--registry <apps.json>] [--propagate | --restore] [app...]`;
 
+// TODO(port:S-STRUCT) Args stays a TypeScript type: it uses the imported type PassId.
 interface Args {
   root?: string;
   outDir: string;
@@ -95,6 +96,7 @@ function parseArgs(argv: string[]): Args {
 
 // -- results ----------------------------------------------------------------------
 
+// TODO(port:S-STRUCT) AppResult stays a TypeScript type: it uses `AppEntry["run"]["mode"]`, which has no exact Schema.
 interface AppResult {
   app: string;
   name: string;
@@ -209,6 +211,7 @@ function printSummary(results: Array<{ result: AppResult; path: string }>) {
 
 // -- browser ------------------------------------------------------------------------
 
+// TODO(port:A-FN): preparePlaywright: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /**
  * Playwright, loaded and its package hashed before the first app starts (playwright.ts pinPlaywright).
  * Each app gets its own Chromium, sandboxed to that run's ports (run-app.ts inRunningApp, launchBrowser).
@@ -224,6 +227,7 @@ async function preparePlaywright(root: string, apps: AppEntry[]): Promise<{ read
   }
 }
 
+// TODO(port:A-FN): runtime: it returns `inRunningApp(app, session, check)`, which may be a Promise
 async function runtime(app: AppEntry, session: Session, check: Parameters<typeof import("./lib/verify/run-app").inRunningApp>[2]): Promise<RuntimeReport> {
   const { inRunningApp } = await import("./lib/verify/run-app");
   return inRunningApp(app, session, check);
@@ -241,6 +245,7 @@ function rootPackageDir(root: string): string | null {
   }
 }
 
+// TODO(port:A-FN): verifyMode: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function verifyMode(args: Args, registry: Registry): Promise<number> {
   const root = realpathSync(resolve(args.root ?? workspaceRoot()));
   const blocker = propagateBlocker({ outDirs: [args.outDir, process.env.DS_RUN], dsDirs: [designSystemIn(root), DESIGN_SYSTEM_ROOT] });
@@ -311,6 +316,7 @@ async function verifyMode(args: Args, registry: Registry): Promise<number> {
   return results.every(({ result }) => result.ok) ? 0 : 1;
 }
 
+// TODO(port:A-FN): propagateMode: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 async function propagateMode(args: Args, registry: Registry): Promise<number> {
   const root = checkPropagateRoot(args.root);
   const dsDir = designSystemIn(root);
@@ -335,6 +341,7 @@ async function propagateMode(args: Args, registry: Registry): Promise<number> {
   const pending: AppResult[] = [];
   let restore: RestoreResult;
   try {
+    // TODO(port:A-CALLBACK): withSentinel callback: convertible: no await or throw in try, no runner in reach, no returned Promise
     ({ restore } = await withSentinel(dsDir, journalDir, async () => {
       console.error(`verify:apps: ${SENTINEL_TOKEN} is ${SENTINEL} in ${dsDir}, rebuilt`);
       for (const app of eligibility.apps) {
@@ -394,6 +401,7 @@ function restoreMode(args: Args): number {
   return result.ok ? 0 : 1;
 }
 
+// TODO(port:A-FN): main: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 export async function main(argv: string[] = process.argv.slice(2)): Promise<number> {
   let args: Args;
   try {

@@ -69,6 +69,7 @@ import { toolPackageDirs } from "./playwright";
 import { SYSTEM_BIN } from "./system-bin";
 import { DESIGN_SYSTEM_ROOT, designSystemIn } from "./registry";
 import { canonicalPath, isOwnerRoot, ownerPrivateDirs, realHome, safeTempBase } from "./safe-paths";
+import { Schema } from "effect"
 
 export { realHome };
 
@@ -78,32 +79,33 @@ export class SandboxUnavailable extends Error {
   override name = "SandboxUnavailable";
 }
 
-export interface SandboxPolicy {
+export const SandboxPolicy = Schema.Struct({
   /** The real user's home. Reads and writes under it are denied except as listed below. */
-  home: string;
+  home: Schema.mutableKey(Schema.String),
   /** Directories the run may write (the app's own checkouts, the run's temp dir). */
-  writable: string[];
+  writable: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Names of sandbox-exec -D parameters whose values are writable dirs (Chromium's profile dir). */
-  writableParams?: string[];
+  writableParams: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
   /** Directories inside which every `.git` entry, and everything under one, is read-only (the writable checkouts). */
-  gitProtected?: string[];
+  gitProtected: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
   /** Directories inside `writable` the run may not write (the design-system checkout, the tool's out dir). */
-  readOnly?: string[];
+  readOnly: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
   /** Directories under `home` the run may read (the --root tree, runtimes, the browser cache). */
-  readable?: string[];
+  readable: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
   /** Paths the run may neither read nor write, even inside `readable` (they win over it). */
-  hidden: string[];
+  hidden: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Paths inside `hidden` the run may still read (not write): the design-system checkout the tool runs from. */
-  readableInHidden?: string[];
+  readableInHidden: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
   /** Loopback ports the run may connect to. Omitted: every loopback port except `deniedPorts` (legacy). */
-  connectPorts?: number[];
+  connectPorts: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.Number)))),
   /** Loopback ports the run may listen on; "any" for an Electron app (DevTools and the inspector bind port 0). */
-  bindPorts?: number[] | "any";
+  bindPorts: Schema.mutableKey(Schema.optionalKey(Schema.Union([Schema.mutable(Schema.Array(Schema.Number)), Schema.Literal("any")]))),
   /** Unix sockets the run may connect to: exact paths, and every socket under these dirs. */
-  unixSockets?: { paths: string[]; dirs: string[] };
+  unixSockets: Schema.mutableKey(Schema.optionalKey(Schema.Struct({ paths: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))), dirs: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) }))),
   /** Loopback ports the run may never connect to or listen on, whatever else allows them (owner ports). */
-  deniedPorts: readonly number[];
-}
+  deniedPorts: Schema.mutableKey(Schema.Array(Schema.Number))
+})
+export type SandboxPolicy = typeof SandboxPolicy.Type
 
 /** Basename `.env` and everything that starts with it (`.env.local`, `.envrc`, `.env-local`, `.env_prod`), in any directory. */
 export const ENV_FILE_REGEX = String.raw`/\.env[^/]*$`;
@@ -260,49 +262,50 @@ export function sandboxProfile(policy: SandboxPolicy): string {
   return `${lines.join("\n")}\n`;
 }
 
-export interface RunPolicyOptions {
-  root: string;
-  tmp: string;
+export const RunPolicyOptions = Schema.Struct({
+  root: Schema.mutableKey(Schema.String),
+  tmp: Schema.mutableKey(Schema.String),
   /** The tool's out dir (logs, run records): readable, never writable by the run. */
-  outDir: string;
+  outDir: Schema.mutableKey(Schema.String),
   /**
    * The dirs under --root the run may write: the app's own checkouts (checkouts.ts appScope().writable,
    * decision 29), or the checkouts test:apps scans. Default: none, so a run writes only its temp dir.
    * Every `.git` entry inside them stays read-only.
    */
-  writable?: string[];
+  writable: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
   /** Inside `writable`, never writable: other repositories' checkouts nested there, git dirs inside --root. */
-  readOnly?: string[];
-  home?: string;
-  ownerTree?: string;
+  readOnly: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
+  home: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  ownerTree: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /**
    * The design-system checkout the tool runs from: readable, never writable. Default DESIGN_SYSTEM_ROOT.
    * `<root>/codecaine/core/design-system`, when it exists, is read-only as well, whichever checkout the tool runs from.
    */
-  designSystem?: string;
+  designSystem: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** The app's port block (registry: 47000 + 10 x index): connect and listen. */
-  blockPorts?: number[];
+  blockPorts: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.Number)))),
   /** runProfile.allowedLocalPorts: connect only. */
-  allowedLocalPorts?: number[];
+  allowedLocalPorts: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.Number)))),
   /** Electron: listen on any non-owner loopback port (DevTools, the inspector). */
-  bindAnyPort?: boolean;
+  bindAnyPort: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
   /**
    * Test suites (decision 31): connect only to the app's block and the ephemeral range 49152-65535, minus
    * `listeners` (every port something listened on when the run started) and the denied ports; listen on
    * any port but those (Seatbelt cannot single out a bind to port 0, nor a loopback address from 0.0.0.0:
    * the caller checks for listeners beyond loopback, egress.ts exposedListeners). Owner ports never.
    */
-  suiteNetwork?: { listeners: readonly number[] };
+  suiteNetwork: Schema.mutableKey(Schema.optionalKey(Schema.Struct({ listeners: Schema.mutableKey(Schema.Array(Schema.Number)) }))),
   /**
    * Superseded by suiteNetwork (decision 31): connect to and listen on any loopback port except
    * `deniedPorts` and `extraDeniedPorts` (decision 27). Never for app runs.
    */
-  anyLoopback?: boolean;
+  anyLoopback: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
   /** The ports never contacted or bound (default OWNER_PORTS; tests pass stand-ins). */
-  deniedPorts?: readonly number[];
+  deniedPorts: Schema.mutableKey(Schema.optionalKey(Schema.Array(Schema.Number))),
   /** Denied on top of `deniedPorts` (with anyLoopback: the listeners found at start). */
-  extraDeniedPorts?: readonly number[];
-}
+  extraDeniedPorts: Schema.mutableKey(Schema.optionalKey(Schema.Array(Schema.Number)))
+})
+export type RunPolicyOptions = typeof RunPolicyOptions.Type
 
 /** The read-only dirs under --root every run gets, whatever it may write: the tool's and the run's own. */
 function toolDirsUnder(root: string, outDir: string, designSystems: string[]): string[] {
@@ -372,16 +375,17 @@ export function runPolicy(opts: RunPolicyOptions): SandboxPolicy {
   };
 }
 
-export interface PackPolicyOptions {
+export const PackPolicyOptions = Schema.Struct({
   /** The package being packed (npm's cwd): readable, never writable. */
-  packageRoot: string;
+  packageRoot: Schema.mutableKey(Schema.String),
   /** npm's --pack-destination. */
-  staging: string;
+  staging: Schema.mutableKey(Schema.String),
   /** npm's HOME (its cache, config and TMPDIR live there). */
-  npmHome: string;
-  home?: string;
-  ownerTree?: string;
-}
+  npmHome: Schema.mutableKey(Schema.String),
+  home: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  ownerTree: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type PackPolicyOptions = typeof PackPolicyOptions.Type
 
 /**
  * npm pack (decision 31): writes only `staging` and `npmHome`; no network at all (no IP, no Unix socket,
@@ -404,17 +408,18 @@ export function packPolicy(opts: PackPolicyOptions): SandboxPolicy {
   };
 }
 
-export interface BrowserPolicyOptions {
+export const BrowserPolicyOptions = Schema.Struct({
   /** The browser's own HOME and TMPDIR (a fresh temp dir of the tool's). */
-  browserHome: string;
+  browserHome: Schema.mutableKey(Schema.String),
   /** Loopback ports the browser may connect to: the running app's block and allowedLocalPorts. */
-  connectPorts: number[];
+  connectPorts: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Number))),
   /** More dirs under the home it may read (snapshot:sheet's file: pages). */
-  readable?: string[];
-  home?: string;
-  ownerTree?: string;
-  deniedPorts?: readonly number[];
-}
+  readable: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.String)))),
+  home: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  ownerTree: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  deniedPorts: Schema.mutableKey(Schema.optionalKey(Schema.Array(Schema.Number)))
+})
+export type BrowserPolicyOptions = typeof BrowserPolicyOptions.Type
 
 /**
  * Chromium (decision 29): connect only to the run's ports on loopback; no listening; writes only its

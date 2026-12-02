@@ -16,12 +16,14 @@ import { cssPropertyName, jsClassSlot, jsSlot, markupSlot, typePosition, type Sl
 import { cssRegionAt, kindOf, lineRange, prepareSource, type SourceFile } from "./source.ts";
 import { fileSha, lineSha, type Row } from "./table.ts";
 import { cssVarRef, type Theme, type TokenData } from "./tokens.ts";
+import { Schema } from "effect"
 
 const COLORS = new Set(["hex", "rgb", "hsl", "oklch", "otherColorFn", "namedColor"]);
 /** Default rows: every hard category, plus the soft color signals the standard bans. */
 export const DEFAULT_CATEGORIES = [...HARD, "twPalette", "namedColor"];
 export const ALL_CATEGORIES = [...DEFAULT_CATEGORIES, "twArbitraryVar", "pxSpacing", "otherFontSize"];
 
+// TODO(port:S-STRUCT) ProposeOptions stays a TypeScript type: it uses the imported type Theme.
 export interface ProposeOptions {
   appId: string;
   defaultTheme: Theme;
@@ -199,6 +201,7 @@ function slotOf(f: SourceFile, span: Span | null, ctx: Context): Slot | null {
   return null;
 }
 
+// TODO(port:S-STRUCT) FileProposal stays a TypeScript type: it uses the generic type `Omit<Row, "id">`.
 export interface FileProposal {
   rows: Array<Omit<Row, "id">>;
   /** Hits whose category was left out, per category. */
@@ -258,12 +261,13 @@ export function proposeFile(data: TokenData, f: SourceFile, hits: Hit[], opts: P
   return { rows, dropped };
 }
 
-export interface ScanInput {
-  root: string;
-  paths: string[];
-  exclude: string[];
-  ext?: string;
-}
+export const ScanInput = Schema.Struct({
+  root: Schema.mutableKey(Schema.String),
+  paths: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  exclude: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  ext: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type ScanInput = typeof ScanInput.Type
 
 /**
  * Runs scan-literals with hits over every path (one scan per path, so each report's file paths

@@ -75,6 +75,7 @@ import { DESIGN_SYSTEM_ROOT, getApp, loadRegistry, REGISTRY_PATH, resolvePath, t
 import { safeAppId, safeChildPath, safeOutputPath, safeTempBase } from "./lib/safe-paths";
 import { EPHEMERAL_PORTS, runPolicy, sandboxCommand, sandboxUnavailable, SANDBOX_EXEC, type SandboxPolicy } from "./lib/sandbox";
 import { SYSTEM_BIN, SYSTEM_PATH } from "./lib/system-bin";
+import { Schema } from "effect"
 
 export type { WriteScope };
 
@@ -99,15 +100,16 @@ export function isBuildCache(path: string): boolean {
 // Reading results
 // ---------------------------------------------------------------------------
 
-export interface ParsedResult {
+export const ParsedResult = Schema.Struct({
   /** Which reader recognized the output. */
-  parser: "bun" | "vitest" | "unittest" | "tsc" | "none";
-  pass?: number;
-  fail?: number;
-  errors?: number;
+  parser: Schema.mutableKey(Schema.Literals(["bun", "vitest", "unittest", "tsc", "none"])),
+  pass: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  fail: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  errors: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
   /** Failing test names or tsc errors, sorted and unique. */
-  failing: string[];
-}
+  failing: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type ParsedResult = typeof ParsedResult.Type
 
 const uniqueSorted = (items: string[]) => [...new Set(items)].sort();
 
@@ -188,15 +190,16 @@ export function fewerTests(parsed: ParsedResult, baseline: TestBaseline | undefi
   return `ran ${ran} test(s) (pass + fail${counted ? "" : `; the output has no test summary (reader: ${parsed.parser})`}), the baseline ran ${expected}`;
 }
 
-export interface Verdict {
-  ok: boolean;
+export const Verdict = Schema.Struct({
+  ok: Schema.mutableKey(Schema.Boolean),
   /** Why it failed, one line each. */
-  reasons: string[];
+  reasons: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Failing names not in the baseline. */
-  newFailures: string[];
+  newFailures: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Baseline failures that passed this time. */
-  fixed: string[];
-}
+  fixed: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type Verdict = typeof Verdict.Type
 
 /**
  * Compares one command's exit and parsed result with its recorded baseline (see the header). `cmd` is the
@@ -260,12 +263,13 @@ export function appWriteScope(root: string, app: AppEntry): WriteScope {
   return { checkouts: own.checkouts, gitDirs, scan: own.writable, prune: own.readOnly };
 }
 
-export interface WriteReport {
+export const WriteReport = Schema.Struct({
   /** Writes outside the build caches: these fail the run. root-relative. */
-  unexpected: string[];
+  unexpected: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Writes inside the build caches (listed only). root-relative. */
-  caches: string[];
-}
+  caches: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type WriteReport = typeof WriteReport.Type
 
 /**
  * Files and symlinks under the scope modified or changed after `marker`, plus folders whose entries
@@ -359,20 +363,22 @@ export function listeningPorts(): number[] {
   return [...ports].sort((a, b) => a - b);
 }
 
-export interface PlannedCommand {
+export const PlannedCommand = Schema.Struct({
   /** "tests.safe[<i>]" or "commands.<name>": the key of its baseline. */
-  label: string;
-  cmd: string;
+  label: Schema.mutableKey(Schema.String),
+  cmd: Schema.mutableKey(Schema.String),
   /** Workspace-relative. */
-  cwd: string;
-}
+  cwd: Schema.mutableKey(Schema.String)
+})
+export type PlannedCommand = typeof PlannedCommand.Type
 
-export interface Plan {
+export const Plan = Schema.Struct({
   /** What runs, in order. */
-  commands: PlannedCommand[];
+  commands: Schema.mutableKey(Schema.mutable(Schema.Array(PlannedCommand))),
   /** Named commands the entry does not set, one line each ("commands.build: not set in apps.json (skipped)"). */
-  skipped: string[];
-}
+  skipped: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type Plan = typeof Plan.Type
 
 /**
  * The commands a run executes: every tests.safe entry (unless `tests` is false), then each named command the
@@ -458,6 +464,7 @@ function killTagged(tag: string): number[] {
   return pids;
 }
 
+// TODO(port:S-STRUCT) CommandResult stays a TypeScript type: it uses the imported type TestBaseline.
 export interface CommandResult extends PlannedCommand {
   /** The command after placeholder substitution. */
   expanded: string;
@@ -478,6 +485,7 @@ export interface CommandResult extends PlannedCommand {
   proposedBaseline: TestBaseline;
 }
 
+// TODO(port:S-STRUCT) AppReport stays a TypeScript type: it uses the imported type WriteScope.
 export interface AppReport {
   app: string;
   root: string;
@@ -493,6 +501,7 @@ export interface AppReport {
   reportPath?: string;
 }
 
+// TODO(port:S-STRUCT) TestAppOptions stays a TypeScript type: it uses the imported type Registry.
 export interface TestAppOptions {
   root: string;
   outDir: string;
@@ -531,6 +540,7 @@ export function commandPolicy(
   };
 }
 
+// TODO(port:A-FN): runOne: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 async function runOne(app: AppEntry, planned: PlannedCommand, opts: TestAppOptions & { dir: string; scope: WriteScope }): Promise<CommandResult> {
   const root = opts.root;
   const tmp = mkdtempSync(join(safeTempBase(), `ds-test-${app.id}-`));
@@ -578,6 +588,7 @@ async function runOne(app: AppEntry, planned: PlannedCommand, opts: TestAppOptio
     // so the tool looks, and kills the group at the first one.
     const exposed: string[] = [];
     let running = true;
+    // TODO(port:A-CALLBACK): callback: convertible: no await or throw in try, no runner in reach, no returned Promise
     const watch = (async () => {
       while (running && child.pid) {
         const members = groupMembers(child.pid);
@@ -636,6 +647,7 @@ async function runOne(app: AppEntry, planned: PlannedCommand, opts: TestAppOptio
   }
 }
 
+// TODO(port:A-FN): testApp: it uses `runOne` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 /** Runs one app's planned commands (see the header) and writes its report. Never throws for a failing command. */
 export async function testApp(app: AppEntry, opts: TestAppOptions): Promise<AppReport> {
   safeAppId(app.id);
@@ -672,16 +684,17 @@ export async function testApp(app: AppEntry, opts: TestAppOptions): Promise<AppR
 const USAGE =
   "usage: bun run test:apps [--root <dir>] [--registry <apps.json>] [--out-dir <dir>] [--commands typecheck,build] [--no-tests] [--timeout <seconds>] [--json] <app>...";
 
-export interface CliOptions {
-  root: string;
-  registry: string;
-  outDir: string;
-  apps: string[];
-  commands: string[];
-  tests: boolean;
-  timeoutMs?: number;
-  json: boolean;
-}
+export const CliOptions = Schema.Struct({
+  root: Schema.mutableKey(Schema.String),
+  registry: Schema.mutableKey(Schema.String),
+  outDir: Schema.mutableKey(Schema.String),
+  apps: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  commands: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  tests: Schema.mutableKey(Schema.Boolean),
+  timeoutMs: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  json: Schema.mutableKey(Schema.Boolean)
+})
+export type CliOptions = typeof CliOptions.Type
 
 /**
  * The out dir when --out-dir is not given: $DS_RUN, else `ds-rollout` under the temp base, which must pass
@@ -738,6 +751,7 @@ function describe(result: CommandResult): string[] {
   return lines;
 }
 
+// TODO(port:A-FN): cli: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 export async function cli(argv: string[] = process.argv.slice(2)): Promise<number> {
   if (argv.includes("--help") || argv.includes("-h")) {
     console.log(USAGE);

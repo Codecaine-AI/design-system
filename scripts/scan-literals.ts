@@ -50,6 +50,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
+import { Schema } from "effect"
 
 // ---------------------------------------------------------------------------
 // Categories
@@ -70,6 +71,7 @@ export const SOFT = ["namedColor", "twPalette", "twArbitraryVar", "pxSpacing", "
 
 export type HardCategory = (typeof HARD)[number];
 export type SoftCategory = (typeof SOFT)[number];
+// TODO(port:S-ALIAS) Category stays a TypeScript type: it uses HardCategory, which stays a TypeScript type.
 export type Category = HardCategory | SoftCategory;
 
 const COLOR_CATEGORIES = new Set<Category>(["hex", "rgb", "hsl", "oklch", "otherColorFn"]);
@@ -103,6 +105,7 @@ const SHORT: Record<HardCategory, string> = {
   fontFamily: "fam",
 };
 
+// TODO(port:S-STRUCT) Hit stays a TypeScript type: it uses Category, which stays a TypeScript type.
 export interface Hit {
   category: Category;
   value: string;
@@ -118,7 +121,8 @@ export interface Hit {
   definition?: string;
 }
 
-export type FileKind = "css" | "scss" | "js" | "html" | "json";
+export const FileKind = Schema.Literals(["css", "scss", "js", "html", "json"])
+export type FileKind = typeof FileKind.Type
 
 // ---------------------------------------------------------------------------
 // File selection
@@ -180,6 +184,7 @@ export function isGeneratedOrMinified(text: string, sizeBytes: number): boolean 
     || GENERATED_HEADER.test(text.slice(0, 500));
 }
 
+// TODO(port:S-STRUCT) Options stays a TypeScript type: it uses the generic type `Set<string>`.
 export interface Options {
   roots: string[];
   json: boolean;
@@ -194,17 +199,18 @@ export interface Options {
   verbose: boolean;
 }
 
-export interface SkipStats {
-  dirs: number;
-  dotDirs: number;
-  submodules: number;
-  symlinks: number;
-  tests: number;
-  generated: number;
-  tooLarge: number;
-  excluded: number;
-  unreadable: number;
-}
+export const SkipStats = Schema.Struct({
+  dirs: Schema.mutableKey(Schema.Number),
+  dotDirs: Schema.mutableKey(Schema.Number),
+  submodules: Schema.mutableKey(Schema.Number),
+  symlinks: Schema.mutableKey(Schema.Number),
+  tests: Schema.mutableKey(Schema.Number),
+  generated: Schema.mutableKey(Schema.Number),
+  tooLarge: Schema.mutableKey(Schema.Number),
+  excluded: Schema.mutableKey(Schema.Number),
+  unreadable: Schema.mutableKey(Schema.Number)
+})
+export type SkipStats = typeof SkipStats.Type
 
 /** Skipped paths and reasons, collected only with --verbose. */
 let skipLog: Array<{ path: string; reason: keyof SkipStats }> | null = null;
@@ -617,7 +623,8 @@ const TW_PALETTE = new RegExp(
   "g",
 );
 
-type PropKind = "fontSize" | "font" | "fontFamily" | "radius" | "spacing" | "color";
+const PropKind = Schema.Literals(["fontSize", "font", "fontFamily", "radius", "spacing", "color"])
+type PropKind = typeof PropKind.Type
 
 const PROP_KIND: Record<string, PropKind> = {};
 const addProps = (kind: PropKind, names: string[]) => names.forEach((n) => (PROP_KIND[n] = kind));
@@ -671,7 +678,8 @@ const COLOR_KEY = /colou?r|rgb|background|foreground|fill|stroke|border|accent/i
 const HSL_TRIPLET =/^-?\d*\.?\d+(?:deg|turn|rad|grad)?\s*,?\s+-?\d*\.?\d+%\s*,?\s+-?\d*\.?\d+%(?:\s*\/\s*\d*\.?\d+%?)?$/;
 const RGB_TRIPLET = /^(\d{1,3})(?:\s*,\s*|\s+)(\d{1,3})(?:\s*,\s*|\s+)(\d{1,3})(?:\s*\/\s*\d*\.?\d+%?)?$/;
 
-type ValueKind = "css" | "quoted" | "expr";
+const ValueKind = Schema.Literals(["css", "quoted", "expr"])
+type ValueKind = typeof ValueKind.Type
 
 function lineStarts(text: string): number[] {
   const starts = [0];
@@ -1175,6 +1183,7 @@ export function scanText(src: string, kind: FileKind, keepComments = false): Hit
 // ---------------------------------------------------------------------------
 // Aggregation
 
+// TODO(port:S-STRUCT) FileReport stays a TypeScript type: it uses Category, which stays a TypeScript type.
 export interface FileReport {
   path: string;
   hard: number;
@@ -1185,6 +1194,7 @@ export interface FileReport {
   hits?: Hit[];
 }
 
+// TODO(port:S-STRUCT) Report stays a TypeScript type: it uses Category, which stays a TypeScript type.
 export interface Report {
   tool: "scan-literals";
   version: 1;

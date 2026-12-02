@@ -6,6 +6,7 @@
 
 import { lexJs, stripCss, stripHtml, type FileKind } from "../../scan-literals.ts";
 
+// TODO(port:S-STRUCT) SourceFile stays a TypeScript type: it uses the imported type FileKind.
 export interface SourceFile {
   /** Root-relative path with forward slashes. */
   rel: string;

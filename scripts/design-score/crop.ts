@@ -9,6 +9,7 @@ import type { Box } from "./types";
 const MAGENTA: [number, number, number] = [255, 0, 200];
 const CYAN: [number, number, number] = [0, 190, 255];
 
+// TODO(port:S-STRUCT) CropSpec stays a TypeScript type: it uses the imported type Box.
 export interface CropSpec {
   box: Box | null;
   other?: Box | null;

@@ -9,8 +9,10 @@ import { join } from "node:path";
 import { buildOutputs, ROOT, readSources, TokenError } from "../scripts/build.ts";
 import { evaluateColor } from "../scripts/lib/color.ts";
 import { cascade, type El, parseCss, readJson, readText, type Theme, workspaceRoot } from "./support.ts";
+import { Schema } from "effect"
 
-type Format = "rgb" | "color" | "length";
+const Format = Schema.Literals(["rgb", "color", "length"])
+type Format = typeof Format.Type
 
 /** Every contract variable: [name, format, token]. */
 const CONTRACT: Array<[string, Format, string]> = [

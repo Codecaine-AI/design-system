@@ -9,60 +9,66 @@
 import { routeThemes } from "../capture";
 import type { AppEntry, RouteSpec } from "../registry";
 import { safeSegment } from "../safe-paths";
+import { Schema } from "effect"
 
-export type Theme = "light" | "dark";
+export const Theme = Schema.Literals(["light", "dark"])
+export type Theme = typeof Theme.Type
 
-export interface Action {
-  kind: "goto" | "step" | "sidebar-toggle" | "hover" | "screenshot";
+export const Action = Schema.Struct({
+  kind: Schema.mutableKey(Schema.Literals(["goto", "step", "sidebar-toggle", "hover", "screenshot"])),
   /** What it acted on: a URL, a step ("click <selector>"), an element name or a file. */
-  target: string;
-  ok: boolean;
-  error?: string;
+  target: Schema.mutableKey(Schema.String),
+  ok: Schema.mutableKey(Schema.Boolean),
+  error: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** Why the safety rules refused it (lib/use-app/safety.ts); a refused step never runs. */
-  refused?: string;
+  refused: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** Why it was not attempted (no sidebar toggle on the page); not a failure. */
-  skipped?: string;
-}
+  skipped: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type Action = typeof Action.Type
 
 /** One route in one theme. */
-export interface Visit {
-  route: string;
-  theme: Theme;
-  url: string;
+export const Visit = Schema.Struct({
+  route: Schema.mutableKey(Schema.String),
+  theme: Schema.mutableKey(Theme),
+  url: Schema.mutableKey(Schema.String),
   /** How the theme was reached: default, attribute, storage, click, steps, query or prefers-color-scheme. */
-  themeMethod: string;
-  actions: Action[];
-  screenshots: string[];
-  consoleErrors: string[];
+  themeMethod: Schema.mutableKey(Schema.String),
+  actions: Schema.mutableKey(Schema.mutable(Schema.Array(Action))),
+  screenshots: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  consoleErrors: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Requests that failed (not blocked, not aborted by the page) and responses with status >= 400. */
-  failedRequests: string[];
+  failedRequests: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Requests the guard blocked that the app should not make. */
-  blocked: string[];
+  blocked: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Blocked requests to the profile's own named ports the run never bound: reported, not failures. */
-  expectedBlocked: string[];
-}
+  expectedBlocked: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type Visit = typeof Visit.Type
 
-export interface Isolation {
-  violations: string[];
-  unproven: boolean;
-  unsandboxed: boolean;
-}
+export const Isolation = Schema.Struct({
+  violations: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  unproven: Schema.mutableKey(Schema.Boolean),
+  unsandboxed: Schema.mutableKey(Schema.Boolean)
+})
+export type Isolation = typeof Isolation.Type
 
-export interface Totals {
-  visits: number;
-  screenshots: number;
-  hovers: number;
+export const Totals = Schema.Struct({
+  visits: Schema.mutableKey(Schema.Number),
+  screenshots: Schema.mutableKey(Schema.Number),
+  hovers: Schema.mutableKey(Schema.Number),
   /** Hovers that did not happen (covered, detached): reported, not failures. */
-  hoverErrors: number;
-  refused: number;
+  hoverErrors: Schema.mutableKey(Schema.Number),
+  refused: Schema.mutableKey(Schema.Number),
   /** goto, step, sidebar-toggle and screenshot actions that failed. */
-  failedActions: number;
-  consoleErrors: number;
-  failedRequests: number;
-  blocked: number;
-  expectedBlocked: number;
-  violations: number;
-}
+  failedActions: Schema.mutableKey(Schema.Number),
+  consoleErrors: Schema.mutableKey(Schema.Number),
+  failedRequests: Schema.mutableKey(Schema.Number),
+  blocked: Schema.mutableKey(Schema.Number),
+  expectedBlocked: Schema.mutableKey(Schema.Number),
+  violations: Schema.mutableKey(Schema.Number)
+})
+export type Totals = typeof Totals.Type
 
 /** Every registry route in each theme it is checked in (light then dark; dark only on a dark-first surface). */
 export function visitPlan(app: AppEntry): Array<{ route: RouteSpec; theme: Theme }> {
@@ -115,11 +121,12 @@ export function judge(visits: Visit[], isolation: Isolation, errors: Array<strin
 }
 
 /** A checkout's state as git reports it: HEAD and `git status --porcelain` lines (null when git could not read it). */
-export interface RepoState {
-  dir: string;
-  head: string | null;
-  status: string[] | null;
-}
+export const RepoState = Schema.Struct({
+  dir: Schema.mutableKey(Schema.String),
+  head: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  status: Schema.mutableKey(Schema.NullOr(Schema.mutable(Schema.Array(Schema.String))))
+})
+export type RepoState = typeof RepoState.Type
 
 /**
  * Why the run changed the app's checkout, or null: HEAD moved, or `git status` gained or lost a line

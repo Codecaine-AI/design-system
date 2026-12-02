@@ -17,16 +17,18 @@ import { join } from "node:path";
 
 import { LAUNCH_OPTIONS } from "../lib/capture";
 import { browserCache, headlessShellIn, headlessShellPath, pinPlaywright, playwrightAnchor, playwrightVersion } from "../lib/playwright";
+import { Schema } from "effect"
 
-export interface BrowserInfo {
-  browser: any;
-  playwright: string;
-  executable: string;
-  version: string;
-  fallback: string | null;
+export const BrowserInfo = Schema.Struct({
+  browser: Schema.mutableKey(Schema.Any),
+  playwright: Schema.mutableKey(Schema.String),
+  executable: Schema.mutableKey(Schema.String),
+  version: Schema.mutableKey(Schema.String),
+  fallback: Schema.mutableKey(Schema.NullOr(Schema.String)),
   /** One line for the console when the fallback is used. */
-  fallbackLine?: string | null;
-}
+  fallbackLine: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String)))
+})
+export type BrowserInfo = typeof BrowserInfo.Type
 
 /** The newest cached chromium_headless_shell-<rev> executable, or null. */
 function cachedShell(): string | null {
@@ -44,6 +46,7 @@ function cachedShell(): string | null {
   return null;
 }
 
+// TODO(port:A-FN): launch: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 export async function launch(root: string): Promise<BrowserInfo> {
   const playwright = pinPlaywright(root);
   let executable: string;
@@ -70,12 +73,13 @@ export async function launch(root: string): Promise<BrowserInfo> {
   return { browser, playwright: playwrightVersion(root), executable, version: browser.version(), fallback, fallbackLine };
 }
 
-export interface AxeSource {
-  path: string;
-  version: string;
-  sha256: string;
-  source: string;
-}
+export const AxeSource = Schema.Struct({
+  path: Schema.mutableKey(Schema.String),
+  version: Schema.mutableKey(Schema.String),
+  sha256: Schema.mutableKey(Schema.String),
+  source: Schema.mutableKey(Schema.String)
+})
+export type AxeSource = typeof AxeSource.Type
 
 /** Known copies, relative to the workspace's codebases/ folder (the checked tree, then Ford's own). */
 const KNOWN_AXE = ["experiments/skitzo/apps/frontend/node_modules/axe-core/axe.min.js"];

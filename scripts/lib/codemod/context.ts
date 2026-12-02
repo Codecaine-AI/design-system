@@ -9,7 +9,9 @@ import type { Span } from "./locate.ts";
 import { cssRegionAt, isCssAt, lineOf, lineRange, type SourceFile } from "./source.ts";
 import { TAILWIND_PALETTE } from "./tailwind-palette.ts";
 import type { Theme } from "./tokens.ts";
+import { Schema } from "effect"
 
+// TODO(port:S-STRUCT) Surface stays a TypeScript type: it uses the imported type Rgba.
 /** The background the literal's own block, style object or class string paints. */
 export interface Surface {
   /** Where it was read: `the rule's background`, `the style object's background`, `the class string`. */
@@ -22,6 +24,7 @@ export interface Surface {
   alternates?: Surface[];
 }
 
+// TODO(port:S-STRUCT) Context stays a TypeScript type: it uses the imported type Theme.
 export interface Context {
   /** CSS property, JS key or variable, Tailwind prefix (`bg`, `text`), or null. */
   property: string | null;
@@ -69,6 +72,7 @@ const DARK_MARKS = /data-[\w-]+\s*[~|^$*]?=\s*["']?dark(?![\w-])|(?:^|[\s.,(:>+~
  */
 const LIGHT_MARKS = /data-(?:[\w-]*-)?(?:theme|mode|scheme|appearance)\s*[~|^$*]?=\s*["']?light(?![\w-])|\.light(?:-mode|-theme)?(?![\w-])|\.theme-light(?![\w-])|prefers-color-scheme\s*:\s*light/gi;
 
+// TODO(port:S-STRUCT) Mark stays a TypeScript type: it uses the imported type Theme.
 type Mark = { at: number; theme: Theme };
 
 const flip = (t: Theme): Theme => (t === "dark" ? "light" : "dark");
@@ -569,7 +573,14 @@ function surfaceFromClasses(classes: string, variants: string[]): Surface | null
   return found ? { ...found, alternates } : null;
 }
 
-type SvgTag = { at: number; end: number; name: string; close: boolean; attrs: string };
+const SvgTag = Schema.Struct({
+  at: Schema.mutableKey(Schema.Number),
+  end: Schema.mutableKey(Schema.Number),
+  name: Schema.mutableKey(Schema.String),
+  close: Schema.mutableKey(Schema.Boolean),
+  attrs: Schema.mutableKey(Schema.String)
+})
+type SvgTag = typeof SvgTag.Type
 const svgCache = new WeakMap<SourceFile, { tags: SvgTag[]; masks: Array<[number, number]> }>();
 /** Elements whose paint is never seen as color (mask, clipPath) and the paint servers a mask may use. */
 const SVG_PAINT = ["mask", "clipPath", "pattern", "linearGradient", "radialGradient"];

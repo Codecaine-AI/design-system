@@ -26,6 +26,7 @@ import { lexJs } from "../../scan-literals";
 import { DESIGN_SYSTEM_ROOT, resolvePath } from "../registry";
 import type { AppContext, Finding } from "./types";
 import { findTailwindConfig, isInside, lineAt, readText } from "./workspace";
+import { Schema } from "effect"
 
 // The config lookup lives in workspace.ts: the literal scan adds the same file (scanSetup).
 export { findTailwindConfig, TW_CONFIGS } from "./workspace";
@@ -37,6 +38,7 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 const PRESET_SPEC = `(?<q>["'])${esc(PRESET)}\\k<q>`;
 const IDENT = /^[A-Za-z_$][\w$]*/;
 
+// TODO(port:S-STRUCT) Lexed stays a TypeScript type: it uses the type Uint8Array, which has no Schema here.
 /** A config's source, lexed: comments blanked, string contents marked. */
 interface Lexed {
   text: string;
@@ -102,9 +104,8 @@ function spansOf(lx: Lexed, open: number, close: number): Array<[number, number]
 }
 
 /** One entry of an object literal: a spread, or a property (shorthand, `key: value` or a method). */
-type Entry =
-  | { kind: "spread"; start: number; expr: number }
-  | { kind: "prop"; start: number; key: string | null; value: number; computed?: true };
+const Entry = Schema.Union([Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("spread")), start: Schema.mutableKey(Schema.Number), expr: Schema.mutableKey(Schema.Number) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("prop")), start: Schema.mutableKey(Schema.Number), key: Schema.mutableKey(Schema.NullOr(Schema.String)), value: Schema.mutableKey(Schema.Number), computed: Schema.mutableKey(Schema.optionalKey(Schema.Literal(true))) })])
+type Entry = typeof Entry.Type
 
 function entryAt(lx: Lexed, start: number): Entry {
   const { text } = lx;
@@ -134,7 +135,8 @@ function entryAt(lx: Lexed, start: number): Entry {
 }
 
 /** What an expression is once wrappers and bindings are followed. */
-type Value = { kind: "object" | "array"; open: number; close: number } | { kind: "other"; start: number };
+const Value = Schema.Union([Schema.Struct({ kind: Schema.mutableKey(Schema.Literals(["object", "array"])), open: Schema.mutableKey(Schema.Number), close: Schema.mutableKey(Schema.Number) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("other")), start: Schema.mutableKey(Schema.Number) })])
+type Value = typeof Value.Type
 
 /** Offset after the `=` of `name`'s declaration: the last top-level one, else the first. */
 function declOf(lx: Lexed, name: string): number | null {
@@ -179,10 +181,8 @@ function resolve(lx: Lexed, start: number, names?: Set<string>, seen = 0): Value
 }
 
 /** The effective value of one property: nothing sets it, an expression sets it last, or something unreadable could. */
-type Effective =
-  | { kind: "none" }
-  | { kind: "value"; at: number; why?: string }
-  | { kind: "unknown"; at: number; label: string };
+const Effective = Schema.Union([Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("none")) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("value")), at: Schema.mutableKey(Schema.Number), why: Schema.mutableKey(Schema.optionalKey(Schema.String)) }), Schema.Struct({ kind: Schema.mutableKey(Schema.Literal("unknown")), at: Schema.mutableKey(Schema.Number), label: Schema.mutableKey(Schema.String) })])
+type Effective = typeof Effective.Type
 
 const NONE: Effective = { kind: "none" };
 const snippet = (lx: Lexed, a: number, b: number) => {
@@ -218,6 +218,7 @@ function propOf(lx: Lexed, obj: { open: number; close: number }, key: string, se
   return { ...result, count };
 }
 
+// TODO(port:S-STRUCT) Exported stays a TypeScript type: it uses the generic type `Set<string>`.
 /** The exported config: the last `module.exports =` / `export default` in code. */
 interface Exported {
   /** Offset of the statement. */
@@ -312,11 +313,12 @@ function presetEntry(lx: Lexed, a: number, b: number, bindings: Set<string>): bo
 
 const DEFAULT_MODULE = /(?<![\w$.])(?:require\s*\(\s*|import\s*\(\s*|from\s+|import\s+)(["'])(tailwindcss\/(?:colors|defaultTheme|defaultConfig|stubs\/[^"'\s]*|lib\/public\/(?:colors|default-theme|default-config))(?:\.js)?)\1/g;
 
-export interface ConfigProblem {
+export const ConfigProblem = Schema.Struct({
   /** Offset into the config's source. */
-  index: number;
-  message: string;
-}
+  index: Schema.mutableKey(Schema.Number),
+  message: Schema.mutableKey(Schema.String)
+})
+export type ConfigProblem = typeof ConfigProblem.Type
 
 /** Everything in a v3 config that keeps the preset from applying, in source order. `themeKeys`: the keys the preset's theme sets. */
 export function presetProblems(raw: string, themeKeys: ReadonlySet<string>): ConfigProblem[] {

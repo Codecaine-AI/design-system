@@ -37,6 +37,7 @@ describe.skipIf(Boolean(browserSkip))("in Chromium, with the build's tokens.css"
   let server: ReturnType<typeof Bun.serve>;
   let browser: any;
 
+  // TODO(port:A-CALLBACK): beforeAll callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   beforeAll(async () => {
     server = Bun.serve({
       hostname: "127.0.0.1",
@@ -50,11 +51,13 @@ describe.skipIf(Boolean(browserSkip))("in Chromium, with the build's tokens.css"
     });
     browser = await loadPlaywright(MIRROR).chromium.launch(LAUNCH_OPTIONS);
   });
+  // TODO(port:A-CALLBACK): afterAll callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   afterAll(async () => {
     await browser?.close();
     server?.stop(true);
   });
 
+  // TODO(port:A-CALLBACK): test callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test("every theme token's dist/json value computes to what var(--ds-*) computes to in that theme", async () => {
     const context = await browser.newContext(CONTEXT_OPTIONS);
     try {

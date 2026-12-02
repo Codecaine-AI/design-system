@@ -21,6 +21,7 @@ const noPlaywright = playwrightUnavailable(mirror);
 if (noPlaywright) console.warn(`skipping the capture test: ${noPlaywright}`);
 
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), "ds-capture-test-")));
+// TODO(port:A-CALLBACK): afterAll callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 afterAll(async () => {
   try {
     await finishScratch(scratch); // stop what this file started, clean crashed runs' records, then no listener may be left
@@ -48,6 +49,7 @@ const app = {
 
 const route = (path: string): RouteSpec => ({ id: "themed", path, viewport: { width: 40, height: 30 } });
 
+// TODO(port:A-CALLBACK): test.skipIf(Boolean(noPlaywright)) callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 test.skipIf(Boolean(noPlaywright))(
   "captures dark through each darkSwitch kind, and light as the app boots",
   async () => {
@@ -84,6 +86,7 @@ test.skipIf(Boolean(noPlaywright))(
   30_000,
 );
 
+// TODO(port:A-CALLBACK): test.skipIf(Boolean(noPlaywright)) callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 test.skipIf(Boolean(noPlaywright))(
   "captures light through a storage lightSwitch on an app that boots dark, also after a navigation-only step; an attribute switch does not survive one",
   async () => {
@@ -125,6 +128,7 @@ test.skipIf(Boolean(noPlaywright))(
   60_000,
 );
 
+// TODO(port:A-CALLBACK): test.skipIf(Boolean(noPlaywright)) callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 test.skipIf(Boolean(noPlaywright))(
   "network quiet: a new document drops the old one's routed requests; a hash navigation keeps them, even during a pending document navigation",
   async () => {
@@ -142,6 +146,7 @@ test.skipIf(Boolean(noPlaywright))(
     });
     const browser = await loadPlaywright(mirror).chromium.launch(LAUNCH_OPTIONS);
     const base = `http://127.0.0.1:${server.port}`;
+    // TODO(port:A-CALLBACK): openA: convertible: no await or throw in try, no runner in reach, no returned Promise
     const openA = async () => {
       const context = await browser.newContext();
       await context.route(() => true, (route: any) => route.fallback());

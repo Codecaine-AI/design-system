@@ -71,6 +71,7 @@ export const LAUNCH_OPTIONS = {
 /** The date every captured and verified page sees (Date.now, new Date()); timers still run. */
 export const FIXED_TIME = "2026-01-15T12:00:00.000Z";
 
+// TODO(port:A-FN): fixClock: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /** Fixes a context's clock at FIXED_TIME. Returns "fixed", or why it could not ("not applied: ..."). */
 export async function fixClock(context: any): Promise<string> {
   try {
@@ -132,6 +133,7 @@ export function installStyleInitScript(css: string) {
 
 export type { Box, Theme };
 
+// TODO(port:S-STRUCT) CaptureResult stays a TypeScript type: it uses the type Buffer, which has no Schema here.
 export interface CaptureResult {
   png: Buffer;
   url: string;
@@ -173,6 +175,7 @@ function defaultTheme(app: AppEntry): Theme {
   return app.theme?.rule === "dark-first" ? "dark" : "light";
 }
 
+// TODO(port:S-ALIAS) Network stays a TypeScript type: it uses the generic type `ReturnType<typeof trackNetwork>`.
 export type Network = ReturnType<typeof trackNetwork>;
 
 /**
@@ -216,6 +219,7 @@ export function trackNetwork(page: any) {
     for (const request of inflight) if (request !== committed) inflight.delete(request);
     lastChange = Date.now();
   });
+  // TODO(port:A-CALLBACK): quiet: convertible: no await or throw in try, no runner in reach, no returned Promise
   return {
     async quiet(quietMs = 500, timeoutMs = 30_000) {
       const deadline = Date.now() + timeoutMs;
@@ -243,12 +247,15 @@ const BUNDLED_FACES = [
   '600 16px "IBM Plex Mono"',
 ];
 
+// TODO(port:A-FN): waitForAssets: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** Fonts settled and visible images decoded, in every frame (15 s cap per frame, never a hang). */
 async function waitForAssets(page: any) {
   for (const frame of page.frames().filter((f: any) => !f.isDetached())) {
+    // TODO(port:A-CALLBACK): evaluate callback: it sits inside a ported function, and a runner must not run inside an Effect
     await frame
       .evaluate(async (faces: string[]) => {
         const doc = (globalThis as any).document;
+        // TODO(port:A-CALLBACK): settle: it sits inside a ported function, and a runner must not run inside an Effect
         const settle = async () => {
           const declared = new Set(Array.from(doc.fonts as Iterable<any>).map((face: any) => face.family.replace(/["']/g, "")));
           await Promise.all(
@@ -264,6 +271,7 @@ async function waitForAssets(page: any) {
             const rect = img.getBoundingClientRect();
             return rect.bottom > 0 && rect.top < win.innerHeight && rect.right > 0 && rect.left < win.innerWidth && rect.width > 0;
           });
+          // TODO(port:A-CALLBACK): map callback: it sits inside a ported function, and a runner must not run inside an Effect
           await Promise.all(
             visible.map(async (img: any) => {
               if (!img.complete) {
@@ -282,6 +290,7 @@ async function waitForAssets(page: any) {
   }
 }
 
+// TODO(port:A-FN): nextFrames: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** Two animation frames, or 5 s (a page with requestAnimationFrame throttled never ticks). */
 async function nextFrames(page: any, count = 2) {
   await page.evaluate(
@@ -323,6 +332,7 @@ function deadline<T>(work: Promise<T>, ms: number, what: string, onTimeout: () =
 
 export type Step = NonNullable<RouteSpec["steps"]>[number];
 
+// TODO(port:A-FN): runStep: it uses `quiet` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 async function runStep(page: any, step: Step, network: ReturnType<typeof trackNetwork>) {
   const need = () => {
     if (!step.target) throw new Error(`step ${step.action} needs a target: ${JSON.stringify(step)}`);
@@ -363,6 +373,7 @@ async function runStep(page: any, step: Step, network: ReturnType<typeof trackNe
   await network.quiet();
 }
 
+// TODO(port:A-FN): runSteps: it uses `trackNetwork` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 /**
  * Runs registry route steps (navigation and view actions only: click, press, hover, scroll, wait, check, uncheck) on a
  * page, waiting for network quiet after each. Locators are strict: a target must match one element.
@@ -373,6 +384,7 @@ export async function runSteps(page: any, steps: Step[], opts: { network?: Netwo
   for (const step of steps) await runStep(page, step, network);
 }
 
+// TODO(port:A-FN): maskBoxes: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** Boxes of every element a mask selector matches, clipped to the viewport and rounded outward. */
 async function maskBoxes(page: any, selectors: string[], viewport: { width: number; height: number }) {
   const out: Array<{ selector: string; boxes: Box[] }> = [];
@@ -392,6 +404,7 @@ async function maskBoxes(page: any, selectors: string[], viewport: { width: numb
   return out;
 }
 
+// TODO(port:A-FN): stableShot: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** Shoots until two consecutive frames 250 ms apart are byte-identical, up to 12 frames. */
 async function stableShot(page: any, masks: string[]) {
   const mask = masks.map((selector) => page.locator(selector));
@@ -408,8 +421,10 @@ async function stableShot(page: any, masks: string[]) {
   return { png: previous, frames, stable: false };
 }
 
+// TODO(port:A-FN): settleAndShoot: it uses `quiet` where the rule cannot yield an Effect, and a runner must not run inside an Effect
 /** Waits, runs the steps, applies post-load theme switches, then takes the stable shot. */
 async function settleAndShoot(page: any, network: ReturnType<typeof trackNetwork>, route: RouteSpec, viewport: { width: number; height: number }, afterLoad: () => Promise<void>, verifyTheme: () => Promise<void>) {
+  // TODO(port:A-CALLBACK): waitFor: it uses `quiet` where the rule cannot yield an Effect, and a runner must not run inside an Effect
   const waitFor = async () => {
     if (route.waitFor) await page.locator(route.waitFor).first().waitFor({ state: "visible", timeout: 30_000 });
     await network.quiet();
@@ -447,11 +462,14 @@ interface ThemePlan {
  * boots, except light on an entry with a lightSwitch (lightSeed), which every light shot writes.
  */
 export function themePlan(app: AppEntry, theme: Theme, route?: Pick<RouteSpec, "skipLightSteps">): ThemePlan {
+  // TODO(port:A-CALLBACK): afterLoad: convertible: no await or throw in try, no runner in reach, no returned Promise
+  // TODO(port:A-CALLBACK): verify: convertible: no await or throw in try, no runner in reach, no returned Promise
   const none: ThemePlan = { method: "default", url: (url) => url, afterLoad: async () => undefined, verify: async () => undefined };
   const light = theme === "light" ? lightSeed(app) : undefined;
   if (light) return { ...none, method: "storage", init: { storage: { [light.key]: light.value } } };
   const toLight = theme === "light" ? lightSteps(app, route) : undefined;
   if (toLight) {
+    // TODO(port:A-CALLBACK): afterLoad: it uses `runStep` where the rule cannot yield an Effect, and a runner must not run inside an Effect
     return {
       ...none,
       method: "steps",
@@ -469,6 +487,7 @@ export function themePlan(app: AppEntry, theme: Theme, route?: Pick<RouteSpec, "
       const target = sw.target ?? "html";
       const set = (page: any) =>
         page.locator(target).first().evaluate((element: any, value: string) => element.setAttribute("data-theme", value), theme);
+      // TODO(port:A-CALLBACK): verify: convertible: no await or throw in try, no runner in reach, no returned Promise
       return {
         ...none,
         method: "attribute",
@@ -484,6 +503,7 @@ export function themePlan(app: AppEntry, theme: Theme, route?: Pick<RouteSpec, "
     case "click":
       return { ...none, method: "click", afterLoad: (page) => page.locator(sw.selector).click({ timeout: 15_000 }) };
     case "steps":
+      // TODO(port:A-CALLBACK): afterLoad: it uses `runStep` where the rule cannot yield an Effect, and a runner must not run inside an Effect
       return {
         ...none,
         method: "steps",
@@ -525,6 +545,7 @@ function storageInitScript(entries: Record<string, string>) {
   }
 }
 
+// TODO(port:A-FN): captureRoute: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /** One route in one theme. Browser and static apps: a fresh guarded context. Electron: the app's first window. */
 export async function captureRoute(browser: any, running: RunningApp, route: RouteSpec, theme: Theme): Promise<CaptureResult> {
   const started = Date.now();
@@ -542,6 +563,7 @@ export async function captureRoute(browser: any, running: RunningApp, route: Rou
     const before = running.blocked?.().length ?? 0;
     const blockedSince = () => splitBlocked(running, (running.blocked?.() ?? []).slice(before));
     try {
+      // TODO(port:A-CALLBACK): deadline callback: convertible: no await or throw in try, no runner in reach, no returned Promise
       return await deadline(captureElectron(), CAPTURE_DEADLINE_MS, `capture of ${route.id} (${theme})`, async () => undefined);
     } catch (error) {
       const { unexpected, expected } = blockedSince();
@@ -549,6 +571,7 @@ export async function captureRoute(browser: any, running: RunningApp, route: Rou
     }
   }
 
+  // TODO(port:A-CALLBACK): captureElectron: it uses `verify` where the rule cannot yield an Effect, and a runner must not run inside an Effect
   async function captureElectron(): Promise<CaptureResult> {
     const before = running.blocked?.().length ?? 0;
     const { page, url } = await electronPage(running, route);
@@ -589,6 +612,7 @@ export async function captureRoute(browser: any, running: RunningApp, route: Rou
     await context.close().catch(() => undefined);
   }
 
+  // TODO(port:A-CALLBACK): captureInContext: it uses `verify` where the rule cannot yield an Effect, and a runner must not run inside an Effect
   async function captureInContext(): Promise<CaptureResult> {
     if (plan.init) await context.addInitScript(storageInitScript, plan.init.storage);
     const clock = await fixClock(context);
@@ -634,6 +658,7 @@ function resetElectronState({ url, storage }: { url: string | null; storage: Rec
 /** Electron: the first window's URL (without its hash) when the run's first shot began. Every shot of the first window starts there. */
 const electronHome = new WeakMap<RunningApp, string>();
 
+// TODO(port:A-FN): electronPage: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Electron: the window whose title or URL contains route.path, and the URL the shot loads it at.
  * "", "/" or "main" is the first window at its launch URL; "#x" is the first window at that hash.
@@ -653,6 +678,7 @@ async function electronPage(running: RunningApp, route: RouteSpec): Promise<{ pa
   throw new Error(`${running.app.id}: no electron window matches route ${route.id} (${wanted})`);
 }
 
+// TODO(port:A-FN): warmUp: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /**
  * Loads each distinct route URL once, so Vite transforms and dependency pre-bundling settle before capture.
  * Returns what the guard blocked meanwhile.

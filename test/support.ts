@@ -6,6 +6,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { Schema } from "effect"
 
 /** Package root. */
 export const PKG = join(import.meta.dir, "..");
@@ -44,6 +45,7 @@ export function cssVarOf(path: string, theme?: string): string {
   return `--ds-${theme ? `${theme}-` : ""}${path.split(".").join("-")}`;
 }
 
+// TODO(port:S-STRUCT) CssBlock stays a TypeScript type: it uses the tuple `[property: string, value: string]`.
 export interface CssBlock {
   /** Selector or at-rule prelude, whitespace collapsed. */
   prelude: string;
@@ -106,6 +108,7 @@ export function parseStylesheet(css: string): { blocks: CssBlock[]; statements: 
   return { blocks: parseCss(text.replace(STATEMENT_RE, "")), statements };
 }
 
+// TODO(port:S-STRUCT) TokensCss stays a TypeScript type: it uses CssBlock, which stays a TypeScript type.
 export interface TokensCss {
   blocks: CssBlock[];
   /** Custom properties of the `:root` block: base and theme-pinned variables. */
@@ -131,11 +134,12 @@ export function tokensCss(): TokensCss {
 }
 
 /** An element in a cascade: the root element, and its data-theme attribute or one class. */
-export interface El {
-  root?: boolean;
-  theme?: string;
-  className?: string;
-}
+export const El = Schema.Struct({
+  root: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
+  theme: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  className: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type El = typeof El.Type
 
 function matches(selector: string, el: El): boolean {
   if (selector === ":root") return Boolean(el.root);

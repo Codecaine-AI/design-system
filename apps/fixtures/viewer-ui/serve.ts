@@ -31,6 +31,7 @@ import { join, sep } from "node:path";
 
 import { canonicalPath } from "../../../scripts/lib/safe-paths";
 import { parseFixtureArgs, runFixture } from "../lib/fixture-server";
+import { Schema } from "effect"
 
 const AGENT_KERNEL = "codecaine/core/agent-kernel";
 const EXAMPLE = `${AGENT_KERNEL}/examples/simple-research-kernel`;
@@ -48,12 +49,13 @@ export interface FixtureApi {
   close(): void;
 }
 
-interface SessionSummary {
-  label?: string;
-  piSessionCount?: number;
-  eventCount?: number;
-  latestEventAt?: string | null;
-}
+const SessionSummary = Schema.Struct({
+  label: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  piSessionCount: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  eventCount: Schema.mutableKey(Schema.optionalKey(Schema.Number)),
+  latestEventAt: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String)))
+})
+type SessionSummary = typeof SessionSummary.Type
 
 /** The research app's ResearchHarnessInfo for a harness that runs nothing: the first trace's counts, no agents. */
 export function researchInfo(sessions: SessionSummary[]) {
@@ -75,6 +77,7 @@ export function researchInfo(sessions: SessionSummary[]) {
   };
 }
 
+// TODO(port:A-FN): openFixtureApi: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** The read-only API over the trace DB at `dbPath`, built from the root's agent-kernel sources. */
 export async function openFixtureApi(root: string, dbPath: string): Promise<FixtureApi> {
   const ak = join(root, AGENT_KERNEL);
@@ -87,12 +90,14 @@ export async function openFixtureApi(root: string, dbPath: string): Promise<Fixt
   const readApi = createKernelTraceReadApi(service);
 
   const json = (body: unknown) => Response.json(body, { headers: { "cache-control": "no-store" } });
+  // TODO(port:A-CALLBACK): route: it returns `json(researchInfo((await service.listSessionC...`, which may be a Promise
   const route = async (request: Request): Promise<Response> => {
     const { pathname } = new URL(request.url);
     if (pathname === "/api/research") return json(researchInfo((await service.listSessionContainers()).trace_sessions));
     if (pathname === "/api/doctor") return json(await runTraceDoctor(handle.db));
     return readApi.handle(request);
   };
+  // TODO(port:A-CALLBACK): fetch: it returns `route(request)`, which may be a Promise
   return {
     async fetch(request) {
       if (!READ_METHODS.has(request.method)) return new Response("read-only", { status: 405, headers: { allow: "GET, HEAD" } });
@@ -104,6 +109,7 @@ export async function openFixtureApi(root: string, dbPath: string): Promise<Fixt
   };
 }
 
+// TODO(port:A-FN): main: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function main() {
   const args = parseFixtureArgs(process.argv.slice(2));
   const { api, ui } = args.ports;

@@ -50,15 +50,17 @@ import { safeAppId, safeChildPath, UnsafePathError } from "./lib/safe-paths";
 import { checkoutChange, type Isolation, judge, type RepoState, stampOf, type Visit, visitPlan } from "./lib/use-app/log";
 import { visitRoute } from "./lib/use-app/visit";
 import { propagateBlocker } from "./lib/verify/propagate";
+import { Schema } from "effect"
 
 const USAGE = "usage: bun run use:app --app <id> [--root <dir>] [--out-dir <dir>] [--registry <apps.json>]";
 
-interface Args {
-  app: string;
-  root?: string;
-  outDir: string;
-  registry: string;
-}
+const Args = Schema.Struct({
+  app: Schema.mutableKey(Schema.String),
+  root: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  outDir: Schema.mutableKey(Schema.String),
+  registry: Schema.mutableKey(Schema.String)
+})
+type Args = typeof Args.Type
 
 function parseArgs(argv: string[]): Args {
   let app: string | undefined;
@@ -97,6 +99,7 @@ const repoState = (dir: string): RepoState => {
   return { dir, head: git(dir, "rev-parse", "HEAD"), status: status === null ? null : status.split("\n").filter(Boolean) };
 };
 
+// TODO(port:A-FN): useApp: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 async function useApp(app: AppEntry, registry: Registry, args: Args): Promise<number> {
   const root = realpathSync(resolve(args.root ?? workspaceRoot()));
   const timestamp = new Date().toISOString();
@@ -196,6 +199,7 @@ async function useApp(app: AppEntry, registry: Registry, args: Args): Promise<nu
   return ok ? 0 : 1;
 }
 
+// TODO(port:A-FN): main: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 export async function main(argv: string[] = process.argv.slice(2)): Promise<number> {
   let args: Args;
   let registry: Registry;

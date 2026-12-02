@@ -14,12 +14,14 @@ import { basename, join, sep } from "node:path";
 
 import { cleanupRuns, stopAllApps } from "../scripts/lib/app-runner.ts";
 import { SYSTEM_BIN } from "../scripts/lib/system-bin.ts";
+import { Schema } from "effect"
 
-export interface Leak {
-  pid: number;
-  port: number;
-  cwd: string;
-}
+export const Leak = Schema.Struct({
+  pid: Schema.mutableKey(Schema.Number),
+  port: Schema.mutableKey(Schema.Number),
+  cwd: Schema.mutableKey(Schema.String)
+})
+export type Leak = typeof Leak.Type
 
 /** Listeners on 46900-46999 whose cwd is inside `scratch`. */
 export function leakedListeners(scratch: string): Leak[] {
@@ -86,6 +88,7 @@ export function recordDirs(scratch: string, depth = 4): string[] {
   return found;
 }
 
+// TODO(port:A-FN): finishScratch: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * The afterAll step before a test file removes its scratch dir: stop this process's live apps, clean up
  * the run records under the scratch dir (crashed child tools), then assertNoLeaks. Returns cleanupRuns'

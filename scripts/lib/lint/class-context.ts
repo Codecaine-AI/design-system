@@ -17,9 +17,11 @@
  */
 
 import { lexJs, stripCss, stripHtml, type FileKind } from "../../scan-literals";
+import { Schema } from "effect"
 
 /** A half-open source span [start, end). */
-export type Span = [number, number];
+export const Span = Schema.mutable(Schema.Tuple([Schema.Number, Schema.Number]))
+export type Span = typeof Span.Type
 
 /** A source's class contexts, sorted and non-overlapping. */
 export class ClassContexts {

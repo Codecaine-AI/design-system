@@ -14,17 +14,19 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "nod
 import { dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
 
 import { canonicalPath } from "../../../scripts/lib/safe-paths";
+import { Schema } from "effect"
 
-export interface FixtureArgs {
+export const FixtureArgs = Schema.Struct({
   /** The workspace tree whose repo content the fixture reads (absolute). */
-  root: string;
+  root: Schema.mutableKey(Schema.String),
   /** The run's temp dir, canonical (symlinks resolved); every write goes under it, outside any git checkout. */
-  tmp: string;
+  tmp: Schema.mutableKey(Schema.String),
   /** Named ports from `--<name>-port <n>` or `--port <n>` (as "port"). */
-  ports: Record<string, number>;
+  ports: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Number))),
   /** Other `--flag value` pairs. */
-  flags: Record<string, string>;
-}
+  flags: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.String)))
+})
+export type FixtureArgs = typeof FixtureArgs.Type
 
 /** The nearest ancestor of `path` (inclusive) that holds a `.git` entry, or null. */
 export function gitCheckoutOf(path: string): string | null {
@@ -135,6 +137,7 @@ export function serveSite(siteDir: string, port: number, label: string) {
   return server;
 }
 
+// TODO(port:A-FN): runFixture: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /** Run `main`, printing one error line and exiting 1 on failure. */
 export async function runFixture(name: string, main: () => Promise<void>): Promise<void> {
   try {

@@ -29,6 +29,7 @@
 
 import { lexJs, stripCss, stripHtml, type FileKind } from "../../scan-literals";
 import { classContexts, htmlClassAttrSpans, type ClassContexts } from "./class-context";
+import { Schema } from "effect"
 
 const PRE = String.raw`(?<![\w\-/\[.$#@])!?`;
 const POST = String.raw`(?![\w-])`;
@@ -41,6 +42,7 @@ const COLOR_ROOTS =
 const CONTAINER_STEPS = "3xs|2xs|xs|sm|md|lg|xl|[2-7]xl";
 const CONTAINER_ROOTS = "max-w|min-w|w|basis|max-inline|min-inline|inline|columns";
 
+// TODO(port:S-STRUCT) Scale stays a TypeScript type: it uses the type RegExp, which has no Schema here.
 interface Scale {
   scale: string;
   re: RegExp;
@@ -76,12 +78,13 @@ const SCALES: Scale[] = [
 
 const CSS_TIME = /(?<![\w.-])\d*\.?\d+m?s(?![\w-])|cubic-bezier/;
 
-export interface TwHit {
-  className: string;
-  scale: string;
+export const TwHit = Schema.Struct({
+  className: Schema.mutableKey(Schema.String),
+  scale: Schema.mutableKey(Schema.String),
   /** Offset into the source. */
-  index: number;
-}
+  index: Schema.mutableKey(Schema.Number)
+})
+export type TwHit = typeof TwHit.Type
 
 /** Hits in `text`; `accept` sees the offset into `text`, `offset` maps it to the source. */
 function matchAll(text: string, accept: (index: number, s: Scale) => boolean, offset = 0): TwHit[] {

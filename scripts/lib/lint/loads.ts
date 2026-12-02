@@ -61,46 +61,41 @@ import { lexJs, stripCss, stripHtml } from "../../scan-literals";
 import { inlineStylesheets } from "./inline-css";
 import { PACKAGE_NAME } from "./types";
 import { designSystemUrlPath, isInside, lineAt, owningPackage, readText, realpathOrNull, resolveSpecifier, splitSpecifier, toPosix } from "./workspace";
+import { Schema } from "effect"
 
-export type DsKind =
-  | "fonts"
-  | "tokens"
-  | "tokens-dark-first"
-  | "host-contract"
-  | "host-contract-dark-first"
-  | "layout"
-  | "tw-strict"
-  | "tw-theme"
-  | "ds-other";
+export const DsKind = Schema.Literals(["fonts", "tokens", "tokens-dark-first", "host-contract", "host-contract-dark-first", "layout", "tw-strict", "tw-theme", "ds-other"])
+export type DsKind = typeof DsKind.Type
 /**
  * Not design-system kinds: `tailwindcss` (the full import: `tailwindcss`, `tailwindcss/index.css`),
  * `tailwindcss-theme` (Tailwind's default theme: `tailwindcss/theme(.css)`), `tailwindcss-part`
  * (preflight, utilities), and `text-measure-fonts` (@codecaine-ai/text-measure's fonts.css).
  */
-export type LoadKind = DsKind | "tailwindcss" | "tailwindcss-theme" | "tailwindcss-part" | "text-measure-fonts";
+export const LoadKind = Schema.Union([DsKind, Schema.Literal("tailwindcss"), Schema.Literal("tailwindcss-theme"), Schema.Literal("tailwindcss-part"), Schema.Literal("text-measure-fonts")])
+export type LoadKind = typeof LoadKind.Type
 
 const DS_KINDS = new Set<LoadKind>(["fonts", "tokens", "tokens-dark-first", "host-contract", "host-contract-dark-first", "layout", "tw-strict", "tw-theme", "ds-other"]);
 const TAILWIND_KINDS = new Set<LoadKind>(["tailwindcss", "tailwindcss-theme", "tailwindcss-part"]);
 
-export interface Load {
-  kind: LoadKind;
-  spec: string;
+export const Load = Schema.Struct({
+  kind: Schema.mutableKey(LoadKind),
+  spec: Schema.mutableKey(Schema.String),
   /** Absolute file that holds the import. */
-  from: string;
-  line: number;
+  from: Schema.mutableKey(Schema.String),
+  line: Schema.mutableKey(Schema.Number),
   /** Real path of the resolved file; null when it does not resolve (or for Tailwind's own stylesheets). */
-  path: string | null;
+  path: Schema.mutableKey(Schema.NullOr(Schema.String)),
   /** A local file recognized as a copy of a design-system file by its header, not loaded from the package. */
-  copied: boolean;
+  copied: Schema.mutableKey(Schema.Boolean),
   /** The media or supports condition the load sits under (`print`, `supports(display: grid)`); absent when it always applies. */
-  condition?: string;
+  condition: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /**
    * The compilation root the load belongs to: the real path of the CSS file a JS import or an HTML
    * <link> reaches (a stylesheet imported straight from JS is its own root), or `<page>#style<n>`
    * for the n-th <style> block of a page.
    */
-  root: string;
-}
+  root: Schema.mutableKey(Schema.String)
+})
+export type Load = typeof Load.Type
 
 /** A design-system stylesheet (not Tailwind's, text-measure's, or any other recorded non-design-system load). */
 export function isDsLoad(l: Load): boolean {
@@ -112,24 +107,26 @@ export function isTailwindLoad(l: Pick<Load, "kind">): boolean {
   return TAILWIND_KINDS.has(l.kind);
 }
 
-export interface Unresolved {
-  spec: string;
-  from: string;
-  line: number;
-}
+export const Unresolved = Schema.Struct({
+  spec: Schema.mutableKey(Schema.String),
+  from: Schema.mutableKey(Schema.String),
+  line: Schema.mutableKey(Schema.Number)
+})
+export type Unresolved = typeof Unresolved.Type
 
-export interface LoadGraph {
-  entry: string | null;
-  entryExists: boolean;
+export const LoadGraph = Schema.Struct({
+  entry: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  entryExists: Schema.mutableKey(Schema.Boolean),
   /** Design-system stylesheets, Tailwind's stylesheets and text-measure's fonts.css, in load order. */
-  loads: Load[];
+  loads: Schema.mutableKey(Schema.mutable(Schema.Array(Load))),
   /** Recorded @imports (design-system, Tailwind, text-measure) after a rule: ignored, so not in `loads`. */
-  inert: Load[];
+  inert: Schema.mutableKey(Schema.mutable(Schema.Array(Load))),
   /** Stylesheet imports that do not resolve. */
-  unresolved: Unresolved[];
+  unresolved: Schema.mutableKey(Schema.mutable(Schema.Array(Unresolved))),
   /** Every local file the walk read (entry first), real paths. */
-  files: string[];
-}
+  files: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type LoadGraph = typeof LoadGraph.Type
 
 const JS_DEPTH = 3;
 const MAX_DEPTH = 16;
@@ -208,24 +205,25 @@ export function classify(spec: string, real: string | null): { kind: LoadKind; c
   return null;
 }
 
-interface Ref {
-  spec: string;
-  index: number;
+const Ref = Schema.Struct({
+  spec: Schema.mutableKey(Schema.String),
+  index: Schema.mutableKey(Schema.Number),
   /** css: a stylesheet reference; js: a module import (followed when local) or an HTML <script src>. */
-  as: "css" | "js";
+  as: Schema.mutableKey(Schema.Literals(["css", "js"])),
   /** An HTML href/src or a CSS @import: a URL, document-relative before it is a package. */
-  url?: boolean;
+  url: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
   /** Media or supports condition (see conditionOf). */
-  condition?: string;
+  condition: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** The compilation root of an @import in a <style> block: `<page>#style<n>`. */
-  root?: string;
+  root: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** An @import after a rule: ignored unless Tailwind compiles its root and inlines it. */
-  late?: boolean;
+  late: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
   /** A stylesheet whose text the server-rendered entry inlines into a <style> block: the file's real path (inline-css.ts). */
-  inline?: string;
+  inline: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** `@import url(…)`: Tailwind does not inline it, so it stays where it is. */
-  urlForm?: boolean;
-}
+  urlForm: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
+})
+type Ref = typeof Ref.Type
 
 const CSS_IMPORT = /@import\s+(?:url\(\s*)?(["'])([^"'\n]+)\1(?:\s*\))?/g;
 const CSS_IMPORT_BARE_URL = /@import\s+url\(\s*([^"')\s]+)\s*\)/g;
@@ -327,14 +325,15 @@ function preludeEnd(text: string): number {
   }
 }
 
-interface CssRefOptions {
+const CssRefOptions = Schema.Struct({
   /** The <style> block's root. */
-  root?: string;
+  root: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** The <style> block's media condition, applied to each @import. */
-  condition?: string;
+  condition: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** Mark @imports after the import prelude as late. */
-  prelude?: boolean;
-}
+  prelude: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
+})
+type CssRefOptions = typeof CssRefOptions.Type
 
 function cssRefs(text: string, offset = 0, opts: CssRefOptions = {}): Ref[] {
   const refs: Ref[] = [];
@@ -500,15 +499,16 @@ function refsOf(file: string, src: string, isEntry: boolean, designSystem?: stri
   return [];
 }
 
-export interface LoadGraphOptions {
+export const LoadGraphOptions = Schema.Struct({
   /** The app's web root: where a root-absolute URL (`/src/main.tsx`) points. */
-  serveRoot?: string;
+  serveRoot: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /**
    * Real path of the design-system package the app resolves: a root-absolute
    * `/@codecaine-ai/design-system/<package path>` URL is that file in it (decision 30).
    */
-  designSystem?: string | null;
-}
+  designSystem: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String)))
+})
+export type LoadGraphOptions = typeof LoadGraphOptions.Type
 
 export function buildLoadGraph(entry: string | null, opts: LoadGraphOptions = {}): LoadGraph {
   const graph: LoadGraph = { entry, entryExists: false, loads: [], inert: [], unresolved: [], files: [] };

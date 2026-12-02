@@ -23,9 +23,12 @@ import type { AppEntry, Allowlist } from "../registry";
 import { resolvePath } from "../registry";
 import type { Finding } from "./types";
 import { lineAt, readText } from "./workspace";
+import { Schema } from "effect"
 
-export type LiteralKind = "definition" | "fallback" | "inline";
+export const LiteralKind = Schema.Literals(["definition", "fallback", "inline"])
+export type LiteralKind = typeof LiteralKind.Type
 
+// TODO(port:S-STRUCT) CompiledLiteral stays a TypeScript type: it uses the type RegExp, which has no Schema here.
 interface CompiledLiteral {
   file: RegExp;
   match: RegExp | null;
@@ -35,6 +38,7 @@ interface CompiledLiteral {
   used: number;
 }
 
+// TODO(port:S-STRUCT) CompiledTw stays a TypeScript type: it uses the type RegExp, which has no Schema here.
 interface CompiledTw {
   file: RegExp;
   className: RegExp;
@@ -42,6 +46,7 @@ interface CompiledTw {
   used: number;
 }
 
+// TODO(port:S-STRUCT) LoadedAllowlist stays a TypeScript type: it uses the imported type Finding.
 export interface LoadedAllowlist {
   /** Where the file is, as findings show it. */
   where: string;

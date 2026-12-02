@@ -10,32 +10,35 @@
  *      :active, the control's running animations are finished and its scale read (M-press-scale).
  */
 import type { RawFinding } from "./types";
+import { Schema } from "effect"
 
-export interface MotionRecord {
-  phase: string;
-  type: string;
-  name: string;
-  props: string[];
-  duration: number;
-  delay: number;
-  iterations: number;
-  easing: string;
-  pseudo: string | null;
-  selector: string;
-  kind: "dialog" | "menu" | "panel" | "control" | "other";
-  box: { x: number; y: number; w: number; h: number } | null;
+export const MotionRecord = Schema.Struct({
+  phase: Schema.mutableKey(Schema.String),
+  type: Schema.mutableKey(Schema.String),
+  name: Schema.mutableKey(Schema.String),
+  props: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  duration: Schema.mutableKey(Schema.Number),
+  delay: Schema.mutableKey(Schema.Number),
+  iterations: Schema.mutableKey(Schema.Number),
+  easing: Schema.mutableKey(Schema.String),
+  pseudo: Schema.mutableKey(Schema.NullOr(Schema.String)),
+  selector: Schema.mutableKey(Schema.String),
+  kind: Schema.mutableKey(Schema.Literals(["dialog", "menu", "panel", "control", "other"])),
+  box: Schema.mutableKey(Schema.NullOr(Schema.Struct({ x: Schema.mutableKey(Schema.Number), y: Schema.mutableKey(Schema.Number), w: Schema.mutableKey(Schema.Number), h: Schema.mutableKey(Schema.Number) }))),
   /** data-ds-probe of the control the target sits in, or null. */
-  probe: string | null;
+  probe: Schema.mutableKey(Schema.NullOr(Schema.String)),
   /** The motionAllow entry whose selector the target matches (its props are then allowed), or absent. */
-  allowed?: { name: string; props: string[] } | null;
-}
+  allowed: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.Struct({ name: Schema.mutableKey(Schema.String), props: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) }))))
+})
+export type MotionRecord = typeof MotionRecord.Type
 
 /** A motionAllow entry as the in-page helpers take it. */
-export interface AllowArg {
-  name: string;
-  selector: string;
-  props: string[];
-}
+export const AllowArg = Schema.Struct({
+  name: Schema.mutableKey(Schema.String),
+  selector: Schema.mutableKey(Schema.String),
+  props: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type AllowArg = typeof AllowArg.Type
 
 /** addInitScript: the recorder. Self-contained. */
 export function installMotionRecorder(): void {

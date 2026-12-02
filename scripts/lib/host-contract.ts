@@ -8,6 +8,7 @@
  */
 import { cssName, GENERATED_NOTE, type Model, PREFIX, TokenError, themeOrder, themeSelector } from "../build.ts";
 import { evaluateColor, rgbTriplet } from "./color.ts";
+import { Schema } from "effect"
 
 /**
  * How a host contract variable is written, by what its readers do with it:
@@ -15,29 +16,32 @@ import { evaluateColor, rgbTriplet } from "./color.ts";
  * - color: a whole color, read as var(--x)
  * - length: a dimension, read as var(--x)
  */
-export type HostFormat = "rgb" | "color" | "length";
+export const HostFormat = Schema.Literals(["rgb", "color", "length"])
+export type HostFormat = typeof HostFormat.Type
 
-export interface HostAlias {
+export const HostAlias = Schema.Struct({
   /** The variable, without "--": "background", "trace-user". */
-  name: string;
+  name: Schema.mutableKey(Schema.String),
   /** The token it reads. */
-  token: string;
-  format: HostFormat;
+  token: Schema.mutableKey(Schema.String),
+  format: Schema.mutableKey(HostFormat),
   /**
    * A color its readers paint as a solid surface, such as viewer-ui's sticky line-number gutter, which
    * code scrolls under. The build fails when the token is translucent in any theme. Triplets are always opaque.
    */
-  opaque?: true;
+  opaque: Schema.mutableKey(Schema.optionalKey(Schema.Literal(true))),
   /**
    * shadcn names: what the contract's readers (viewer-ui, viewer-shell, prompt-kit, annotations) paint
    * with it, from their classes and var() reads: `--primary` is ink read as a fill, a border and text,
    * `--primary-foreground` the page color read as text. The codemod seeds an app's own root or theme
    * definition of the name from `token`, and flags an app that reads it in another role.
    */
-  reads?: HostRead[];
-}
+  reads: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Schema.suspend(() => HostRead)))))
+})
+export type HostAlias = typeof HostAlias.Type
 
-export type HostRead = "background" | "text" | "border";
+export const HostRead = Schema.Literals(["background", "text", "border"])
+export type HostRead = typeof HostRead.Type
 
 const rgb = (name: string, token: string): HostAlias => ({ name, token, format: "rgb" });
 const shadcn = (name: string, token: string, ...reads: HostRead[]): HostAlias => ({ name, token, format: "rgb", reads });

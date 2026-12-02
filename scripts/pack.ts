@@ -53,6 +53,7 @@ import { OWNER_TREE } from "./lib/owner.ts";
 import { canonicalPath, isWithin, realHome, safeOutputPath, safeTempBase, UnsafePathError } from "./lib/safe-paths.ts";
 import { packPolicy, sandboxCommand, SandboxUnavailable } from "./lib/sandbox.ts";
 import { SYSTEM_PATH } from "./lib/system-bin.ts";
+import { Schema } from "effect"
 
 /** Every path in an npm-packed tgz starts with this folder. */
 export const TGZ_ROOT = "package/";
@@ -273,33 +274,35 @@ export function defaultOutDir(env: NodeJS.ProcessEnv = process.env): string {
   return env.DS_RUN ? join(env.DS_RUN, "pack") : join(safeTempBase({ tmp: env.TMPDIR || tmpdir() }), "ds-rollout", "pack");
 }
 
-export interface PackOptions {
+export const PackOptions = Schema.Struct({
   /** Destination folder; created when missing. Default: defaultOutDir(). */
-  out?: string;
+  out: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** The design-system checkout to pack. Default: the one this script runs from. */
-  root?: string;
+  root: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** The owner's tree; tests pass a temp dir. Default OWNER_TREE. */
-  ownerTree?: string;
+  ownerTree: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** The real home (its ~/.nvm is where npm and node may live); tests pass a temp dir. Default realHome(). */
-  home?: string;
+  home: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** The PATH npm and node are resolved through. Default process.env.PATH. */
-  pathEnv?: string;
-}
+  pathEnv: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+export type PackOptions = typeof PackOptions.Type
 
 // ---------------------------------------------------------------------------
 // npm and node: resolved once, refused from a plantable place, run sandboxed
 // ---------------------------------------------------------------------------
 
 /** A tool found on PATH. */
-export interface ResolvedTool {
-  name: string;
+export const ResolvedTool = Schema.Struct({
+  name: Schema.mutableKey(Schema.String),
   /** The PATH entry it was found in, canonical. */
-  dir: string;
+  dir: Schema.mutableKey(Schema.String),
   /** `<entry>/<name>` as found. */
-  found: string;
+  found: Schema.mutableKey(Schema.String),
   /** Its real path (symlinks resolved): what runs. */
-  real: string;
-}
+  real: Schema.mutableKey(Schema.String)
+})
+export type ResolvedTool = typeof ResolvedTool.Type
 
 /**
  * Whether this user could replace `path`: it, or a directory on the way up to `/`, is owned by this user or
@@ -429,15 +432,17 @@ export function npmEnv(from: NodeJS.ProcessEnv = process.env, base: string = saf
   };
 }
 
-export interface PackResult {
+export const PackResult = Schema.Struct({
   /** Absolute path of the tgz. */
-  tgz: string;
+  tgz: Schema.mutableKey(Schema.String),
   /** sha256 of the dist/css/tokens.css bytes inside the tgz. */
-  tokensCssSha256: string;
+  tokensCssSha256: Schema.mutableKey(Schema.String),
   /** The tgz was already there with exactly these files and bytes (extracted), so nothing was written. */
-  unchanged: boolean;
-}
+  unchanged: Schema.mutableKey(Schema.Boolean)
+})
+export type PackResult = typeof PackResult.Type
 
+// TODO(port:A-FN): pack: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /**
  * Builds-checks, packs and verifies. Throws PackError when anything fails, and when `out` already holds a
  * tgz of the same name with different content. Nothing is written to `out` unless the tgz is complete and new.
@@ -570,6 +575,7 @@ export function parseArgs(argv: string[]): PackOptions {
   return opts;
 }
 
+// TODO(port:A-FN): cli: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 export async function cli(argv: string[] = process.argv.slice(2)): Promise<number> {
   if (argv.includes("--help") || argv.includes("-h")) {
     console.log(USAGE);

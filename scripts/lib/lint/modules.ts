@@ -23,7 +23,9 @@ import { readdirSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { lexJs, stripHtml } from "../../scan-literals";
 import { isDir, isFile, isInside, readText, realpathOrNull, withExtensions } from "./workspace";
+import { Schema } from "effect"
 
+// TODO(port:S-STRUCT) ModuleGraph stays a TypeScript type: it uses the generic type `Map<string, string[]>`.
 export interface ModuleGraph {
   /** Real path of the registry entry; null when it is not set or does not exist. */
   entry: string | null;
@@ -70,11 +72,12 @@ function pageSpecifiers(src: string): string[] {
 // ---------------------------------------------------------------------------
 // tsconfig `paths`
 
-interface PathAliases {
+const PathAliases = Schema.Struct({
   /** Directory the targets resolve against (baseUrl, else the directory of the config that sets paths). */
-  base: string;
-  paths: Record<string, string[]>;
-}
+  base: Schema.mutableKey(Schema.String),
+  paths: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))))
+})
+type PathAliases = typeof PathAliases.Type
 
 /** JSON with comments and trailing commas, as tsconfig.json allows. */
 export function parseJsonc(text: string): any {
@@ -99,11 +102,12 @@ export function parseJsonc(text: string): any {
   return JSON.parse(out.replace(/,(\s*[}\]])/g, "$1"));
 }
 
-interface ConfigOptions {
-  baseUrl?: string;
-  paths?: Record<string, string[]>;
-  pathsBase?: string;
-}
+const ConfigOptions = Schema.Struct({
+  baseUrl: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  paths: Schema.mutableKey(Schema.optionalKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))))),
+  pathsBase: Schema.mutableKey(Schema.optionalKey(Schema.String))
+})
+type ConfigOptions = typeof ConfigOptions.Type
 
 const configCache = new Map<string, ConfigOptions | null>();
 const aliasCache = new Map<string, PathAliases[]>();
@@ -250,16 +254,17 @@ function routeFiles(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-export interface ModuleGraphOptions {
+export const ModuleGraphOptions = Schema.Struct({
   /** The registry entry, absolute. */
-  entry: string | null;
+  entry: Schema.mutableKey(Schema.NullOr(Schema.String)),
   /** The app's web root, where a root-absolute URL points. */
-  serveRoot: string;
+  serveRoot: Schema.mutableKey(Schema.String),
   /** The app package root. */
-  appRoot: string;
+  appRoot: Schema.mutableKey(Schema.String),
   /** The workspace root: tsconfig lookups stop here. */
-  root: string;
-}
+  root: Schema.mutableKey(Schema.String)
+})
+export type ModuleGraphOptions = typeof ModuleGraphOptions.Type
 
 export function buildModuleGraph(opts: ModuleGraphOptions): ModuleGraph {
   const graph: ModuleGraph = { entry: null, entryExists: false, roots: [], edges: new Map(), reachable: new Set(), resolved: new Map() };
@@ -315,18 +320,19 @@ export function buildModuleGraph(opts: ModuleGraphOptions): ModuleGraph {
 // Import bindings
 
 /** One import (or re-export) statement of a module and the local names it binds. */
-export interface ImportBinding {
+export const ImportBinding = Schema.Struct({
   /** The specifier as written (a key of `ModuleGraph.resolved`). */
-  spec: string;
+  spec: Schema.mutableKey(Schema.String),
   /** Offset of the statement in the source. */
-  index: number;
+  index: Schema.mutableKey(Schema.Number),
   /** Local names and the export each binds: "default", a named export, or "*" for the whole module (namespace, lazy). Type-only names are left out. */
-  names: Array<{ local: string; imported: string }>;
+  names: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Struct({ local: Schema.mutableKey(Schema.String), imported: Schema.mutableKey(Schema.String) })))),
   /** Exports the module passes on from this specifier: "*" for `export * from`, else imported → exported pairs. */
-  reexports?: "*" | Array<{ imported: string; exported: string }>;
+  reexports: Schema.mutableKey(Schema.optionalKey(Schema.Union([Schema.Literal("*"), Schema.mutable(Schema.Array(Schema.Struct({ imported: Schema.mutableKey(Schema.String), exported: Schema.mutableKey(Schema.String) })))]))),
   /** A router renders what this import loads (`lazy: () => import(…)` in a route, `component: () => import(…)`). */
-  routed?: boolean;
-}
+  routed: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
+})
+export type ImportBinding = typeof ImportBinding.Type
 
 const STATIC_IMPORT = /(?<![\w$.])import\s+(?!type\b)([\w$*{}\s,"']*?)\s*\bfrom\s*(["'])([^"'\n]+)\2|(?<![\w$.])import\s*(["'])([^"'\n]+)\4/g;
 const REEXPORT = /(?<![\w$.])export\s+(?!type\b)(\*(?:\s*as\s+[\w$]+)?|\{[^}]*\})\s*from\s*(["'])([^"'\n]+)\2/g;

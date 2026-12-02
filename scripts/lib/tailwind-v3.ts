@@ -7,20 +7,24 @@
  * v4 keeps (z-index, widths, heights, padding) extend them. A key with no namespace fails the build.
  */
 import { cssName, darkVariant, GENERATED_NOTE, type Model, type TailwindEntry, tailwindEntries, TokenError } from "../build.ts";
+import { Schema } from "effect"
 
 /** A JavaScript expression in the generated module. */
-type Js = string;
+const Js = Schema.String
+type Js = typeof Js.Type
+// TODO(port:S-ALIAS) Section stays a TypeScript type: it uses the generic type `Map<string, Js>`.
 /** One theme section: key -> value expression, in output order. */
 type Section = Map<string, Js>;
 
-interface Namespace {
+const Namespace = Schema.Struct({
   /** v4 theme key prefix, e.g. "--background-color-". */
-  prefix: string;
+  prefix: Schema.mutableKey(Schema.String),
   /** v3 sections the key lands in. "extend.*" adds to v3's defaults; the others replace them. */
-  sections: string[];
+  sections: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Values go through the generated color() helper, so opacity modifiers work. */
-  color?: boolean;
-}
+  color: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
+})
+type Namespace = typeof Namespace.Type
 
 /** v4 namespace -> v3 sections. The first matching prefix wins, so longer prefixes come first. */
 const NAMESPACES: Namespace[] = [
@@ -95,6 +99,7 @@ const V4_BUILT_INS: Record<string, Array<[key: string, value: Js]>> = {
   transitionTimingFunction: [["DEFAULT", str("cubic-bezier(0.4, 0, 0.2, 1)")], ["linear", str("linear")]],
 };
 
+// TODO(port:S-STRUCT) Preset stays a TypeScript type: it uses the generic type `Map<string, Section>`.
 interface Preset {
   /** Section path ("colors", "extend.zIndex") -> its entries, in output order. */
   sections: Map<string, Section>;

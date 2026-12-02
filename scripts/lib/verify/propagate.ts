@@ -25,6 +25,7 @@ import type { AppEntry, ConsumeVia, Registry } from "../registry";
 import { designSystemIn } from "../registry";
 import { safeChildPath } from "../safe-paths";
 import { SYSTEM_BIN, SYSTEM_PATH } from "../system-bin";
+import { Schema } from "effect"
 
 /** The owner's workspace (scripts/lib/owner.ts). Propagate never rebuilds it. */
 export { OWNER_TREE };
@@ -155,18 +156,19 @@ export function checkPropagateRoot(root: string | undefined, flag = "--propagate
   return rootReal;
 }
 
-export interface JournalManifest {
-  version: 1;
-  createdAt: string;
+export const JournalManifest = Schema.Struct({
+  version: Schema.mutableKey(Schema.Literal(1)),
+  createdAt: Schema.mutableKey(Schema.String),
   /** Real path of the design-system whose files were journaled. */
-  dsDir: string;
-  files: Array<{ rel: string; sha256: string }>;
-  restoredAt?: string;
+  dsDir: Schema.mutableKey(Schema.String),
+  files: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Struct({ rel: Schema.mutableKey(Schema.String), sha256: Schema.mutableKey(Schema.String) })))),
+  restoredAt: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** sha256 of the build's inputs when the journal was written (buildInputsSha256): no build runs once they changed. */
-  buildInputs?: string;
+  buildInputs: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** Set while a build runs (recorded before it starts); `identity` is the file in the journal holding its pid, group and start time. */
-  activeBuild?: { script: string; identity: string; requestedAt: string };
-}
+  activeBuild: Schema.mutableKey(Schema.optionalKey(Schema.Struct({ script: Schema.mutableKey(Schema.String), identity: Schema.mutableKey(Schema.String), requestedAt: Schema.mutableKey(Schema.String) })))
+})
+export type JournalManifest = typeof JournalManifest.Type
 
 export function readJournal(journalDir: string): JournalManifest | null {
   const path = join(journalDir, MANIFEST);
@@ -264,12 +266,13 @@ export function setSentinel(manifest: JournalManifest): void {
   }
 }
 
-export interface CommandResult {
-  command: string;
-  ok: boolean;
-  status: number | null;
-  output: string;
-}
+export const CommandResult = Schema.Struct({
+  command: Schema.mutableKey(Schema.String),
+  ok: Schema.mutableKey(Schema.Boolean),
+  status: Schema.mutableKey(Schema.NullOr(Schema.Number)),
+  output: Schema.mutableKey(Schema.String)
+})
+export type CommandResult = typeof CommandResult.Type
 
 /** Package script names this module runs; the name is written into the build identity as is. */
 const SCRIPT_NAME = /^[A-Za-z0-9][A-Za-z0-9:_-]*$/;
@@ -385,13 +388,14 @@ function waitGroupGone(pgid: number, ms: number): boolean {
   }
 }
 
-export interface StoppedBuild {
+export const StoppedBuild = Schema.Struct({
   /** The recorded pid (0 when no identity was recorded). */
-  pid: number;
-  script: string;
+  pid: Schema.mutableKey(Schema.Number),
+  script: Schema.mutableKey(Schema.String),
   /** What happened: stopped (and how), already exited, a different process now, or no identity. */
-  outcome: string;
-}
+  outcome: Schema.mutableKey(Schema.String)
+})
+export type StoppedBuild = typeof StoppedBuild.Type
 
 /**
  * Stops the build a journal records as running, when its pid still names the same process (start time
@@ -443,16 +447,17 @@ function stopRecordedBuild(journalDir: string, active: NonNullable<JournalManife
   return result(`stopped: SIGKILL to group ${pgid} after SIGTERM did not end it in 10 s`);
 }
 
-export interface RestoreResult {
-  dsDir: string;
+export const RestoreResult = Schema.Struct({
+  dsDir: Schema.mutableKey(Schema.String),
   /** Files copied back from the journal; empty when the journal was already restored. */
-  restored: string[];
+  restored: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** The build the journal recorded as running (a crashed run's), and what was done about it before restoring. */
-  stoppedBuild?: StoppedBuild;
-  build: CommandResult;
-  check: CommandResult;
-  ok: boolean;
-}
+  stoppedBuild: Schema.mutableKey(Schema.optionalKey(StoppedBuild)),
+  build: Schema.mutableKey(CommandResult),
+  check: Schema.mutableKey(CommandResult),
+  ok: Schema.mutableKey(Schema.Boolean)
+})
+export type RestoreResult = typeof RestoreResult.Type
 
 /**
  * Stops a build the journal records as running (stopRecordedBuild), copies the journaled theme files back
@@ -487,6 +492,7 @@ export function restoreFromJournal(journalDir: string): RestoreResult {
   return { dsDir: manifest.dsDir, restored, ...(stoppedBuild ? { stoppedBuild } : {}), build, check, ok: build.ok && check.ok };
 }
 
+// TODO(port:A-FN): withSentinel: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /**
  * Journals the root's theme files, sets the sentinel, rebuilds, runs `check` (the apps), then restores,
  * rebuilds and runs `bun run check`, also when the build or `check` throws, or on an interrupt
@@ -525,6 +531,7 @@ export async function withSentinel<T>(dsDir: string, journalDir: string, check: 
   return { value: value as T, restore };
 }
 
+// TODO(port:S-STRUCT) Eligibility stays a TypeScript type: it uses the imported type AppEntry.
 export interface Eligibility {
   apps: AppEntry[];
   /** Every ledger row that is not eligible, with the reason. */

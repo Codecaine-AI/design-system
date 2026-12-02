@@ -50,6 +50,7 @@ export const PROJECTS = [
 export const SCAN = { phase: "complete", folders: 128, added: PROJECTS.length, skipped: 0, warnings: [] as string[] };
 export const STATUS = { ready: true };
 
+// TODO(port:A-FN): main: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function main() {
   const args = parseFixtureArgs(process.argv.slice(2));
   const port = args.ports.port;

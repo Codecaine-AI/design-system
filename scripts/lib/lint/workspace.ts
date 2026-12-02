@@ -121,6 +121,7 @@ export function fileKindOf(path: string): FileKind | null {
 
 const MAX_BYTES = 2 * 1024 * 1024;
 
+// TODO(port:S-STRUCT) SourceFile stays a TypeScript type: it uses the imported type FileKind.
 export interface SourceFile {
   abs: string;
   /** Workspace-relative posix path. */
@@ -130,6 +131,7 @@ export interface SourceFile {
   text: string;
 }
 
+// TODO(port:S-STRUCT) ScanSetup stays a TypeScript type: it uses the imported type Options.
 export interface ScanSetup {
   /** scan-literals options for the existing scan paths (plus the app's Tailwind configs); null when no scan path exists or the spec is invalid. */
   opts: Options | null;
@@ -227,6 +229,7 @@ export function collectSources(setup: ScanSetup, rel: (abs: string) => string): 
   return out;
 }
 
+// TODO(port:S-STRUCT) LiteralScan stays a TypeScript type: it uses ScanSetup, which stays a TypeScript type.
 export interface LiteralScan {
   setup: ScanSetup;
   report: Report | null;

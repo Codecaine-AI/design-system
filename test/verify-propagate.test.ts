@@ -36,6 +36,7 @@ import { finishScratch } from "./leaks.ts";
 import { plantBin } from "./planted-bin.ts";
 
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), "ds-verify-propagate-")));
+// TODO(port:A-CALLBACK): afterAll callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 afterAll(async () => {
   try {
     await finishScratch(scratch); // stop what this file started, clean crashed runs' records, then no listener may be left
@@ -111,10 +112,12 @@ function cli(args: string[], out: string) {
 }
 
 describe("withSentinel", () => {
+  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("builds with the sentinel for the check, then restores and rebuilds byte-for-byte even when the check throws", async () => {
     const { ds, journal } = scratchRoot();
     const before = snapshot(ds);
     let during: unknown;
+    // TODO(port:A-CALLBACK): withSentinel callback: it sits inside a ported function, and a runner must not run inside an Effect
     await expect(
       withSentinel(ds, journal, async () => {
         during = { light: pageValue(ds, "light"), dark: pageValue(ds, "dark"), journaled: readJournal(journal)?.files.map((f) => f.rel) };
@@ -144,6 +147,7 @@ describe("withSentinel", () => {
   }, 30_000);
 
   describe.skipIf(Boolean(browserSkip))("in Chromium", () => {
+    // TODO(port:A-CALLBACK): test callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
     test("the sentinel reaches a page that links the rebuilt tokens.css, and is gone after the restore", async () => {
       const { ds, journal } = scratchRoot();
       const server = Bun.serve({
@@ -157,6 +161,7 @@ describe("withSentinel", () => {
               }),
       });
       const browser = await loadPlaywright(MIRROR).chromium.launch(LAUNCH_OPTIONS);
+      // TODO(port:A-CALLBACK): pageStatus: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
       const pageStatus = async () => {
         const context = await browser.newContext(CONTEXT_OPTIONS);
         try {
@@ -211,6 +216,7 @@ describe.skipIf(Boolean(browserSkip))("the CLI on a scratch tree with a live-lin
       socket.once("error", () => done(false));
     });
 
+  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("--propagate: the sentinel reaches the app, the run passes, and the design-system comes back byte-for-byte", async () => {
     const tree = liveTree();
     const before = snapshot(tree.ds);
@@ -229,6 +235,7 @@ describe.skipIf(Boolean(browserSkip))("the CLI on a scratch tree with a live-lin
     expect(snapshot(tree.ds)).toEqual(before);
   }, 60_000);
 
+  // TODO(port:A-CALLBACK): test callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test("Ctrl-C while the app runs stops it, restores and rebuilds the design-system, and exits 130", async () => {
     const tree = liveTree();
     const before = snapshot(tree.ds);
@@ -402,6 +409,7 @@ describe("links out of the design-system", () => {
   };
 
   // Each row stands in for a scratch design-system that links a file of the owner's tree (here `outside`).
+  // TODO(port:A-CALLBACK): test.each([ ["a theme file that is a symlink"... callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test.each([
     ["a theme file that is a symlink", (ds: string, outside: string) => linkOut(join(ds, "tokens/themes/light.tokens.json"), join(outside, "light.tokens.json")), /tokens\/themes\/light\.tokens\.json in \S+ is a symlink/],
     ["tokens/themes/ as a symlink", (ds: string, outside: string) => linkOut(join(ds, "tokens/themes"), join(outside, "themes")), /tokens\/themes in \S+ is a symlink/],
@@ -431,6 +439,7 @@ describe("links out of the design-system", () => {
     plant(ds, outside);
     const before = contents(outside);
     let outsideDuringCheck: Record<string, string> | undefined;
+    // TODO(port:A-CALLBACK): withSentinel callback: it sits inside a ported function, and a runner must not run inside an Effect
     const error = await withSentinel(ds, journal, async () => {
       outsideDuringCheck = contents(outside);
     }).then(
@@ -470,6 +479,7 @@ describe("a build a crashed run left behind", () => {
     expect(identity.pgid).not.toBe(groupOf(process.pid));
   });
 
+  // TODO(port:A-CALLBACK): test callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test("--restore stops the orphaned build's whole group before it restores the theme files, then rebuilds", async () => {
     // The first build (the crashed run's) waits; on SIGTERM it saves what the theme file held at that moment.
     // Later builds copy the theme into dist/.

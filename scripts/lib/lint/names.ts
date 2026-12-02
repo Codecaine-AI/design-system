@@ -45,6 +45,7 @@ import { cssInString, inShellClassString, inShellStyleAttribute, inShellStyleObj
 import type { AppContext, CheckOutput, Finding } from "./types";
 import { PACKAGE_NAME } from "./types";
 import { designSystemUrlPath, fileKindOf, isInside, lineFinder, readText, realpathOrNull } from "./workspace";
+import { Schema } from "effect"
 
 export const NOTION_REPO = "codecaine/core/docs-system";
 const NOTION_NAME = /^--ds-(?:(?:light|dark)-)?color-notion(?:-|$)/;
@@ -75,14 +76,15 @@ const DECL_KEY = new RegExp(String.raw`([{,]\s*)(["'\`])(${DECL_NAME})\2\s*:`, "
 /** Computed style-object key: `["--ds-x"]:`, `["--ds-x" as string]:`. */
 const DECL_COMPUTED = new RegExp(String.raw`\[\s*(["'\`])(${DECL_NAME})\1\s*(?:as\s+[\w$.]+\s*)?\]\s*:`, "g");
 
-interface Declaration {
+const Declaration = Schema.Struct({
   /** Offset of the name. */
-  index: number;
-  name: string;
+  index: Schema.mutableKey(Schema.Number),
+  name: Schema.mutableKey(Schema.String),
   /** A CSS property, a `setProperty` call (`at`: offset of `setProperty`), or a style-object key (`at`: its quote, or the `[` of a computed key). */
-  via: "css" | "set" | "key";
-  at: number;
-}
+  via: Schema.mutableKey(Schema.Literals(["css", "set", "key"])),
+  at: Schema.mutableKey(Schema.Number)
+})
+type Declaration = typeof Declaration.Type
 
 /** Start offset and source text of every `--ds-*` declaration in a file's text. */
 function declarations(text: string, inStr: Uint8Array | null): Declaration[] {
@@ -184,10 +186,12 @@ function nearMissOf(s: string, prefixes: Set<string>): string | null {
 // ---------------------------------------------------------------------------
 // Bindings: which local names reach the package's token API
 
+// TODO(port:S-ALIAS) Binding stays a TypeScript type: it uses the imported type TokenGroup.
 type Binding =
   | { kind: "fn" | "tree" | "flat" }
   | { kind: "group"; group: TokenGroup }
   | { kind: "ns"; members: Members };
+// TODO(port:S-ALIAS) Members stays a TypeScript type: it uses the generic type `Map<string, Binding>`.
 type Members = Map<string, Binding>;
 
 const FN: Binding = { kind: "fn" };
@@ -213,6 +217,7 @@ function packageMembers(spec: string): Members | undefined {
   return new Map<string, Binding>([["default", json[1] === "tokens" ? TREE : { kind: "group", group: json[1] as TokenGroup }]]);
 }
 
+// TODO(port:S-STRUCT) Bindings stays a TypeScript type: it uses the imported type TokenGroup.
 interface Bindings {
   fns: string[];
   trees: string[];

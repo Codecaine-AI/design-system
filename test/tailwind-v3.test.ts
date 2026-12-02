@@ -7,6 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { PKG, parseStylesheet, readText, workspaceRoot } from "./support.ts";
+import { Schema } from "effect"
 
 const preset = createRequire(import.meta.url)(join(PKG, "dist/tailwind/preset-v3.cjs"));
 
@@ -50,7 +51,8 @@ const V3_SECTIONS: Array<[prefix: string, sections: string[]]> = [
   ["--spacing-", ["extend.spacing"]],
 ];
 
-type Sections = Record<string, Record<string, unknown>>;
+const Sections = Schema.Record(Schema.String, Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Unknown))))
+type Sections = typeof Sections.Type
 
 /** What Tailwind 3 passes a color function for a bare utility (bg-page). */
 const BARE_UTILITY = { opacityVariable: "--tw-bg-opacity", opacityValue: "var(--tw-bg-opacity, 1)" };
@@ -151,10 +153,11 @@ const GENERATES = [
 ];
 const TAILWIND_DEFAULTS = ["bg-red-500", "bg-white", "text-sm", "shadow-md", "font-light", "drop-shadow-md"];
 
-interface Rule {
-  selector: string;
-  decls: Record<string, string>;
-}
+const Rule = Schema.Struct({
+  selector: Schema.mutableKey(Schema.String),
+  decls: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.String)))
+})
+type Rule = typeof Rule.Type
 
 let compiled: Promise<Rule[]> | undefined;
 let compiledWithPreflight: Promise<Rule[]> | undefined;
@@ -238,6 +241,7 @@ function missing(rules: Rule[], want: Array<[selector: string, decls: Record<str
 }
 
 describe.skipIf(!tw)(`Tailwind 3.4 with the preset${tw ? "" : " (skipped: no Tailwind 3.4 under codecaine/core)"}`, () => {
+  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("design-system utilities compile to tailwind.css's var(--ds-*) values, `dark:` on data-theme and .dark", async () => {
     const { theme } = tailwindCss();
     const v = (key: string) => v4(theme, key);
@@ -265,12 +269,14 @@ describe.skipIf(!tw)(`Tailwind 3.4 with the preset${tw ? "" : " (skipped: no Tai
     expect(missing(await compile(), want)).toEqual([]);
   });
 
+  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("Tailwind's default palette and scales do not generate", async () => {
     const generated = new Set((await compile()).map((r) => r.selector));
     expect(generated.has(".bg-page")).toBe(true); // the same content was scanned
     expect(TAILWIND_DEFAULTS.filter((name) => generated.has(`.${name}`))).toEqual([]);
   });
 
+  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("with preflight on, no color from Tailwind's default palette survives the cascade; placeholders take color.text.faint", async () => {
     const rules = await compilePreflight();
     const palette = defaultPalette();

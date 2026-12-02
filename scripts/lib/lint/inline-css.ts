@@ -28,17 +28,21 @@
 import { dirname, join, resolve } from "node:path";
 import { PACKAGE_NAME } from "./types";
 import { designSystemUrlPath, DS_URL_PREFIX, findPackageDir, isFile, realpathOrNull, resolveSpecifier, splitSpecifier } from "./workspace";
+import { Schema } from "effect"
 
 /** One inlined file: the specifier as written (or its package URL) and the file's real path. */
-export interface InlineRead {
-  spec: string;
-  path: string;
-}
+export const InlineRead = Schema.Struct({
+  spec: Schema.mutableKey(Schema.String),
+  path: Schema.mutableKey(Schema.String)
+})
+export type InlineRead = typeof InlineRead.Type
 
-export interface InlineLoad extends InlineRead {
+export const InlineLoad = Schema.Struct({
+  ...InlineRead.fields,
   /** Offset of the interpolation in the module. */
-  index: number;
-}
+  index: Schema.mutableKey(Schema.Number)
+})
+export type InlineLoad = typeof InlineLoad.Type
 
 const CSS_FILE = /\.css$/i;
 /** Vite queries that return a stylesheet as text: `?raw` (as written), `?inline` (processed). */
@@ -103,12 +107,13 @@ function firstArgument(text: string, inStr: Uint8Array, open: number, close: num
   return [open + 1, close];
 }
 
-export interface InlineContext {
+export const InlineContext = Schema.Struct({
   /** Real path of the module. */
-  file: string;
+  file: Schema.mutableKey(Schema.String),
   /** Real path of the design-system package the app resolves (for `/@codecaine-ai/design-system/…` URLs). */
-  designSystem?: string | null;
-}
+  designSystem: Schema.mutableKey(Schema.optionalKey(Schema.NullOr(Schema.String)))
+})
+export type InlineContext = typeof InlineContext.Type
 
 /**
  * Finds the inlined stylesheets of a module. `text` and `inStr` are lexJs's output for the

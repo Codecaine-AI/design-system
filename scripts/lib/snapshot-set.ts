@@ -37,37 +37,42 @@ import { decodePng, type RgbaImage } from "./png";
 import { changedGitEntries, staleFields, treeState, type TreeState } from "./provenance";
 import { REGISTRY_PATH, type AppEntry, type RouteSpec } from "./registry";
 import { safeChildPath } from "./safe-paths";
+import { Schema } from "effect"
 
-export type Theme = "light" | "dark";
+export const Theme = Schema.Literals(["light", "dark"])
+export type Theme = typeof Theme.Type
 
-export interface Box {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+export const Box = Schema.Struct({
+  x: Schema.mutableKey(Schema.Number),
+  y: Schema.mutableKey(Schema.Number),
+  width: Schema.mutableKey(Schema.Number),
+  height: Schema.mutableKey(Schema.Number)
+})
+export type Box = typeof Box.Type
 
 /** Where a shot came from. Two shots of one set must share everything but `capturedAt`. */
-export interface ShotProvenance {
+export const ShotProvenance = Schema.Struct({
   /** The app repo's HEAD, and the sha256 of its `git status --porcelain` output (uncommitted paths). */
-  appHead: string;
-  appStatusSha256: string;
+  appHead: Schema.mutableKey(Schema.String),
+  appStatusSha256: Schema.mutableKey(Schema.String),
   /** Uncommitted paths in the app repo. */
-  appDirty: number;
+  appDirty: Schema.mutableKey(Schema.Number),
   /**
    * sha256 of the app repo's uncommitted content: `git diff --binary HEAD`, then each untracked file
    * under the app's root and scan paths with the sha256 of its content. Older manifests lack it.
    */
-  appContentSha256?: string;
+  appContentSha256: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** HEAD of the design-system the app renders with (inside --root). */
-  designSystemHead: string;
+  designSystemHead: Schema.mutableKey(Schema.String),
   /** sha256 of that design-system's dist/css/tokens.css. */
-  tokensCssSha256: string | null;
+  tokensCssSha256: Schema.mutableKey(Schema.NullOr(Schema.String)),
   /** sha256 over every file of that design-system's dist/, css/ and fonts/ (path and content). Older manifests lack it. */
-  designSystemFilesSha256?: string;
-  capturedAt: string;
-}
+  designSystemFilesSha256: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  capturedAt: Schema.mutableKey(Schema.String)
+})
+export type ShotProvenance = typeof ShotProvenance.Type
 
+// TODO(port:S-STRUCT) ShotEntry stays a TypeScript type: it mixes an index signature with named keys.
 export interface ShotEntry {
   key: string;
   route: string;
@@ -90,21 +95,24 @@ export interface ShotEntry {
 }
 
 /** A shot the registry asks for: every route × every theme it requires. */
-export interface ExpectedShot {
-  key: string;
-  route: string;
-  theme: Theme;
-  gating: boolean;
-  darkDiffers?: boolean;
-}
+export const ExpectedShot = Schema.Struct({
+  key: Schema.mutableKey(Schema.String),
+  route: Schema.mutableKey(Schema.String),
+  theme: Schema.mutableKey(Theme),
+  gating: Schema.mutableKey(Schema.Boolean),
+  darkDiffers: Schema.mutableKey(Schema.optionalKey(Schema.Boolean))
+})
+export type ExpectedShot = typeof ExpectedShot.Type
 
 /** The apps.json a set was captured from: its path, the file's sha256, and the app's capture spec (captureSha256). */
-export interface RegistryRecord {
-  path: string;
-  sha256: string;
-  captureSha256: string;
-}
+export const RegistryRecord = Schema.Struct({
+  path: Schema.mutableKey(Schema.String),
+  sha256: Schema.mutableKey(Schema.String),
+  captureSha256: Schema.mutableKey(Schema.String)
+})
+export type RegistryRecord = typeof RegistryRecord.Type
 
+// TODO(port:S-STRUCT) RunRecord stays a TypeScript type: it mixes an index signature with named keys.
 /** One capture run of a set (an --only merge holds several): how it ran, and what the guard blocked. */
 export interface RunRecord {
   mode: string;
@@ -125,6 +133,7 @@ export interface RunRecord {
   [extra: string]: unknown;
 }
 
+// TODO(port:S-STRUCT) SetManifest stays a TypeScript type: it mixes an index signature with named keys.
 export interface SetManifest {
   app: string;
   set: string;
@@ -270,6 +279,7 @@ export function provenanceKey(p: ShotProvenance): string {
   );
 }
 
+// TODO(port:S-STRUCT) PixelDiff stays a TypeScript type: it uses the imported type RgbaImage.
 export interface PixelDiff {
   image: RgbaImage;
   changed: number;
@@ -365,34 +375,37 @@ export function sideBySide(images: RgbaImage[], gap = 16): RgbaImage {
 }
 
 /** error-in-x: the set's manifest records a failed capture for the shot (whatever PNG is on disk). */
-export type ShotStatus = "identical" | "changed" | "missing-in-a" | "missing-in-b" | "error-in-a" | "error-in-b";
+export const ShotStatus = Schema.Literals(["identical", "changed", "missing-in-a", "missing-in-b", "error-in-a", "error-in-b"])
+export type ShotStatus = typeof ShotStatus.Type
 
-export interface ShotDiff {
-  key: string;
-  route: string;
-  theme: Theme | "unknown";
-  status: ShotStatus;
-  gating: boolean;
-  reason?: string;
-  sizeMatch: boolean;
-  sizeA?: [number, number];
-  sizeB?: [number, number];
+export const ShotDiff = Schema.Struct({
+  key: Schema.mutableKey(Schema.String),
+  route: Schema.mutableKey(Schema.String),
+  theme: Schema.mutableKey(Schema.Union([Theme, Schema.Literal("unknown")])),
+  status: Schema.mutableKey(ShotStatus),
+  gating: Schema.mutableKey(Schema.Boolean),
+  reason: Schema.mutableKey(Schema.optionalKey(Schema.String)),
+  sizeMatch: Schema.mutableKey(Schema.Boolean),
+  sizeA: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Tuple([Schema.Number, Schema.Number])))),
+  sizeB: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Tuple([Schema.Number, Schema.Number])))),
   /** Changed pixels outside masks (every pixel outside the smaller image when the sizes differ). */
-  changedPixels: number;
-  maskedPixels: number;
-  totalPixels: number;
-  percentChanged: number;
-  maxChannelDelta: number;
-  bbox?: Box;
-  masks: Box[];
+  changedPixels: Schema.mutableKey(Schema.Number),
+  maskedPixels: Schema.mutableKey(Schema.Number),
+  totalPixels: Schema.mutableKey(Schema.Number),
+  percentChanged: Schema.mutableKey(Schema.Number),
+  maxChannelDelta: Schema.mutableKey(Schema.Number),
+  bbox: Schema.mutableKey(Schema.optionalKey(Box)),
+  masks: Schema.mutableKey(Schema.mutable(Schema.Array(Box))),
   /** The capture error a manifest recorded for this shot. */
-  error?: string;
+  error: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** Why the shot cannot pass, besides its status (unstable, unlisted PNG, mask boxes differ, dark equals light). */
-  problems: string[];
+  problems: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
   /** Reported, never failing (dark equals light on a route without darkDiffers). */
-  warnings: string[];
-}
+  warnings: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String)))
+})
+export type ShotDiff = typeof ShotDiff.Type
 
+// TODO(port:S-STRUCT) SetDiff stays a TypeScript type: it uses the imported type TreeState.
 export interface SetDiff {
   app: string;
   a: string;
@@ -426,6 +439,7 @@ export class DiffUsageError extends Error {}
 
 const sha = (data: Buffer) => sha256Hex(data);
 
+// TODO(port:S-STRUCT) Side stays a TypeScript type: it uses SetManifest, which stays a TypeScript type.
 interface Side {
   label: "A" | "B";
   name: string;
@@ -442,6 +456,7 @@ function readSide(label: "A" | "B", outDir: string, app: string, name: string): 
   return { label, name, dir, manifest, pngs: new Set(setKeys(dir)), entries: new Map((manifest?.shots ?? []).map((shot) => [shot.key, shot])) };
 }
 
+// TODO(port:S-STRUCT) RegistryShot stays a TypeScript type: it uses the imported type RouteSpec.
 /** A shot the current registry expects: its key, route and theme. */
 interface RegistryShot {
   key: string;
@@ -509,6 +524,7 @@ function runProblems(tag: string, manifest: SetManifest): string[] {
   return problems;
 }
 
+// TODO(port:S-STRUCT) Judge stays a TypeScript type: it uses the imported type AppEntry.
 interface Judge {
   app: AppEntry;
   registry: { path: string; sha256: string };

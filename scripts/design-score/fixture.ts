@@ -21,10 +21,13 @@ import { runScore } from "./run";
 import { decodePng } from "../lib/png";
 import { refoldRun, type RuleVerdict } from "./judge";
 import type { AppConfig, CheckStatus, Finding, PageSpec, ThemeSpec } from "./types";
+import { Schema } from "effect"
 
-export type Variant = "good" | "bad";
+export const Variant = Schema.Literals(["good", "bad"])
+export type Variant = typeof Variant.Type
 export const VARIANTS: Variant[] = ["good", "bad"];
 
+// TODO(port:S-STRUCT) FixtureSpec stays a TypeScript type: it uses the generic type `Pick<PageSpec, "waitFor" | "waitForTimeoutMs" | "actions" | "settleMs" | "shiftWatch">`.
 export interface FixtureSpec {
   /** Themes to run (default ["light"]). "dark" needs the page to load ../theme.js. */
   themes?: Array<"light" | "dark">;
@@ -38,6 +41,7 @@ export interface FixtureSpec {
   judge?: { verdicts: Record<Variant, Record<string, RuleVerdict>> };
 }
 
+// TODO(port:S-STRUCT) FixtureResult stays a TypeScript type: it uses the imported type CheckStatus.
 export interface FixtureResult {
   check: string;
   variant: Variant;
@@ -93,17 +97,19 @@ export function serveFixtures(designSystem: string): { url: string; stop: () => 
   return { url: `http://127.0.0.1:${server.port}/`, stop: () => server.stop(true) };
 }
 
-export interface FixtureRunOptions {
-  designSystem: string;
+export const FixtureRunOptions = Schema.Struct({
+  designSystem: Schema.mutableKey(Schema.String),
   /** The workspace root (Playwright and axe resolve from it). */
-  root: string;
+  root: Schema.mutableKey(Schema.String),
   /** Run folders go here (default <designSystem>/.design-score). */
-  outRoot?: string;
+  outRoot: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   /** Write shots/<variant>.png into the fixture folder (default true). */
-  writeShots?: boolean;
-  variants?: Variant[];
-}
+  writeShots: Schema.mutableKey(Schema.optionalKey(Schema.Boolean)),
+  variants: Schema.mutableKey(Schema.optionalKey(Schema.mutable(Schema.Array(Variant))))
+})
+export type FixtureRunOptions = typeof FixtureRunOptions.Type
 
+// TODO(port:A-FN): runFixture: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /** Runs `checkId` on its fixture pages: one runScore per variant for a static check, else one run with both pages. */
 export async function runFixture(checkId: string, opts: FixtureRunOptions): Promise<Record<Variant, FixtureResult | null>> {
   const check = CHECKS.find((c) => c.id === checkId);

@@ -242,6 +242,7 @@ describe("npm and node: never from a plantable PATH dir, and npm only inside the
     }
   });
 
+  // TODO(port:A-CALLBACK): test.skipIf(!!sandboxUnavailable()) callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test.skipIf(!!sandboxUnavailable())("npm runs inside the sandbox: no write outside its staging folder and HOME, no network", async () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), "design-system-pack-sandbox-")));
     // A listener in its own process (this one blocks in spawnSync while npm runs), counting hits in a file.
@@ -297,6 +298,7 @@ describe("owner-tree destinations", () => {
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
+  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("a checkout inside the owner's tree packs into an app's vendor folder there (the owner's own flow)", async () => {
     const vendor = join(owner, "app", "vendor");
     const result = await pack({ root: join(owner, "design-system"), out: vendor, ownerTree: owner });
@@ -306,6 +308,7 @@ describe("owner-tree destinations", () => {
     expect(tgzProblems(readTgz(result.tgz))).toEqual([]);
   });
 
+  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("a checkout outside the owner's tree is refused every destination in it, directly or through a symlink, before anything is created", async () => {
     symlinkSync(owner, join(dir, "link-to-owner"));
     for (const out of [join(owner, "app", "vendor-from-mirror"), join(dir, "link-to-owner", "app", "vendor-via-link")]) {
@@ -317,6 +320,7 @@ describe("owner-tree destinations", () => {
     expect(packOutput(join(mirror, "app", "vendor"), { root: join(mirror, "design-system"), ownerTree: owner })).toBe(join(mirror, "app", "vendor"));
   });
 
+  // TODO(port:A-CALLBACK): test callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test("with TMPDIR inside the owner's tree, pack refuses before it creates a staging folder or an npm HOME there", async () => {
     const saved = process.env.TMPDIR;
     process.env.TMPDIR = join(owner, "tmp");

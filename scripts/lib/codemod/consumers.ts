@@ -15,6 +15,7 @@ import { propRoleOf, type ConsumerIndex, type Reader } from "./color-role.ts";
 import { readContext, selectorBranches } from "./context.ts";
 import { stringAt } from "./slot.ts";
 import { cssRegionAt, lineOf, type SourceFile } from "./source.ts";
+import { Schema } from "effect"
 
 /** Utility roots that take a color, and the role each gives. */
 const CLASS_ROLE: Record<string, string> = {
@@ -42,7 +43,9 @@ const THEME_NAMESPACES: Array<[RegExp, RegExp]> = [
 ];
 
 /** Where a reader sits: `src/a.css:12`. */
-type Where = string;
+const Where = Schema.String
+type Where = typeof Where.Type
+// TODO(port:S-ALIAS) Use stays a TypeScript type: it uses the imported type SourceFile.
 /** A reader: its role, where it sits, and how to find the states it paints in (Tailwind variants, or the source position). */
 type Use = { role: string; at: Where; variants?: string[]; f?: SourceFile; index?: number } | { def: string; at: Where };
 /** A reader inside `color-mix()` derives another color from the variable (`--muted: color-mix(in srgb, var(--fg) 7%, transparent)`): it gives no role. */
