@@ -5,9 +5,10 @@
  * headless shell Playwright expects; when that revision is not in the cache, the newest cached
  * chromium_headless_shell-* is used instead and the scorecard says so (design:score installs nothing).
  *
- * axe-core is not a design-system dependency. Its axe.min.js comes from DS_AXE_PATH, else Core's
- * node_modules, else the first known copy on this machine; R-axe is n/a when none is found. The file's
- * path, version and sha256 go into the scorecard.
+ * axe-core is a pinned design-system dev dependency, so the fixtures and a checkout's runs have it on
+ * every machine. Its axe.min.js comes from DS_AXE_PATH, else the design system's own node_modules, else
+ * Core's node_modules, else the first known copy on this machine; R-axe is n/a when none is found. The
+ * file's path, version and sha256 go into the scorecard.
  */
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -93,10 +94,12 @@ export function findAxe(root: string): AxeSource | null {
   const candidates: string[] = [];
   const axePath = envSetting("DS_AXE_PATH");
   if (axePath) candidates.push(axePath);
-  try {
-    candidates.push(createRequire(playwrightAnchor(root)).resolve("axe-core/axe.min.js"));
-  } catch {
-    // not in Core's node_modules
+  for (const from of [import.meta.path, playwrightAnchor(root)]) {
+    try {
+      candidates.push(createRequire(from).resolve("axe-core/axe.min.js"));
+    } catch {
+      // not in the design system's node_modules, or not in Core's
+    }
   }
   for (const rel of KNOWN_AXE) candidates.push(join(root, rel), join(homedir(), "workspace/codebases", rel));
   for (const path of candidates) {
