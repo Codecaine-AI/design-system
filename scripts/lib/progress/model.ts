@@ -22,13 +22,13 @@ import { Schema } from "effect"
 export { type AppState, appState, PASS_IDS, type PassCell };
 export const CHECK_IDS: CheckId[] = [...LINT_CHECK_IDS];
 
-// TODO(port:S-ALIAS) RowLint stays a TypeScript type: it uses the imported type LintCheck.
+// RowLint stays a TypeScript type: it uses the imported type LintCheck.
 export type RowLint =
   | { kind: "unavailable" }
   | { kind: "missing" }
   | { kind: "result"; ok: boolean; checks: LintCheck[] };
 
-// TODO(port:S-STRUCT) ProgressRow stays a TypeScript type: it uses the imported type PassId.
+// ProgressRow stays a TypeScript type: it uses the imported type PassId.
 export interface ProgressRow {
   id: string;
   name: string | null;
@@ -74,7 +74,7 @@ export const ProgressTotals = Schema.Struct({
 })
 export type ProgressTotals = typeof ProgressTotals.Type
 
-// TODO(port:S-STRUCT) ProgressModel stays a TypeScript type: it uses the imported type LintSource.
+// ProgressModel stays a TypeScript type: it uses the imported type LintSource.
 export interface ProgressModel {
   generatedAt: string;
   root: string;
@@ -90,7 +90,7 @@ export interface ProgressModel {
   notes: string[];
 }
 
-// TODO(port:S-STRUCT) ProgressInput stays a TypeScript type: it uses the imported type Registry.
+// ProgressInput stays a TypeScript type: it uses the imported type Registry.
 export interface ProgressInput {
   registry: Registry;
   registryPath: string;

@@ -17,7 +17,12 @@ import { join } from "node:path";
 
 import { LAUNCH_OPTIONS } from "../lib/capture";
 import { browserCache, headlessShellIn, headlessShellPath, pinPlaywright, playwrightAnchor, playwrightVersion } from "../lib/playwright";
-import { Schema } from "effect"
+import { Data, Effect, Schema } from "effect";
+import { thrown } from "../lib/thrown";
+import { envSetting } from "../lib/env";
+
+/** No Chromium that design:score can launch. */
+class BrowserLaunchError extends Data.TaggedError("BrowserLaunchError")<{ readonly message: string }> {}
 
 export const BrowserInfo = Schema.Struct({
   browser: Schema.mutableKey(Schema.Any),
@@ -46,19 +51,18 @@ function cachedShell(): string | null {
   return null;
 }
 
-// TODO(port:A-FN): launch: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 export async function launch(root: string): Promise<BrowserInfo> {
   const playwright = pinPlaywright(root);
-  let executable: string;
-  let fallback: string | null = null;
-  try {
-    executable = headlessShellPath(root).path;
-  } catch (error) {
-    const shell = cachedShell();
-    if (!shell) throw new Error(`no Chromium for Playwright ${playwrightVersion(root)} (${error instanceof Error ? error.message : error}), and no chromium_headless_shell-* is cached`);
-    executable = shell;
-    fallback = `${error instanceof Error ? error.message : error}; using the cached ${shell}`;
-  }
+  // Playwright's own headless shell, else a cached chromium_headless_shell-* (fallback says why).
+  const chosen = Effect.try({ try: () => ({ executable: headlessShellPath(root).path, fallback: null as string | null }), catch: thrown }).pipe(
+    Effect.catch(({ cause: error }) => {
+      const shell = cachedShell();
+      if (!shell) return Effect.fail(new BrowserLaunchError({ message: `no Chromium for Playwright ${playwrightVersion(root)} (${error instanceof Error ? error.message : error}), and no chromium_headless_shell-* is cached` }));
+      return Effect.succeed({ executable: shell, fallback: `${error instanceof Error ? error.message : error}; using the cached ${shell}` as string | null });
+    }),
+  );
+  const { executable, fallback } = Effect.runSync(chosen);
   const rev = (p: string) => /chromium_headless_shell-(\d+)/.exec(p)?.[1] ?? "?";
   const wanted = fallback ? /chromium_headless_shell-(\d+)/.exec(fallback)?.[1] ?? null : null;
   const browser = await playwright.chromium.launch({
@@ -87,7 +91,8 @@ const KNOWN_AXE = ["experiments/skitzo/apps/frontend/node_modules/axe-core/axe.m
 /** axe.min.js, or null (R-axe is then n/a). `root` is the workspace tree the tool checks. */
 export function findAxe(root: string): AxeSource | null {
   const candidates: string[] = [];
-  if (process.env.DS_AXE_PATH) candidates.push(process.env.DS_AXE_PATH);
+  const axePath = envSetting("DS_AXE_PATH");
+  if (axePath) candidates.push(axePath);
   try {
     candidates.push(createRequire(playwrightAnchor(root)).resolve("axe-core/axe.min.js"));
   } catch {

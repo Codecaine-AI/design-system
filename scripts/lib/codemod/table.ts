@@ -7,8 +7,12 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import type { Theme } from "./tokens.ts";
+import { Effect, Data } from "effect";
 
-// TODO(port:S-STRUCT) Row stays a TypeScript type: it uses the imported type Theme.
+/** A failure of table.ts: the message names what went wrong. */
+class TableError extends Data.TaggedError("TableError")<{ readonly message: string }> {}
+
+// Row stays a TypeScript type: it uses the imported type Theme.
 export interface Row {
   id: number;
   /** Root-relative path of the source file. */
@@ -37,7 +41,7 @@ export interface Row {
   approve: string;
 }
 
-// TODO(port:S-STRUCT) Table stays a TypeScript type: it uses Row, which stays a TypeScript type.
+// Table stays a TypeScript type: it uses Row, which stays a TypeScript type.
 export interface Table {
   tool: "codemod-literals";
   version: 1;
@@ -146,7 +150,9 @@ export function writeTable(dir: string, t: Table): { json: string; md: string } 
 }
 
 export function readTable(path: string): Table {
-  const t = JSON.parse(readFileSync(path, "utf8")) as Table;
-  if (t.tool !== "codemod-literals" || !Array.isArray(t.rows)) throw new Error(`${path}: not a codemod-literals table`);
-  return t;
+  return Effect.runSync(Effect.gen(function* () {
+    const t = JSON.parse(readFileSync(path, "utf8")) as Table;
+    if (t.tool !== "codemod-literals" || !Array.isArray(t.rows)) return yield* new TableError({ message: `${path}: not a codemod-literals table` });
+    return t;
+  }));
 }

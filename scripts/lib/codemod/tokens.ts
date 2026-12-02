@@ -15,14 +15,14 @@ import { Schema } from "effect"
 export const Theme = Schema.Literals(["light", "dark"])
 export type Theme = typeof Theme.Type
 
-// TODO(port:S-STRUCT) ColorToken stays a TypeScript type: it uses the imported type Rgba.
+// ColorToken stays a TypeScript type: it uses the imported type Rgba.
 export interface ColorToken {
   path: string;
   light: Rgba;
   dark: Rgba;
 }
 
-// TODO(port:S-STRUCT) TokenData stays a TypeScript type: it uses the generic type `Map<string, ColorToken>`.
+// TokenData stays a TypeScript type: it uses the generic type `Map<string, ColorToken>`.
 export interface TokenData {
   colors: Map<string, ColorToken>;
   /** Base tokens: path -> value as written in dist/json/base.json. */

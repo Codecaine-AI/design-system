@@ -23,7 +23,8 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 
 import { HOME_FORBIDDEN, OWNER_PRIVATE, OWNER_ROOTS, OWNER_TREE } from "./owner";
 import { SYSTEM_BIN, SYSTEM_PATH } from "./system-bin";
-import { Schema } from "effect"
+import { Data, Effect, Schema } from "effect"
+import { thrown } from "./thrown";
 
 export { OWNER_TREE };
 
@@ -45,9 +46,10 @@ function ownerRefusal(path: string, root: string | undefined, owner: string): st
   return priv ? `the owner's private dir ${priv}` : null;
 }
 
-export class UnsafePathError extends Error {
-  override name = "UnsafePathError";
-}
+/** A destination, a temp base or a path segment the tools refuse. */
+export class UnsafePathError extends Data.TaggedError("UnsafePathError")<{ readonly message: string }> {}
+
+const unsafe = (message: string) => new UnsafePathError({ message });
 
 let cachedHome: string | undefined;
 
@@ -58,6 +60,10 @@ let cachedHome: string | undefined;
  * fails closed rather than guarding the wrong directory.
  */
 export function realHome(): string {
+  return Effect.runSync(realHomeEffect);
+}
+
+export const realHomeEffect = Effect.gen(function* () {
   if (cachedHome) return cachedHome;
   const run = (cmd: string, args: string[]) => {
     if (!existsSync(cmd)) return "";
@@ -77,8 +83,8 @@ export function realHome(): string {
     const home = candidate()?.trim();
     if (home && isAbsolute(home)) return (cachedHome = home);
   }
-  throw new UnsafePathError("cannot read the real home directory from the user database (id -P, dscl, getent all failed)");
-}
+  return yield* unsafe("cannot read the real home directory from the user database (id -P, dscl, getent all failed)");
+});
 
 /** Registry app ids: lowercase letters, digits and hyphens, starting with a letter or digit. */
 export const APP_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -91,17 +97,19 @@ export const SEGMENT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
  * would land there). Throws on a symlink loop.
  */
 export function canonicalPath(path: string): string {
+  return Effect.runSync(canonicalPathEffect(path));
+}
+
+export const canonicalPathEffect = (path: string): Effect.Effect<string, UnsafePathError> => Effect.gen(function* () {
   let current = resolve(path);
   const rest: string[] = [];
   for (let hops = 0; ; hops++) {
-    if (hops > 64) throw new UnsafePathError(`${path}: too many symlinks`);
-    if (existsSync(current)) return rest.length ? join(realpathOf(current), ...rest.reverse()) : realpathOf(current);
-    let link: string | undefined;
-    try {
-      if (lstatSync(current).isSymbolicLink()) link = readlinkSync(current);
-    } catch {
-      // does not exist at all
+    if (hops > 64) return yield* unsafe(`${path}: too many symlinks`);
+    if (existsSync(current)) {
+      const real = yield* realpathOf(current);
+      return rest.length ? join(real, ...rest.reverse()) : real;
     }
+    const link = symlinkTarget(current);
     if (link !== undefined) {
       current = resolve(dirname(current), link);
       continue;
@@ -111,6 +119,15 @@ export function canonicalPath(path: string): string {
     rest.push(basename(current));
     current = parent;
   }
+});
+
+/** The target of `path` when it is a symlink, else undefined (also when it does not exist at all). */
+function symlinkTarget(path: string): string | undefined {
+  try {
+    return lstatSync(path).isSymbolicLink() ? readlinkSync(path) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -118,15 +135,16 @@ export function canonicalPath(path: string): string {
  * gives EPERM) or a Unix socket (EOPNOTSUPP). Such a path that is not itself a symlink is its canonical
  * parent plus its own name.
  */
-function realpathOf(path: string): string {
-  try {
-    return realpathSync(path);
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    const parent = dirname(path);
-    if (!["EPERM", "EACCES", "EOPNOTSUPP"].includes(code ?? "") || parent === path || lstatSync(path).isSymbolicLink()) throw error;
-    return join(realpathOf(parent), basename(path));
-  }
+function realpathOf(path: string): Effect.Effect<string> {
+  return Effect.try({ try: () => realpathSync(path), catch: thrown }).pipe(
+    Effect.catch(({ cause }) => {
+      const error = cause as NodeJS.ErrnoException;
+      const parent = dirname(path);
+      // Any other failure is not a path the tools can reason about: it stays a defect, as thrown.
+      if (!["EPERM", "EACCES", "EOPNOTSUPP"].includes(error.code ?? "") || parent === path || lstatSync(path).isSymbolicLink()) return Effect.die(error);
+      return Effect.map(realpathOf(parent), (real) => join(real, basename(path)));
+    }),
+  );
 }
 
 function identity(path: string): string | null {
@@ -179,26 +197,40 @@ export type SafeOutputOptions = typeof SafeOutputOptions.Type
  * `root` is an owner root (OWNER_ROOTS), and the owner's private dirs (OWNER_PRIVATE) in every run.
  */
 export function safeOutputPath(dest: string, opts: SafeOutputOptions = {}): string {
+  return Effect.runSync(safeOutputPathEffect(dest, opts));
+}
+
+export const safeOutputPathEffect = Effect.fn("safeOutputPath")(function* (dest: string, opts: SafeOutputOptions) {
   const owner = opts.ownerTree ?? OWNER_TREE;
   const label = opts.label ?? "output path";
-  if (!dest) throw new UnsafePathError(`${label} is empty`);
-  const canonical = canonicalPath(dest);
+  if (!dest) return yield* unsafe(`${label} is empty`);
+  const canonical = yield* canonicalPathEffect(dest);
   const refused = ownerRefusal(canonical, opts.root, owner);
-  if (refused) throw new UnsafePathError(`${label} ${dest} resolves into ${refused} (${canonical}); write into the mirror or a temp dir`);
+  if (refused) return yield* unsafe(`${label} ${dest} resolves into ${refused} (${canonical}); write into the mirror or a temp dir`);
   return canonical;
-}
+});
 
 /** `id` when it is a registry app id; throws otherwise (so `<out>/<id>/...` can never climb out). */
 export function safeAppId(id: string): string {
-  if (typeof id !== "string" || !APP_ID_PATTERN.test(id)) throw new UnsafePathError(`app id ${JSON.stringify(id)} does not match ${APP_ID_PATTERN}`);
-  return id;
+  return Effect.runSync(
+    typeof id === "string" && APP_ID_PATTERN.test(id) ? Effect.succeed(id) : Effect.fail(unsafe(`app id ${JSON.stringify(id)} does not match ${APP_ID_PATTERN}`)),
+  );
 }
 
 /** `name` when it is safe as one path segment (no separators, no leading dot, no traversal). */
 export function safeSegment(name: string, label = "name"): string {
-  if (typeof name !== "string" || !SEGMENT_PATTERN.test(name)) throw new UnsafePathError(`${label} ${JSON.stringify(name)} does not match ${SEGMENT_PATTERN}`);
-  return name;
+  return Effect.runSync(safeSegmentEffect(name, label));
 }
+
+/** Why `name` is not one safe path segment, or null when it is. */
+export function segmentRefusal(name: unknown, label = "name"): string | null {
+  return typeof name === "string" && SEGMENT_PATTERN.test(name) ? null : `${label} ${JSON.stringify(name)} does not match ${SEGMENT_PATTERN}`;
+}
+
+const safeSegmentEffect = (name: string, label: string): Effect.Effect<string, UnsafePathError> => {
+  const refusal = segmentRefusal(name, label);
+  return refusal === null ? Effect.succeed(name) : Effect.fail(unsafe(refusal));
+};
 
 export const SafeChildBase = Schema.Struct({
   /** The output dir the nested path lives under (validated with safeOutputPath here). */
@@ -221,36 +253,42 @@ export type SafeChildBase = typeof SafeChildBase.Type
  * refused when it lands in the owner's tree. Returns the path; the caller creates it.
  */
 export function safeChildPath(base: string | SafeChildBase, ...segments: string[]): string {
+  return Effect.runSync(safeChildPathEffect(base, segments));
+}
+
+/** What lstat finds at `path`, without following a symlink. */
+function pathKind(path: string): "link" | "dir" | "file" | "missing" {
+  try {
+    const stat = lstatSync(path);
+    return stat.isSymbolicLink() ? "link" : stat.isDirectory() ? "dir" : "file";
+  } catch {
+    return "missing";
+  }
+}
+
+const safeChildPathEffect = Effect.fn("safeChildPath")(function* (base: string | SafeChildBase, segments: string[]) {
   const opts: SafeChildBase = typeof base === "string" ? { base } : base;
   const label = opts.label ?? "output path";
   const owner = opts.ownerTree ?? OWNER_TREE;
-  if (segments.length === 0) throw new UnsafePathError(`${label}: no path segments under ${opts.base}`);
-  const root = safeOutputPath(opts.base, { root: opts.root, ownerTree: owner, label });
-  for (const segment of segments) safeSegment(segment, `${label} segment`);
+  if (segments.length === 0) return yield* unsafe(`${label}: no path segments under ${opts.base}`);
+  const root = yield* safeOutputPathEffect(opts.base, { root: opts.root, ownerTree: owner, label });
+  for (const segment of segments) yield* safeSegmentEffect(segment, `${label} segment`);
   let current = root;
-  const kind = (path: string) => {
-    try {
-      const stat = lstatSync(path);
-      return stat.isSymbolicLink() ? "link" : stat.isDirectory() ? "dir" : "file";
-    } catch {
-      return "missing";
-    }
-  };
-  if (kind(root) === "link") throw new UnsafePathError(`${label}: ${root} is a symlink`);
-  if (kind(root) === "file") throw new UnsafePathError(`${label}: ${root} is not a directory`);
-  let missing = kind(root) === "missing";
-  segments.forEach((segment, i) => {
+  if (pathKind(root) === "link") return yield* unsafe(`${label}: ${root} is a symlink`);
+  if (pathKind(root) === "file") return yield* unsafe(`${label}: ${root} is not a directory`);
+  let missing = pathKind(root) === "missing";
+  for (const [i, segment] of segments.entries()) {
     current = join(current, segment);
-    if (missing) return;
-    const found = kind(current);
-    if (found === "link") throw new UnsafePathError(`${label}: ${current} is a symlink; refusing to write through it`);
-    if (found === "file" && i < segments.length - 1) throw new UnsafePathError(`${label}: ${current} is a file, not a directory`);
+    if (missing) continue;
+    const found = pathKind(current);
+    if (found === "link") return yield* unsafe(`${label}: ${current} is a symlink; refusing to write through it`);
+    if (found === "file" && i < segments.length - 1) return yield* unsafe(`${label}: ${current} is a file, not a directory`);
     if (found === "missing") missing = true;
-  });
+  }
   const refused = ownerRefusal(current, opts.root, owner);
-  if (refused) throw new UnsafePathError(`${label} ${current} resolves into ${refused}`);
+  if (refused) return yield* unsafe(`${label} ${current} resolves into ${refused}`);
   return current;
-}
+});
 
 export const SafeTempOptions = Schema.Struct({
   /** The temp base to check; default os.tmpdir() (which honors an inherited TMPDIR). */
@@ -269,17 +307,21 @@ export type SafeTempOptions = typeof SafeTempOptions.Type
  * every `mkdtempSync(join(tmpdir(), ...))` in the tools goes through this instead.
  */
 export function safeTempBase(opts: SafeTempOptions = {}): string {
+  return Effect.runSync(safeTempBaseEffect(opts));
+}
+
+export const safeTempBaseEffect = Effect.fn("safeTempBase")(function* (opts: SafeTempOptions) {
   const given = opts.tmp ?? tmpdir();
-  const home = opts.home ?? realHome();
+  const home = opts.home ?? (yield* realHomeEffect);
   const owner = opts.ownerTree ?? OWNER_TREE;
-  if (!given) throw new UnsafePathError("temp base is empty");
-  const canonical = canonicalPath(given);
-  if (!existsSync(canonical) || !statSync(canonical).isDirectory()) throw new UnsafePathError(`temp base ${given} (${canonical}) is not an existing directory`);
-  if (isWithin(canonical, owner)) throw new UnsafePathError(`temp base ${given} resolves into the owner's tree (${canonical}); unset TMPDIR or point it at a system temp dir`);
-  if (sameDir(canonical, home)) throw new UnsafePathError(`temp base ${given} is the home directory itself`);
+  if (!given) return yield* unsafe("temp base is empty");
+  const canonical = yield* canonicalPathEffect(given);
+  if (!existsSync(canonical) || !statSync(canonical).isDirectory()) return yield* unsafe(`temp base ${given} (${canonical}) is not an existing directory`);
+  if (isWithin(canonical, owner)) return yield* unsafe(`temp base ${given} resolves into the owner's tree (${canonical}); unset TMPDIR or point it at a system temp dir`);
+  if (sameDir(canonical, home)) return yield* unsafe(`temp base ${given} is the home directory itself`);
   for (const rel of HOME_FORBIDDEN) {
     const dir = join(home, rel);
-    if (isWithin(canonical, dir)) throw new UnsafePathError(`temp base ${given} resolves into ${dir}; unset TMPDIR or point it at a system temp dir`);
+    if (isWithin(canonical, dir)) return yield* unsafe(`temp base ${given} resolves into ${dir}; unset TMPDIR or point it at a system temp dir`);
   }
   return canonical;
-}
+});

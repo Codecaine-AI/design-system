@@ -2,6 +2,10 @@ import { mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { lexJs } from "../../scripts/scan-literals.ts";
 import { SYSTEM_PATH } from "../../scripts/lib/system-bin.ts";
+import { Effect, Data } from "effect";
+
+/** A failure of preflight.ts: the message names what went wrong. */
+class PreflightError extends Data.TaggedError("PreflightError")<{ readonly message: string }> {}
 
 const scratchPaths = {
   HOME: "home",
@@ -88,13 +92,15 @@ export function unclassifiedEnvNames(scripts: string): string[] {
 
 /** Construct the child environment from scratch. The caller supplies a fresh private directory. */
 export function captureEnv(scripts: string, scratch: string): Record<string, string> {
-  const unknown = unclassifiedEnvNames(scripts);
-  if (unknown.length) throw new Error(`unclassified environment names: ${unknown.join(", ")}`);
-  const env: Record<string, string> = { ...fixed };
-  for (const [name, relative] of Object.entries(scratchPaths)) {
-    const path = join(scratch, relative);
-    mkdirSync(path, { recursive: true });
-    env[name] = path;
-  }
-  return env;
+  return Effect.runSync(Effect.gen(function* () {
+    const unknown = unclassifiedEnvNames(scripts);
+    if (unknown.length) return yield* new PreflightError({ message: `unclassified environment names: ${unknown.join(", ")}` });
+    const env: Record<string, string> = { ...fixed };
+    for (const [name, relative] of Object.entries(scratchPaths)) {
+      const path = join(scratch, relative);
+      mkdirSync(path, { recursive: true });
+      env[name] = path;
+    }
+    return env;
+  }));
 }

@@ -37,7 +37,11 @@ import { decodePng, type RgbaImage } from "./png";
 import { changedGitEntries, staleFields, treeState, type TreeState } from "./provenance";
 import { REGISTRY_PATH, type AppEntry, type RouteSpec } from "./registry";
 import { safeChildPath } from "./safe-paths";
-import { Schema } from "effect"
+import { Schema, Effect, Data } from "effect"
+import { envSetting } from "./env";
+
+/** A failure of snapshot-set.ts: the message names what went wrong. */
+class SnapshotSetError extends Data.TaggedError("SnapshotSetError")<{ readonly message: string }> {}
 
 export const Theme = Schema.Literals(["light", "dark"])
 export type Theme = typeof Theme.Type
@@ -72,7 +76,7 @@ export const ShotProvenance = Schema.Struct({
 })
 export type ShotProvenance = typeof ShotProvenance.Type
 
-// TODO(port:S-STRUCT) ShotEntry stays a TypeScript type: it mixes an index signature with named keys.
+// ShotEntry stays a TypeScript type: it mixes an index signature with named keys.
 export interface ShotEntry {
   key: string;
   route: string;
@@ -112,7 +116,7 @@ export const RegistryRecord = Schema.Struct({
 })
 export type RegistryRecord = typeof RegistryRecord.Type
 
-// TODO(port:S-STRUCT) RunRecord stays a TypeScript type: it mixes an index signature with named keys.
+// RunRecord stays a TypeScript type: it mixes an index signature with named keys.
 /** One capture run of a set (an --only merge holds several): how it ran, and what the guard blocked. */
 export interface RunRecord {
   mode: string;
@@ -133,7 +137,7 @@ export interface RunRecord {
   [extra: string]: unknown;
 }
 
-// TODO(port:S-STRUCT) SetManifest stays a TypeScript type: it mixes an index signature with named keys.
+// SetManifest stays a TypeScript type: it mixes an index signature with named keys.
 export interface SetManifest {
   app: string;
   set: string;
@@ -158,7 +162,7 @@ export interface SetManifest {
 export const SET_NAME = /^[A-Za-z0-9._-]+$/;
 
 export function defaultOutDir(): string {
-  return process.env.DS_RUN || join(tmpdir(), "ds-rollout");
+  return envSetting("DS_RUN") || join(tmpdir(), "ds-rollout");
 }
 
 /** `<out>/<app>/shots/<set>[/<file>]`, every component checked (safeChildPath). */
@@ -187,10 +191,12 @@ export function readBTreeEvidence({ root, entry, manifest, command }: {
   manifest: SetManifest | null;
   command: string;
 }): { root: string; state: TreeState } {
-  // git reads the tree through pins (git.ts): never a repository whose `.git` entry changed since B's capture.
-  const changedRepos = changedGitEntries(manifest?.git);
-  if (changedRepos.length) throw new Error(`${command}: ${changedRepos.join("; ")}`);
-  return { root, state: treeState(root, entry) };
+  return Effect.runSync(Effect.gen(function* () {
+    // git reads the tree through pins (git.ts): never a repository whose `.git` entry changed since B's capture.
+    const changedRepos = changedGitEntries(manifest?.git);
+    if (changedRepos.length) return yield* new SnapshotSetError({ message: `${command}: ${changedRepos.join("; ")}` });
+    return { root, state: treeState(root, entry) };
+  }));
 }
 
 /** Writes a set's manifest.json through a temp file and a rename, so a reader never sees half a file. */
@@ -279,7 +285,7 @@ export function provenanceKey(p: ShotProvenance): string {
   );
 }
 
-// TODO(port:S-STRUCT) PixelDiff stays a TypeScript type: it uses the imported type RgbaImage.
+// PixelDiff stays a TypeScript type: it uses the imported type RgbaImage.
 export interface PixelDiff {
   image: RgbaImage;
   changed: number;
@@ -405,7 +411,7 @@ export const ShotDiff = Schema.Struct({
 })
 export type ShotDiff = typeof ShotDiff.Type
 
-// TODO(port:S-STRUCT) SetDiff stays a TypeScript type: it uses the imported type TreeState.
+// SetDiff stays a TypeScript type: it uses the imported type TreeState.
 export interface SetDiff {
   app: string;
   a: string;
@@ -435,11 +441,12 @@ export interface SetDiff {
 }
 
 /** Bad arguments for a diff (same set twice, unknown --only id, a missing set): the CLIs exit 2. */
-export class DiffUsageError extends Error {}
+/** snapshot:diff was given sets or flags it cannot compare. */
+export class DiffUsageError extends Data.TaggedError("DiffUsageError")<{ readonly message: string }> {}
 
 const sha = (data: Buffer) => sha256Hex(data);
 
-// TODO(port:S-STRUCT) Side stays a TypeScript type: it uses SetManifest, which stays a TypeScript type.
+// Side stays a TypeScript type: it uses SetManifest, which stays a TypeScript type.
 interface Side {
   label: "A" | "B";
   name: string;
@@ -450,13 +457,15 @@ interface Side {
 }
 
 function readSide(label: "A" | "B", outDir: string, app: string, name: string): Side {
-  const dir = setPath(outDir, app, name);
-  if (!existsSync(dir)) throw new DiffUsageError(`no such shot set: ${dir}`);
-  const manifest = readManifest(dir);
-  return { label, name, dir, manifest, pngs: new Set(setKeys(dir)), entries: new Map((manifest?.shots ?? []).map((shot) => [shot.key, shot])) };
+  return Effect.runSync(Effect.gen(function* () {
+    const dir = setPath(outDir, app, name);
+    if (!existsSync(dir)) return yield* new DiffUsageError({ message: `no such shot set: ${dir}` });
+    const manifest = readManifest(dir);
+    return { label, name, dir, manifest, pngs: new Set(setKeys(dir)), entries: new Map((manifest?.shots ?? []).map((shot) => [shot.key, shot])) };
+  }));
 }
 
-// TODO(port:S-STRUCT) RegistryShot stays a TypeScript type: it uses the imported type RouteSpec.
+// RegistryShot stays a TypeScript type: it uses the imported type RouteSpec.
 /** A shot the current registry expects: its key, route and theme. */
 interface RegistryShot {
   key: string;
@@ -524,7 +533,7 @@ function runProblems(tag: string, manifest: SetManifest): string[] {
   return problems;
 }
 
-// TODO(port:S-STRUCT) Judge stays a TypeScript type: it uses the imported type AppEntry.
+// Judge stays a TypeScript type: it uses the imported type AppEntry.
 interface Judge {
   app: AppEntry;
   registry: { path: string; sha256: string };
@@ -648,133 +657,135 @@ export function diffSets(
   registry: { path: string; sha256: string },
   tree: { root: string; state: TreeState } | null = null,
 ): SetDiff {
-  if (a === b) throw new DiffUsageError(`--a and --b are the same set (${a}): a set always matches itself`);
-  const judge: Judge = { app, registry, captureSha256: captureSha256(app) };
-  const expected = registryShots(app);
-  const A = readSide("A", outDir, app.id, a);
-  const B = readSide("B", outDir, app.id, b);
-  const diffOnly = only?.length ? only : null;
-  if (diffOnly) {
-    const unknown = diffOnly.filter((id) => !expected.has(id) && !(app.routes ?? []).some((route) => route.id === id));
-    if (unknown.length) throw new DiffUsageError(`--only names no route or shot of ${app.id} in ${registry.path}: ${unknown.join(", ")}`);
-  }
-
-  const routeOf = (key: string) => {
-    const known = expected.get(key);
-    return known ? { route: known.route.id, theme: known.theme } : splitKey(key, B.entries.get(key) ?? A.entries.get(key));
-  };
-  // Keys come from the registry, the PNGs and both manifests' shots; only the registry's are compared.
-  const universe = [...new Set([...expected.keys(), ...A.pngs, ...B.pngs, ...A.entries.keys(), ...B.entries.keys()])].sort();
-  const selected = universe.filter((key) => !diffOnly || diffOnly.includes(key) || diffOnly.includes(routeOf(key).route));
-  const keys = selected.filter((key) => expected.has(key));
-
-  const warnings: string[] = [];
-  const problems = [...sideProblems(A, keys, diffOnly, judge, warnings), ...sideProblems(B, keys, diffOnly, judge, warnings), ...(tree ? staleProblems(B, keys, tree) : [])];
-  for (const key of selected.filter((k) => !expected.has(k))) {
-    warnings.push(`${key}: not a shot of ${app.id} in ${registry.path}; not compared`);
-    for (const side of [A, B]) if (side.pngs.has(key) && !side.entries.has(key)) problems.push(`${side.label} has ${key}.png but its manifest does not list the shot`);
-  }
-  const shots: ShotDiff[] = [];
-  const images = new Map<string, PixelDiff>();
-  for (const key of keys) {
-    const { route: spec, theme } = expected.get(key)!;
-    const shotA = A.entries.get(key);
-    const shotB = B.entries.get(key);
-    // Gating, reason and masks come from the current registry route, never from a manifest.
-    const gating = spec.gating !== false;
-    const selectors = spec.masks ?? [];
-    const masks = [shotA, shotB].flatMap((shot) => (shot?.masks ?? []).filter((mask) => selectors.includes(mask.selector)).flatMap((mask) => mask.boxes));
-    const shotProblems: string[] = [];
-    const shotWarnings: string[] = [];
-    for (const side of [A, B]) {
-      const entry = side.entries.get(key);
-      if (side.pngs.has(key) && !entry) shotProblems.push(`${side.label} has ${key}.png but its manifest does not list the shot`);
-      if (entry && !entry.error && entry.stable === false) shotProblems.push(`${side.label}: the capture never settled (stable: false)`);
-      const recorded = recordedMaskFindings(side, key, selectors);
-      shotProblems.push(...recorded.problems);
-      shotWarnings.push(...recorded.warnings);
+  return Effect.runSync(Effect.gen(function* () {
+    if (a === b) return yield* new DiffUsageError({ message: `--a and --b are the same set (${a}): a set always matches itself` });
+    const judge: Judge = { app, registry, captureSha256: captureSha256(app) };
+    const expected = registryShots(app);
+    const A = readSide("A", outDir, app.id, a);
+    const B = readSide("B", outDir, app.id, b);
+    const diffOnly = only?.length ? only : null;
+    if (diffOnly) {
+      const unknown = diffOnly.filter((id) => !expected.has(id) && !(app.routes ?? []).some((route) => route.id === id));
+      if (unknown.length) return yield* new DiffUsageError({ message: `--only names no route or shot of ${app.id} in ${registry.path}: ${unknown.join(", ")}` });
     }
-    shotProblems.push(...maskProblems(shotA, shotB, selectors));
-    const base = { key, route: spec.id, theme, gating, ...(spec.reason ? { reason: spec.reason } : {}), masks, problems: shotProblems, warnings: shotWarnings };
-    const errorB = typeof shotB?.error === "string" ? shotB.error : undefined;
-    const errorA = typeof shotA?.error === "string" ? shotA.error : undefined;
-    if (errorA || errorB || !A.pngs.has(key) || !B.pngs.has(key)) {
-      if (!A.pngs.has(key) && !B.pngs.has(key) && !errorA && !errorB) shotProblems.push("missing in both sets");
+
+    const routeOf = (key: string) => {
+      const known = expected.get(key);
+      return known ? { route: known.route.id, theme: known.theme } : splitKey(key, B.entries.get(key) ?? A.entries.get(key));
+    };
+    // Keys come from the registry, the PNGs and both manifests' shots; only the registry's are compared.
+    const universe = [...new Set([...expected.keys(), ...A.pngs, ...B.pngs, ...A.entries.keys(), ...B.entries.keys()])].sort();
+    const selected = universe.filter((key) => !diffOnly || diffOnly.includes(key) || diffOnly.includes(routeOf(key).route));
+    const keys = selected.filter((key) => expected.has(key));
+
+    const warnings: string[] = [];
+    const problems = [...sideProblems(A, keys, diffOnly, judge, warnings), ...sideProblems(B, keys, diffOnly, judge, warnings), ...(tree ? staleProblems(B, keys, tree) : [])];
+    for (const key of selected.filter((k) => !expected.has(k))) {
+      warnings.push(`${key}: not a shot of ${app.id} in ${registry.path}; not compared`);
+      for (const side of [A, B]) if (side.pngs.has(key) && !side.entries.has(key)) problems.push(`${side.label} has ${key}.png but its manifest does not list the shot`);
+    }
+    const shots: ShotDiff[] = [];
+    const images = new Map<string, PixelDiff>();
+    for (const key of keys) {
+      const { route: spec, theme } = expected.get(key)!;
+      const shotA = A.entries.get(key);
+      const shotB = B.entries.get(key);
+      // Gating, reason and masks come from the current registry route, never from a manifest.
+      const gating = spec.gating !== false;
+      const selectors = spec.masks ?? [];
+      const masks = [shotA, shotB].flatMap((shot) => (shot?.masks ?? []).filter((mask) => selectors.includes(mask.selector)).flatMap((mask) => mask.boxes));
+      const shotProblems: string[] = [];
+      const shotWarnings: string[] = [];
+      for (const side of [A, B]) {
+        const entry = side.entries.get(key);
+        if (side.pngs.has(key) && !entry) shotProblems.push(`${side.label} has ${key}.png but its manifest does not list the shot`);
+        if (entry && !entry.error && entry.stable === false) shotProblems.push(`${side.label}: the capture never settled (stable: false)`);
+        const recorded = recordedMaskFindings(side, key, selectors);
+        shotProblems.push(...recorded.problems);
+        shotWarnings.push(...recorded.warnings);
+      }
+      shotProblems.push(...maskProblems(shotA, shotB, selectors));
+      const base = { key, route: spec.id, theme, gating, ...(spec.reason ? { reason: spec.reason } : {}), masks, problems: shotProblems, warnings: shotWarnings };
+      const errorB = typeof shotB?.error === "string" ? shotB.error : undefined;
+      const errorA = typeof shotA?.error === "string" ? shotA.error : undefined;
+      if (errorA || errorB || !A.pngs.has(key) || !B.pngs.has(key)) {
+        if (!A.pngs.has(key) && !B.pngs.has(key) && !errorA && !errorB) shotProblems.push("missing in both sets");
+        shots.push({
+          ...base,
+          status: errorB ? "error-in-b" : errorA ? "error-in-a" : B.pngs.has(key) ? "missing-in-a" : "missing-in-b",
+          ...(errorB || errorA ? { error: errorB ?? errorA } : {}),
+          sizeMatch: false,
+          changedPixels: 0,
+          maskedPixels: 0,
+          totalPixels: 0,
+          percentChanged: 100,
+          maxChannelDelta: 0,
+        });
+        continue;
+      }
+      const imageA = decodePng(readFileSync(join(A.dir, `${key}.png`)));
+      const imageB = decodePng(readFileSync(join(B.dir, `${key}.png`)));
+      const diff = diffImages(imageA, imageB, masks);
+      images.set(key, diff);
+      const sizeMatch = imageA.width === imageB.width && imageA.height === imageB.height;
       shots.push({
         ...base,
-        status: errorB ? "error-in-b" : errorA ? "error-in-a" : B.pngs.has(key) ? "missing-in-a" : "missing-in-b",
-        ...(errorB || errorA ? { error: errorB ?? errorA } : {}),
-        sizeMatch: false,
-        changedPixels: 0,
-        maskedPixels: 0,
-        totalPixels: 0,
-        percentChanged: 100,
-        maxChannelDelta: 0,
+        status: diff.changed === 0 && sizeMatch ? "identical" : "changed",
+        sizeMatch,
+        sizeA: [imageA.width, imageA.height],
+        sizeB: [imageB.width, imageB.height],
+        changedPixels: diff.changed,
+        maskedPixels: diff.masked,
+        totalPixels: diff.total,
+        percentChanged: Number(((diff.changed / diff.total) * 100).toFixed(4)),
+        maxChannelDelta: diff.maxDelta,
+        ...(diff.bbox ? { bbox: diff.bbox } : {}),
       });
-      continue;
     }
-    const imageA = decodePng(readFileSync(join(A.dir, `${key}.png`)));
-    const imageB = decodePng(readFileSync(join(B.dir, `${key}.png`)));
-    const diff = diffImages(imageA, imageB, masks);
-    images.set(key, diff);
-    const sizeMatch = imageA.width === imageB.width && imageA.height === imageB.height;
-    shots.push({
-      ...base,
-      status: diff.changed === 0 && sizeMatch ? "identical" : "changed",
-      sizeMatch,
-      sizeA: [imageA.width, imageA.height],
-      sizeB: [imageB.width, imageB.height],
-      changedPixels: diff.changed,
-      maskedPixels: diff.masked,
-      totalPixels: diff.total,
-      percentChanged: Number(((diff.changed / diff.total) * 100).toFixed(4)),
-      maxChannelDelta: diff.maxDelta,
-      ...(diff.bbox ? { bbox: diff.bbox } : {}),
-    });
-  }
 
-  // Dark identical to light: expected before a migration (A), a failure after it (B) where the registry route says dark differs.
-  // The light shot comes from the registry, whatever --only selected.
-  for (const shot of shots.filter((s) => s.theme === "dark")) {
-    const lightKey = [...expected.values()].find((other) => other.route.id === shot.route && other.theme === "light")?.key;
-    if (!lightKey) continue;
-    const darkDiffers = Boolean(expected.get(shot.key)?.route.darkDiffers);
-    for (const side of [A, B]) {
-      if (!side.pngs.has(shot.key) || !side.pngs.has(lightKey)) continue;
-      if (sha(readFileSync(join(side.dir, `${shot.key}.png`))) !== sha(readFileSync(join(side.dir, `${lightKey}.png`)))) continue;
-      const message = `${side.label} (${side.name}): ${shot.key} is byte-identical to ${lightKey}`;
-      if (side.label === "B" && darkDiffers) shot.problems.push(`${message}, but the route sets darkDiffers`);
-      else shot.warnings.push(message);
+    // Dark identical to light: expected before a migration (A), a failure after it (B) where the registry route says dark differs.
+    // The light shot comes from the registry, whatever --only selected.
+    for (const shot of shots.filter((s) => s.theme === "dark")) {
+      const lightKey = [...expected.values()].find((other) => other.route.id === shot.route && other.theme === "light")?.key;
+      if (!lightKey) continue;
+      const darkDiffers = Boolean(expected.get(shot.key)?.route.darkDiffers);
+      for (const side of [A, B]) {
+        if (!side.pngs.has(shot.key) || !side.pngs.has(lightKey)) continue;
+        if (sha(readFileSync(join(side.dir, `${shot.key}.png`))) !== sha(readFileSync(join(side.dir, `${lightKey}.png`)))) continue;
+        const message = `${side.label} (${side.name}): ${shot.key} is byte-identical to ${lightKey}`;
+        if (side.label === "B" && darkDiffers) shot.problems.push(`${message}, but the route sets darkDiffers`);
+        else shot.warnings.push(message);
+      }
     }
-  }
-  for (const shot of shots) warnings.push(...shot.warnings.map((w) => `${shot.key}: ${w}`));
+    for (const shot of shots) warnings.push(...shot.warnings.map((w) => `${shot.key}: ${w}`));
 
-  const failures = shots.filter((shot) => shot.gating && (shot.status !== "identical" || shot.problems.length > 0));
-  // A gate that compared only non-gating shots (an --only of non-gating routes) proves nothing.
-  if (shots.length > 0 && !shots.some((shot) => shot.gating)) problems.push(`no gating shot compared (${diffOnly ? `--only ${diffOnly.join(",")} selects` : `${app.id} has`} only non-gating routes)`);
-  return {
-    app: app.id,
-    a,
-    b,
-    generatedAt: new Date().toISOString(),
-    comparison: "exact RGBA outside masks",
-    registry: { path: registry.path, sha256: registry.sha256, captureSha256: judge.captureSha256, canonical: resolve(registry.path) === REGISTRY_PATH },
-    tree,
-    only: diffOnly,
-    setOnly: { a: A.manifest?.only ?? null, b: B.manifest?.only ?? null },
-    ok: shots.length > 0 && problems.length === 0 && failures.length === 0,
-    problems,
-    warnings,
-    totals: {
-      shots: shots.length,
-      identical: shots.filter((shot) => shot.status === "identical").length,
-      changed: shots.filter((shot) => shot.status === "changed").length,
-      missing: shots.filter((shot) => shot.status.startsWith("missing") || shot.status.startsWith("error")).length,
-      gatingFailures: failures.length,
-      changedPixels: shots.reduce((sum, shot) => sum + shot.changedPixels, 0),
-      problems: problems.length + shots.reduce((sum, shot) => sum + shot.problems.length, 0),
-    },
-    shots,
-    images,
-  };
+    const failures = shots.filter((shot) => shot.gating && (shot.status !== "identical" || shot.problems.length > 0));
+    // A gate that compared only non-gating shots (an --only of non-gating routes) proves nothing.
+    if (shots.length > 0 && !shots.some((shot) => shot.gating)) problems.push(`no gating shot compared (${diffOnly ? `--only ${diffOnly.join(",")} selects` : `${app.id} has`} only non-gating routes)`);
+    return {
+      app: app.id,
+      a,
+      b,
+      generatedAt: new Date().toISOString(),
+      comparison: "exact RGBA outside masks",
+      registry: { path: registry.path, sha256: registry.sha256, captureSha256: judge.captureSha256, canonical: resolve(registry.path) === REGISTRY_PATH },
+      tree,
+      only: diffOnly,
+      setOnly: { a: A.manifest?.only ?? null, b: B.manifest?.only ?? null },
+      ok: shots.length > 0 && problems.length === 0 && failures.length === 0,
+      problems,
+      warnings,
+      totals: {
+        shots: shots.length,
+        identical: shots.filter((shot) => shot.status === "identical").length,
+        changed: shots.filter((shot) => shot.status === "changed").length,
+        missing: shots.filter((shot) => shot.status.startsWith("missing") || shot.status.startsWith("error")).length,
+        gatingFailures: failures.length,
+        changedPixels: shots.reduce((sum, shot) => sum + shot.changedPixels, 0),
+        problems: problems.length + shots.reduce((sum, shot) => sum + shot.problems.length, 0),
+      },
+      shots,
+      images,
+    };
+  }));
 }

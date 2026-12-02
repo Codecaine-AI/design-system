@@ -8,8 +8,12 @@
  * 4 (gray + alpha) and 6 (RGBA). Anything else throws.
  */
 import { deflateSync, inflateSync } from "node:zlib";
+import { Effect, Data } from "effect";
 
-// TODO(port:S-STRUCT) RgbaImage stays a TypeScript type: it uses the type Uint8Array, which has no Schema here.
+/** A failure of png.ts: the message names what went wrong. */
+class PngError extends Data.TaggedError("PngError")<{ readonly message: string }> {}
+
+// RgbaImage stays a TypeScript type: it uses the type Uint8Array, which has no Schema here.
 export interface RgbaImage {
   width: number;
   height: number;
@@ -52,111 +56,113 @@ function paeth(a: number, b: number, c: number): number {
 const CHANNELS: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
 
 export function decodePng(input: Uint8Array): RgbaImage {
-  for (let i = 0; i < SIGNATURE.length; i++) {
-    if (input[i] !== SIGNATURE[i]) throw new Error("Not a PNG file (bad signature)");
-  }
-  let offset = 8;
-  let width = 0;
-  let height = 0;
-  let bitDepth = 0;
-  let colorType = -1;
-  let interlace = 0;
-  let palette: Uint8Array | null = null;
-  let transparency: Uint8Array | null = null;
-  const idat: Uint8Array[] = [];
-  while (offset < input.length) {
-    const length = readU32(input, offset);
-    const type = String.fromCharCode(input[offset + 4]!, input[offset + 5]!, input[offset + 6]!, input[offset + 7]!);
-    const body = input.subarray(offset + 8, offset + 8 + length);
-    offset += 12 + length;
-    if (type === "IHDR") {
-      width = readU32(body, 0);
-      height = readU32(body, 4);
-      bitDepth = body[8]!;
-      colorType = body[9]!;
-      interlace = body[12]!;
-    } else if (type === "PLTE") {
-      palette = body;
-    } else if (type === "tRNS") {
-      transparency = body;
-    } else if (type === "IDAT") {
-      idat.push(body);
-    } else if (type === "IEND") {
-      break;
+  return Effect.runSync(Effect.gen(function* () {
+    for (let i = 0; i < SIGNATURE.length; i++) {
+      if (input[i] !== SIGNATURE[i]) return yield* new PngError({ message: "Not a PNG file (bad signature)" });
     }
-  }
-  const channels = CHANNELS[colorType];
-  if (!channels) throw new Error(`Unsupported PNG color type ${colorType}`);
-  if (bitDepth !== 8) throw new Error(`Unsupported PNG bit depth ${bitDepth} (only 8 is supported)`);
-  if (interlace !== 0) throw new Error("Interlaced PNGs are not supported");
-
-  let total = 0;
-  for (const part of idat) total += part.length;
-  const compressed = new Uint8Array(total);
-  let cursor = 0;
-  for (const part of idat) {
-    compressed.set(part, cursor);
-    cursor += part.length;
-  }
-  const raw = new Uint8Array(inflateSync(compressed));
-  const stride = width * channels;
-  if (raw.length < height * (stride + 1)) throw new Error("PNG image data is truncated");
-
-  const pixels = new Uint8Array(height * stride);
-  for (let y = 0; y < height; y++) {
-    const filter = raw[y * (stride + 1)]!;
-    const src = y * (stride + 1) + 1;
-    const dst = y * stride;
-    const prev = dst - stride;
-    for (let x = 0; x < stride; x++) {
-      const value = raw[src + x]!;
-      const left = x >= channels ? pixels[dst + x - channels]! : 0;
-      const up = y > 0 ? pixels[prev + x]! : 0;
-      const upLeft = y > 0 && x >= channels ? pixels[prev + x - channels]! : 0;
-      let out: number;
-      switch (filter) {
-        case 0: out = value; break;
-        case 1: out = value + left; break;
-        case 2: out = value + up; break;
-        case 3: out = value + ((left + up) >> 1); break;
-        case 4: out = value + paeth(left, up, upLeft); break;
-        default: throw new Error(`Unknown PNG filter ${filter} on row ${y}`);
-      }
-      pixels[dst + x] = out & 0xff;
-    }
-  }
-
-  const data = new Uint8Array(width * height * 4);
-  for (let i = 0, p = 0; i < width * height; i++, p += channels) {
-    const o = i * 4;
-    switch (colorType) {
-      case 6:
-        data[o] = pixels[p]!; data[o + 1] = pixels[p + 1]!; data[o + 2] = pixels[p + 2]!; data[o + 3] = pixels[p + 3]!;
-        break;
-      case 2:
-        data[o] = pixels[p]!; data[o + 1] = pixels[p + 1]!; data[o + 2] = pixels[p + 2]!;
-        data[o + 3] = transparency && transparency.length >= 6 &&
-          readU16(transparency, 0) === pixels[p] && readU16(transparency, 2) === pixels[p + 1] && readU16(transparency, 4) === pixels[p + 2]
-          ? 0 : 255;
-        break;
-      case 0:
-        data[o] = data[o + 1] = data[o + 2] = pixels[p]!;
-        data[o + 3] = transparency && transparency.length >= 2 && readU16(transparency, 0) === pixels[p] ? 0 : 255;
-        break;
-      case 4:
-        data[o] = data[o + 1] = data[o + 2] = pixels[p]!;
-        data[o + 3] = pixels[p + 1]!;
-        break;
-      case 3: {
-        if (!palette) throw new Error("Palette PNG without a PLTE chunk");
-        const index = pixels[p]!;
-        data[o] = palette[index * 3]!; data[o + 1] = palette[index * 3 + 1]!; data[o + 2] = palette[index * 3 + 2]!;
-        data[o + 3] = transparency && index < transparency.length ? transparency[index]! : 255;
+    let offset = 8;
+    let width = 0;
+    let height = 0;
+    let bitDepth = 0;
+    let colorType = -1;
+    let interlace = 0;
+    let palette: Uint8Array | null = null;
+    let transparency: Uint8Array | null = null;
+    const idat: Uint8Array[] = [];
+    while (offset < input.length) {
+      const length = readU32(input, offset);
+      const type = String.fromCharCode(input[offset + 4]!, input[offset + 5]!, input[offset + 6]!, input[offset + 7]!);
+      const body = input.subarray(offset + 8, offset + 8 + length);
+      offset += 12 + length;
+      if (type === "IHDR") {
+        width = readU32(body, 0);
+        height = readU32(body, 4);
+        bitDepth = body[8]!;
+        colorType = body[9]!;
+        interlace = body[12]!;
+      } else if (type === "PLTE") {
+        palette = body;
+      } else if (type === "tRNS") {
+        transparency = body;
+      } else if (type === "IDAT") {
+        idat.push(body);
+      } else if (type === "IEND") {
         break;
       }
     }
-  }
-  return { width, height, data };
+    const channels = CHANNELS[colorType];
+    if (!channels) return yield* new PngError({ message: `Unsupported PNG color type ${colorType}` });
+    if (bitDepth !== 8) return yield* new PngError({ message: `Unsupported PNG bit depth ${bitDepth} (only 8 is supported)` });
+    if (interlace !== 0) return yield* new PngError({ message: "Interlaced PNGs are not supported" });
+
+    let total = 0;
+    for (const part of idat) total += part.length;
+    const compressed = new Uint8Array(total);
+    let cursor = 0;
+    for (const part of idat) {
+      compressed.set(part, cursor);
+      cursor += part.length;
+    }
+    const raw = new Uint8Array(inflateSync(compressed));
+    const stride = width * channels;
+    if (raw.length < height * (stride + 1)) return yield* new PngError({ message: "PNG image data is truncated" });
+
+    const pixels = new Uint8Array(height * stride);
+    for (let y = 0; y < height; y++) {
+      const filter = raw[y * (stride + 1)]!;
+      const src = y * (stride + 1) + 1;
+      const dst = y * stride;
+      const prev = dst - stride;
+      for (let x = 0; x < stride; x++) {
+        const value = raw[src + x]!;
+        const left = x >= channels ? pixels[dst + x - channels]! : 0;
+        const up = y > 0 ? pixels[prev + x]! : 0;
+        const upLeft = y > 0 && x >= channels ? pixels[prev + x - channels]! : 0;
+        let out: number;
+        switch (filter) {
+          case 0: out = value; break;
+          case 1: out = value + left; break;
+          case 2: out = value + up; break;
+          case 3: out = value + ((left + up) >> 1); break;
+          case 4: out = value + paeth(left, up, upLeft); break;
+          default: return yield* new PngError({ message: `Unknown PNG filter ${filter} on row ${y}` });
+        }
+        pixels[dst + x] = out & 0xff;
+      }
+    }
+
+    const data = new Uint8Array(width * height * 4);
+    for (let i = 0, p = 0; i < width * height; i++, p += channels) {
+      const o = i * 4;
+      switch (colorType) {
+        case 6:
+          data[o] = pixels[p]!; data[o + 1] = pixels[p + 1]!; data[o + 2] = pixels[p + 2]!; data[o + 3] = pixels[p + 3]!;
+          break;
+        case 2:
+          data[o] = pixels[p]!; data[o + 1] = pixels[p + 1]!; data[o + 2] = pixels[p + 2]!;
+          data[o + 3] = transparency && transparency.length >= 6 &&
+            readU16(transparency, 0) === pixels[p] && readU16(transparency, 2) === pixels[p + 1] && readU16(transparency, 4) === pixels[p + 2]
+            ? 0 : 255;
+          break;
+        case 0:
+          data[o] = data[o + 1] = data[o + 2] = pixels[p]!;
+          data[o + 3] = transparency && transparency.length >= 2 && readU16(transparency, 0) === pixels[p] ? 0 : 255;
+          break;
+        case 4:
+          data[o] = data[o + 1] = data[o + 2] = pixels[p]!;
+          data[o + 3] = pixels[p + 1]!;
+          break;
+        case 3: {
+          if (!palette) return yield* new PngError({ message: "Palette PNG without a PLTE chunk" });
+          const index = pixels[p]!;
+          data[o] = palette[index * 3]!; data[o + 1] = palette[index * 3 + 1]!; data[o + 2] = palette[index * 3 + 2]!;
+          data[o + 3] = transparency && index < transparency.length ? transparency[index]! : 255;
+          break;
+        }
+      }
+    }
+    return { width, height, data };
+  }));
 }
 
 function readU16(bytes: Uint8Array, offset: number): number {

@@ -6,7 +6,10 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { Schema } from "effect"
+import { Schema, Effect, Data } from "effect"
+
+/** A failure of support.ts: the message names what went wrong. */
+class TestSupportError extends Data.TaggedError("TestSupportError")<{ readonly message: string }> {}
 
 /** Package root. */
 export const PKG = join(import.meta.dir, "..");
@@ -45,7 +48,7 @@ export function cssVarOf(path: string, theme?: string): string {
   return `--ds-${theme ? `${theme}-` : ""}${path.split(".").join("-")}`;
 }
 
-// TODO(port:S-STRUCT) CssBlock stays a TypeScript type: it uses the tuple `[property: string, value: string]`.
+// CssBlock stays a TypeScript type: it uses the tuple `[property: string, value: string]`.
 export interface CssBlock {
   /** Selector or at-rule prelude, whitespace collapsed. */
   prelude: string;
@@ -88,15 +91,17 @@ const BLOCK_RE = /([^{}]+)\{([^{}]*)\}/g;
 
 /** Parses a stylesheet of flat `prelude { declarations }` blocks. Throws on a statement outside a block or nesting. */
 export function parseCss(css: string): CssBlock[] {
-  const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  const blocks = [...text.matchAll(BLOCK_RE)].map(([, prelude, body]) => ({
-    prelude: prelude.trim().replace(/\s+/g, " "),
-    declarations: splitDeclarations(body),
+  return Effect.runSync(Effect.gen(function* () {
+    const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    const blocks = [...text.matchAll(BLOCK_RE)].map(([, prelude, body]) => ({
+      prelude: prelude.trim().replace(/\s+/g, " "),
+      declarations: splitDeclarations(body),
+    }));
+    // Text before a block lands in its prelude; a semicolon there means a stray statement.
+    const stray = text.replace(BLOCK_RE, "").trim() || blocks.find((b) => b.prelude.includes(";"))?.prelude;
+    if (stray) return yield* new TestSupportError({ message: `CSS outside a flat block: ${stray.slice(0, 160)}` });
+    return blocks;
   }));
-  // Text before a block lands in its prelude; a semicolon there means a stray statement.
-  const stray = text.replace(BLOCK_RE, "").trim() || blocks.find((b) => b.prelude.includes(";"))?.prelude;
-  if (stray) throw new Error(`CSS outside a flat block: ${stray.slice(0, 160)}`);
-  return blocks;
 }
 
 const STATEMENT_RE = /@[a-z-]+\b[^;{}]*;/g;
@@ -108,7 +113,7 @@ export function parseStylesheet(css: string): { blocks: CssBlock[]; statements: 
   return { blocks: parseCss(text.replace(STATEMENT_RE, "")), statements };
 }
 
-// TODO(port:S-STRUCT) TokensCss stays a TypeScript type: it uses CssBlock, which stays a TypeScript type.
+// TokensCss stays a TypeScript type: it uses CssBlock, which stays a TypeScript type.
 export interface TokensCss {
   blocks: CssBlock[];
   /** Custom properties of the `:root` block: base and theme-pinned variables. */
@@ -124,11 +129,12 @@ let tokensCssCache: TokensCss | undefined;
 export function tokensCss(): TokensCss {
   if (tokensCssCache) return tokensCssCache;
   const blocks = parseCss(readText("dist/css/tokens.css"));
-  const block = (selector: string) => {
-    const found = blocks.filter((b) => b.prelude === selector);
-    if (found.length !== 1) throw new Error(`dist/css/tokens.css has ${found.length} "${selector}" blocks, expected 1`);
-    return new Map(found[0].declarations.filter(([property]) => property.startsWith("--")));
-  };
+  const block = (selector: string) =>
+    Effect.runSync(Effect.gen(function* () {
+      const found = blocks.filter((b) => b.prelude === selector);
+      if (found.length !== 1) return yield* new TestSupportError({ message: `dist/css/tokens.css has ${found.length} "${selector}" blocks, expected 1` });
+      return new Map(found[0]!.declarations.filter(([property]) => property.startsWith("--")));
+    }));
   tokensCssCache = { blocks, root: block(SELECTORS.root), light: block(SELECTORS.light), dark: block(SELECTORS.dark) };
   return tokensCssCache;
 }
@@ -142,11 +148,13 @@ export const El = Schema.Struct({
 export type El = typeof El.Type
 
 function matches(selector: string, el: El): boolean {
-  if (selector === ":root") return Boolean(el.root);
-  const attr = /^\[data-theme="([a-z0-9-]+)"\]$/.exec(selector);
-  if (attr) return el.theme === attr[1];
-  if (/^\.[a-z0-9-]+$/.test(selector)) return el.className === selector.slice(1);
-  throw new Error(`unsupported selector in a generated sheet: ${selector}`);
+  return Effect.runSync(Effect.gen(function* () {
+    if (selector === ":root") return Boolean(el.root);
+    const attr = /^\[data-theme="([a-z0-9-]+)"\]$/.exec(selector);
+    if (attr) return el.theme === attr[1];
+    if (/^\.[a-z0-9-]+$/.test(selector)) return el.className === selector.slice(1);
+    return yield* new TestSupportError({ message: `unsupported selector in a generated sheet: ${selector}` });
+  }));
 }
 
 /**
@@ -164,15 +172,16 @@ export function cascade(sheets: CssBlock[][], chain: El[]): (name: string) => st
     }
     return map;
   });
-  const value = (at: number, name: string, seen: string[] = []): string => {
-    if (seen.includes(`${at}:${name}`)) throw new Error(`var() cycle at ${name}`);
-    const raw = declared[at].get(name);
-    if (raw === undefined) {
-      if (at === 0) throw new Error(`${name} is not declared`);
-      return value(at - 1, name);
-    }
-    return raw.replace(VAR_RE, (_, ref: string) => value(at, ref, [...seen, `${at}:${name}`]));
-  };
+  const value = (at: number, name: string, seen: string[] = []): string =>
+    Effect.runSync(Effect.gen(function* () {
+      if (seen.includes(`${at}:${name}`)) return yield* new TestSupportError({ message: `var() cycle at ${name}` });
+      const raw = declared[at]!.get(name);
+      if (raw === undefined) {
+        if (at === 0) return yield* new TestSupportError({ message: `${name} is not declared` });
+        return value(at - 1, name);
+      }
+      return raw.replace(VAR_RE, (_, ref: string) => value(at, ref, [...seen, `${at}:${name}`]));
+    }));
   return (name) => value(chain.length - 1, name);
 }
 
@@ -194,13 +203,15 @@ const VAR_RE = /var\(\s*(--[a-z0-9-]+)\s*\)/g;
  * and without `inherit` an undeclared name throws.
  */
 function computeVar(name: string, scope: Map<string, string>, inherit?: (name: string) => string, chain: string[] = []): string {
-  if (chain.includes(name)) throw new Error(`var() cycle: ${[...chain, name].join(" -> ")}`);
-  const raw = scope.get(name);
-  if (raw === undefined) {
-    if (inherit) return inherit(name);
-    throw new Error(`${name} is not declared`);
-  }
-  return raw.replace(VAR_RE, (_, ref: string) => computeVar(ref, scope, inherit, [...chain, name]));
+  return Effect.runSync(Effect.gen(function* () {
+    if (chain.includes(name)) return yield* new TestSupportError({ message: `var() cycle: ${[...chain, name].join(" -> ")}` });
+    const raw = scope.get(name);
+    if (raw === undefined) {
+      if (inherit) return inherit(name);
+      return yield* new TestSupportError({ message: `${name} is not declared` });
+    }
+    return raw.replace(VAR_RE, (_, ref: string) => computeVar(ref, scope, inherit, [...chain, name]));
+  }));
 }
 
 /**

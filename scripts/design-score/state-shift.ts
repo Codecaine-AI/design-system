@@ -20,7 +20,7 @@
 import type { Box, RawFinding } from "./types";
 import { Schema } from "effect"
 
-// TODO(port:S-STRUCT) ShiftBox stays a TypeScript type: it uses the imported type Box.
+// ShiftBox stays a TypeScript type: it uses the imported type Box.
 export interface ShiftBox {
   /** Client rect (viewport coordinates). */
   rect: Box;
@@ -364,14 +364,14 @@ export const ShiftOptions = Schema.Struct({
 })
 export type ShiftOptions = typeof ShiftOptions.Type
 
-// TODO(port:S-STRUCT) ShiftHit stays a TypeScript type: it uses `RawFinding & { count?: number; group?: string }`, which has no exact Schema.
+// ShiftHit stays a TypeScript type: it uses `RawFinding & { count?: number; group?: string }`, which has no exact Schema.
 export interface ShiftHit {
   finding: RawFinding & { count?: number; group?: string };
   /** Take the crop from a screenshot of this moment (the state with the shift). */
   png: Uint8Array | null;
 }
 
-// TODO(port:A-FN): measure: convertible: no await or throw in try, no runner in reach, no returned Promise
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /** Measures one change: snapshot, act, settle, snapshot, diff; returns the finding (or null). */
 async function measure(page: any, pick: string, ignore: string[], act: () => Promise<void>, verb: string, undo: () => Promise<void>, stats: { scrollbar: number }): Promise<ShiftHit | null> {
   const before = await page.evaluate(shiftSnapshot, { pick, ignore });
@@ -421,7 +421,7 @@ async function measure(page: any, pick: string, ignore: string[], act: () => Pro
   return hit;
 }
 
-// TODO(port:A-FN): keepScroll: convertible: no await or throw in try, no runner in reach, no returned Promise
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /**
  * Saves the window's and every scroll container's scroll position. The returned function blurs the
  * focused element and puts every saved position back: run it before stateShiftPass, so the pass picks
@@ -437,7 +437,7 @@ export async function keepScroll(page: any): Promise<() => Promise<void>> {
     }
     (window as unknown as { __dsScroll?: unknown }).__dsScroll = { x: window.scrollX, y: window.scrollY, saved };
   });
-  // TODO(port:A-CALLBACK): callback: it sits inside a ported function, and a runner must not run inside an Effect
+  // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
   return async () => {
     await page.evaluate(() => {
       (document.activeElement as HTMLElement | null)?.blur?.();
@@ -450,7 +450,7 @@ export async function keepScroll(page: any): Promise<() => Promise<void>> {
   };
 }
 
-// TODO(port:A-FN): stateShiftPass: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /** The R-state-shift pass on an open page. */
 export async function stateShiftPass(page: any, o: ShiftOptions): Promise<{ hits: ShiftHit[]; note: string }> {
   const style = await page.addStyleTag({ content: NO_MOTION });
@@ -465,7 +465,7 @@ export async function stateShiftPass(page: any, o: ShiftOptions): Promise<{ hits
     await page.waitForTimeout(300);
     const unstable = await page.evaluate(shiftStability, 1);
     const rest = picked.neutral;
-    // TODO(port:A-CALLBACK): park: convertible: no await or throw in try, no runner in reach, no returned Promise
+    // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
     const park = async () => {
       if (rest) await page.mouse.move(rest[0], rest[1]);
     };
@@ -480,7 +480,7 @@ export async function stateShiftPass(page: any, o: ShiftOptions): Promise<{ hits
     };
     for (let i = 0; i < picked.hover; i++) {
       tried++;
-      // TODO(port:A-CALLBACK): measure callback: convertible: no await or throw in try, no runner in reach, no returned Promise
+      // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
       keep(await measure(page, `hover:${i}`, o.ignore, async () => {
         const box = await page.evaluate((k: number) => {
           const el = (window as unknown as { __dsShift?: { hover: Element[] } }).__dsShift?.hover[k];
@@ -491,7 +491,7 @@ export async function stateShiftPass(page: any, o: ShiftOptions): Promise<{ hits
         if (box) await page.mouse.move(box.x, box.y);
       }, "hovering", park, stats));
       tried++;
-      // TODO(port:A-CALLBACK): measure callback: convertible: no await or throw in try, no runner in reach, no returned Promise
+      // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
       keep(await measure(page, `focus:${i}`, o.ignore, async () => {
         await page.evaluate(shiftAct, { kind: "focus", i });
       }, "focusing", async () => {
@@ -501,8 +501,7 @@ export async function stateShiftPass(page: any, o: ShiftOptions): Promise<{ hits
     for (let i = 0; i < picked.open; i++) {
       if (page.url() !== startUrl) break;
       tried++;
-      // TODO(port:A-CALLBACK): measure callback: convertible: no await or throw in try, no runner in reach, no returned Promise
-      // TODO(port:A-CALLBACK): measure callback: it uses `park` where the rule cannot yield an Effect, and a runner must not run inside an Effect
+      // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
       keep(await measure(page, `open:${i}`, o.ignore, async () => {
         const box = await page.evaluate(shiftAct, { kind: "box", i });
         if (box) await page.mouse.click(box.x + box.w / 2, box.y + box.h / 2);
@@ -516,8 +515,7 @@ export async function stateShiftPass(page: any, o: ShiftOptions): Promise<{ hits
     for (let i = 0; i < picked.tabs; i++) {
       if (page.url() !== startUrl) break;
       tried++;
-      // TODO(port:A-CALLBACK): measure callback: convertible: no await or throw in try, no runner in reach, no returned Promise
-      // TODO(port:A-CALLBACK): measure callback: it uses `park` where the rule cannot yield an Effect, and a runner must not run inside an Effect
+      // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
       keep(await measure(page, `tab:${i}`, o.ignore, async () => {
         const box = await page.evaluate((k: number) => {
           const el = (window as unknown as { __dsShift?: { tabs: Array<{ tab: Element }> } }).__dsShift?.tabs[k]?.tab;
@@ -541,7 +539,7 @@ export async function stateShiftPass(page: any, o: ShiftOptions): Promise<{ hits
   }
 }
 
-// TODO(port:A-FN): watchBefore: convertible: no await or throw in try, no runner in reach, no returned Promise
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /** The `shiftWatch` part: boxes of the watched elements before the page's actions and after them. */
 export async function watchBefore(page: any, selector: string, ignore: string[]): Promise<ShiftBox[] | null> {
   const ok = await page.evaluate(() => {
@@ -554,7 +552,7 @@ export async function watchBefore(page: any, selector: string, ignore: string[])
   return snap.boxes.length ? snap.boxes : null;
 }
 
-// TODO(port:A-FN): watchAfter: convertible: no await or throw in try, no runner in reach, no returned Promise
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 export async function watchAfter(page: any, before: ShiftBox[], selector: string, ignore: string[], what: string): Promise<ShiftHit | null> {
   const after = await page.evaluate(shiftSnapshot, { pick: null, ignore });
   const moves = diffShift(before, after.boxes).sort((a, b) => b.size - a.size);

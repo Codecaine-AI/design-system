@@ -56,7 +56,6 @@ const app = {
 
 const route = (path: string): RouteSpec => ({ id: "page", path, viewport: { width: 40, height: 30 } });
 
-// TODO(port:A-CALLBACK): test.skipIf(Boolean(skip)) callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 test.skipIf(Boolean(skip))(
   "each Electron shot resets storage, takes its theme's color scheme and sees the fixed clock",
   async () => {
@@ -76,7 +75,6 @@ app.on("window-all-closed", () => app.quit());`,
     const running = await startApp(app, { root, outDir: join(scratch, "out"), timeoutMs: 30_000 });
     try {
       const stored: RunningApp = { ...running, app: { ...app, verify: { probes: [], darkSwitch: { kind: "storage", key: "theme", value: "dark" } } } };
-      // TODO(port:A-CALLBACK): pixel: convertible: no await or throw in try, no runner in reach, no returned Promise
       const pixel = async (target: RunningApp, path: string, theme: "light" | "dark") => {
         const result = await captureRoute(undefined, target, route(path), theme);
         const red = decodePng(result.png).data[0];

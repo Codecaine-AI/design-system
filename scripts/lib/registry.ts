@@ -15,8 +15,11 @@
 import { readFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 
-import { safeSegment, UnsafePathError } from "./safe-paths";
-import { Schema } from "effect"
+import { segmentRefusal } from "./safe-paths";
+import { Schema, Effect, Data } from "effect"
+
+/** A failure of registry.ts: the message names what went wrong. */
+class RegistryError extends Data.TaggedError("RegistryError")<{ readonly message: string }> {}
 
 /** A check or gate that applies, or does not apply for a stated reason. */
 export const Requirement = Schema.Union([Schema.Struct({ required: Schema.mutableKey(Schema.Literal(true)) }), Schema.Struct({ required: Schema.mutableKey(Schema.Literal(false)), reason: Schema.mutableKey(Schema.String) })])
@@ -215,7 +218,7 @@ export const ProbeRole = Schema.Literals(["page", "panel", "text", "border"])
 export type ProbeRole = typeof ProbeRole.Type
 export const PROBE_ROLES: readonly ProbeRole[] = ["page", "panel", "text", "border"];
 
-// TODO(port:S-ALIAS) ThemeSwitch stays a TypeScript type: it uses the generic type `NonNullable<RouteSpec["steps"]>`.
+// ThemeSwitch stays a TypeScript type: it uses the generic type `NonNullable<RouteSpec["steps"]>`.
 /** How the tools put an app in one theme (verify.darkSwitch, verify.lightSwitch). */
 export type ThemeSwitch =
   /** Sets data-theme to the theme on `target` (default html). */
@@ -286,7 +289,7 @@ export function lightSeed(app: { theme?: { rule?: ThemeRule }; verify?: { lightS
   return { kind: "storage", key: sw.key, value: sw.value };
 }
 
-// TODO(port:S-STRUCT) VerifySpec stays a TypeScript type: it uses ThemeSwitch, which stays a TypeScript type.
+// VerifySpec stays a TypeScript type: it uses ThemeSwitch, which stays a TypeScript type.
 /** How verify:apps proves the app is connected (runtime check). */
 export interface VerifySpec {
   /** Route id to verify on; default the first route. */
@@ -335,7 +338,7 @@ export interface VerifySpec {
   sidebar?: { toggle?: string; storageKey?: string };
 }
 
-// TODO(port:S-STRUCT) AppEntry stays a TypeScript type: it uses a record key `PassId`.
+// AppEntry stays a TypeScript type: it uses a record key `PassId`.
 export interface AppEntry {
   id: string;
   name: string;
@@ -402,7 +405,7 @@ export const Allowlist = Schema.Struct({
 })
 export type Allowlist = typeof Allowlist.Type
 
-// TODO(port:S-STRUCT) Registry stays a TypeScript type: it uses AppEntry, which stays a TypeScript type.
+// Registry stays a TypeScript type: it uses AppEntry, which stays a TypeScript type.
 export interface Registry {
   $schema?: string;
   version: 1;
@@ -542,9 +545,11 @@ export function loadRegistry(path: string = REGISTRY_PATH): Registry {
 }
 
 export function getApp(registry: Registry, id: string): AppEntry {
-  const app = registry.apps.find((a) => a.id === id);
-  if (!app) throw new Error(`apps.json: no app "${id}"`);
-  return app;
+  return Effect.runSync(Effect.gen(function* () {
+    const app = registry.apps.find((a) => a.id === id);
+    if (!app) return yield* new RegistryError({ message: `apps.json: no app "${id}"` });
+    return app;
+  }));
 }
 
 /** Resolve a workspace-relative registry path against a root tree. */
@@ -559,13 +564,7 @@ export function resolveStaticServeRoot(root: string, app: Pick<AppEntry, "root" 
 
 /** safeSegment's refusal as a message, or null when `name` is one safe path segment. */
 function unsafeSegment(name: unknown, label: string): string | null {
-  try {
-    safeSegment(name as string, label);
-    return null;
-  } catch (error) {
-    if (error instanceof UnsafePathError) return error.message;
-    throw error;
-  }
+  return segmentRefusal(name, label);
 }
 
 /** Structural problems in the registry, one message each. Empty when valid. */

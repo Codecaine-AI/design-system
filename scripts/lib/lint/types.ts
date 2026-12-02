@@ -26,7 +26,7 @@ export const Finding = Schema.Struct({
 })
 export type Finding = typeof Finding.Type
 
-// TODO(port:S-STRUCT) CheckResult stays a TypeScript type: it uses the imported type CheckId.
+// CheckResult stays a TypeScript type: it uses the imported type CheckId.
 export interface CheckResult {
   id: CheckId;
   status: CheckStatus;
@@ -36,7 +36,7 @@ export interface CheckResult {
   warnings: Finding[];
 }
 
-// TODO(port:S-STRUCT) AppResult stays a TypeScript type: it uses CheckResult, which stays a TypeScript type.
+// AppResult stays a TypeScript type: it uses CheckResult, which stays a TypeScript type.
 export interface AppResult {
   id: string;
   ok: boolean;
@@ -45,7 +45,7 @@ export interface AppResult {
   literals: { hard: number | null; floor: number };
 }
 
-// TODO(port:S-STRUCT) LintReport stays a TypeScript type: it uses AppResult, which stays a TypeScript type.
+// LintReport stays a TypeScript type: it uses AppResult, which stays a TypeScript type.
 export interface LintReport {
   root: string;
   pass: PassNumber | null;

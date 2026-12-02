@@ -28,7 +28,7 @@ export const ResponseEntry = Schema.Struct({
 })
 export type ResponseEntry = typeof ResponseEntry.Type
 
-// TODO(port:S-ALIAS) ResponseLog stays a TypeScript type: it uses the generic type `Map<string, ResponseEntry>`.
+// ResponseLog stays a TypeScript type: it uses the generic type `Map<string, ResponseEntry>`.
 /** Responses the page received, by URL. Filled by `trackResponses`. */
 export type ResponseLog = Map<string, ResponseEntry>;
 

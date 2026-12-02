@@ -166,7 +166,6 @@ describe.skipIf(Boolean(unavailable))("sandbox profile", () => {
     ).toEqual(["ok free port in the block", "denied outside the block", "denied ephemeral port"]);
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("Unix sockets: only those under the run's temp dir (and the system DNS/syslog sockets)", async () => {
     const outside = join(scratch, "owner.sock");
     const inside = join(runTmp, "run.sock");
@@ -344,7 +343,6 @@ describe.skipIf(Boolean(unavailable))("sandbox profile", () => {
     ]);
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("signals: a run process can stop its own children, never a process outside the sandbox", async () => {
     const outside = Bun.spawn(["sleep", "30"]);
     try {
@@ -507,7 +505,6 @@ describe.skipIf(Boolean(unavailable) || !Bun.which("python3"))("anyLoopback (tes
 });
 
 describe.skipIf(Boolean(unavailable) || !Bun.which("python3"))("suiteNetwork (decision 31: test suites)", () => {
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("connects only to the block and 49152-65535 minus the listeners found at start; owner ports never; binds anywhere but those", async () => {
     // An ephemeral-range listener present at start (a stand-in for an owner service on a high port).
     const highListener = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("owner") });
@@ -531,7 +528,6 @@ describe.skipIf(Boolean(unavailable) || !Bun.which("python3"))("suiteNetwork (de
     }
   }, 120_000);
 
-  // TODO(port:A-CALLBACK): test callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test("a listener beyond loopback (0.0.0.0), which no Seatbelt bind rule can refuse, is found by exposedListeners; a 127.0.0.1 one is not", async () => {
     // Seatbelt's `localhost` host matches every local address for binds, and no inbound rule filters
     // peers (probed on macOS 26.5): test:apps must check its commands' listeners itself.

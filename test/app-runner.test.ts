@@ -42,7 +42,6 @@ import { finishScratch } from "./leaks.ts";
 
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), "ds-runner-test-")));
 const outDir = join(scratch, "out");
-// TODO(port:A-CALLBACK): afterAll callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 afterAll(async () => {
   try {
     await finishScratch(scratch);
@@ -52,7 +51,6 @@ afterAll(async () => {
 });
 
 const started: RunningApp[] = [];
-// TODO(port:A-CALLBACK): afterEach callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 afterEach(async () => {
   for (const running of started.splice(0)) await running.stop().catch(() => undefined);
 });
@@ -105,7 +103,6 @@ function portOpen(port: number): Promise<boolean> {
   });
 }
 
-// TODO(port:A-FN): start: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function start(app: AppEntry, root: string): Promise<RunningApp> {
   const running = await startApp(app, { root, outDir, timeoutMs: 20_000 });
   started.push(running);
@@ -227,7 +224,6 @@ describe("guardVerdict", () => {
 });
 
 describe("killRun", () => {
-  // TODO(port:A-CALLBACK): test callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test("stops a run process that shares the tool's process group without signalling that group", async () => {
     // Children spawned without detached: they share this test process's group. Signalling the group
     // would also kill the sibling and this test runner.
@@ -243,7 +239,6 @@ describe("killRun", () => {
     }
   });
 
-  // TODO(port:A-CALLBACK): test callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test("leaves a process alone whose pid was reused (its start time changed)", async () => {
     const other = Bun.spawn(["sleep", "30"]);
     try {
@@ -254,7 +249,6 @@ describe("killRun", () => {
     }
   });
 
-  // TODO(port:A-CALLBACK): test callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test("stops a descendant seen earlier that left the run's groups, revalidating its start time first", async () => {
     // Detached: its own session and group, like a daemon a run process spawned with setsid.
     const daemon = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
@@ -275,7 +269,6 @@ describe("killRun", () => {
 });
 
 describe("startApp", () => {
-  // TODO(port:A-CALLBACK): test callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test("serves from the printed URL, runs with the sanitized env, and stop() frees every port the run bound", async () => {
     process.env.GITHUB_TOKEN = "ghp_planted";
     // The server starts in app/ but serves app/web (like docs-workbench: cwd docs-system, Vite root web/).
@@ -303,13 +296,11 @@ describe("startApp", () => {
     expect(existsSync(running.tmp)).toBe(false);
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("rejects when the start command exits before it is ready, naming the log", async () => {
     const app = fixtureApp({ ui: 46913, helper: 46914 }, {}, { start: "echo boom; exit 3" });
     await expect(startApp(app, { root: makeRoot(), outDir, timeoutMs: 10_000 })).rejects.toThrow(/exited \(code 3\).*see .*\.log/);
   });
 
-  // TODO(port:A-CALLBACK): test callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test("refuses a ready URL that is not on one of its profile ports, before contacting it", async () => {
     let hits = 0;
     const other = Bun.serve({ hostname: "127.0.0.1", port: 46939, fetch: () => (hits++, new Response("not the app")) });
@@ -323,7 +314,6 @@ describe("startApp", () => {
     }
   });
 
-  // TODO(port:A-CALLBACK): test.each([ ["an owner port", fixtureApp({ ui... callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test.each([
     ["an owner port", fixtureApp({ ui: 3998, helper: 46914 }), /owner port/],
     ["an owner port in allowedLocalPorts", fixtureApp({ ui: 46913, helper: 46914 }, {}), /allowedLocalPorts lists owner port 4820/],
@@ -347,7 +337,6 @@ describe("startApp", () => {
     expect(existsSync(join(root, "spawned"))).toBe(false);
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("refuses ports outside the block its registry index gives it, before it spawns anything", async () => {
     // Index 1 in the registry it came from: block 47010-47019 (one port is outside the tool-test range).
     const app = fixtureApp({ ui: 46913, helper: 47014 });
@@ -358,7 +347,6 @@ describe("startApp", () => {
     expect(existsSync(join(root, "spawned"))).toBe(false);
   });
 
-  // TODO(port:A-CALLBACK): test callback: it awaits inside the operand of another await
   test("static mode builds, then serves staticDir with an SPA fallback", async () => {
     const secret = join(mkdtempSync(join(scratch, "outside-")), "owner-data.json");
     writeFileSync(secret, '{"token":"planted"}');
@@ -384,7 +372,6 @@ describe("startApp", () => {
     expect(await portOpen(46915)).toBe(false);
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("refuses an out dir that resolves into the owner's tree, before it creates or spawns anything", async () => {
     const root = makeRoot();
     const link = join(scratch, `owner-link-${Date.now()}`);
@@ -396,7 +383,6 @@ describe("startApp", () => {
     expect(existsSync(join(root, "spawned"))).toBe(false);
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("runs its processes in the OS sandbox: no non-loopback egress, no .env reads, and bun still starts next to a .env", async () => {
     const root = makeRoot();
     writeFileSync(join(root, "app/.env"), "FIXTURE_SECRET=planted\n");
@@ -409,7 +395,6 @@ describe("startApp", () => {
     expect(JSON.parse(readFileSync(join(running.tmp, "env.json"), "utf8")).FIXTURE_SECRET).toBeUndefined();
   });
 
-  // TODO(port:A-CALLBACK): test callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test("the sandbox keeps run processes to their own block, out of the real home and out of the tool's out dir", async () => {
     // A live listener the run did not start (46939, outside its block 46900-46909): treated as an owner service.
     let strayHits = 0;
@@ -431,7 +416,6 @@ describe("startApp", () => {
     }
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("refuses an Electron app unless the tool opts in, before it builds anything", async () => {
     expect(process.env.DS_ALLOW_ELECTRON).toBeUndefined();
     const root = makeRoot();
@@ -440,7 +424,6 @@ describe("startApp", () => {
     expect(existsSync(join(root, "built"))).toBe(false);
   });
 
-  // TODO(port:A-CALLBACK): test callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test("records a server-side connection to a loopback port the run does not own as a violation", async () => {
     // 46909 is in the run's block (46900-46909), so the sandbox lets the connection through. A listener there
     // before the start refuses the run (next test); one that appears while it runs (another service started
@@ -461,7 +444,6 @@ describe("startApp", () => {
     }
   });
 
-  // TODO(port:A-CALLBACK): test callback: it uses `start` where the rule cannot yield an Effect, and a runner must not run inside an Effect
   test("a run that listens beyond loopback (0.0.0.0) is a violation and is stopped at once", async () => {
     // The sandbox's `localhost:<port>` bind rule matches every local address (reviewer R3-A P1).
     const app = fixtureApp({ ui: 46903, helper: 46904 });
@@ -470,7 +452,6 @@ describe("startApp", () => {
     expect(await portOpen(46903)).toBe(false);
   });
 
-  // TODO(port:A-CALLBACK): test callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test("refuses to start while any port of its block or allowedLocalPorts has a listener, named or not", async () => {
     // Codex R3 P0 1: only the named ports were checked; the sandbox then let the run reach an unnamed block
     // port held by a service the run did not start.
@@ -487,7 +468,6 @@ describe("startApp", () => {
     expect(await portOpen(46903)).toBe(false);
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("a checkout the run may write whose .git entry, or the dir itself, changed by the time it stopped is a violation (Opus R4 P0-1)", async () => {
     // The sandbox keeps a run from doing either; this stands in for a gap in it. The test (unsandboxed)
     // makes the change while the run is up, and stop() must report it so verify, snapshot and
@@ -650,7 +630,6 @@ const noPlaywright = playwrightUnavailable(process.env.DS_MIRROR ?? "/Users/Ford
 if (noPlaywright) console.warn(`skipping the request-guard test: ${noPlaywright}`);
 
 describe("guardedContext", () => {
-  // TODO(port:A-CALLBACK): test.skipIf(Boolean(noPlaywright)) callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test.skipIf(Boolean(noPlaywright))(
     "aborts and records requests to local ports the run did not start and to non-loopback hosts",
     async () => {
@@ -688,7 +667,6 @@ describe("guardedContext", () => {
 });
 
 describe("guardedContext WebSockets", () => {
-  // TODO(port:A-CALLBACK): test.skipIf(Boolean(noPlaywright)) callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test.skipIf(Boolean(noPlaywright))(
     "blocks and records a WebSocket to a local port the run did not start; the run's own WebSocket connects",
     async () => {
@@ -716,9 +694,7 @@ describe("guardedContext WebSockets", () => {
     30_000,
   );
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("refuses to guard a context that cannot route WebSockets (fails closed)", async () => {
-    // TODO(port:A-CALLBACK): route: it sits inside a ported function, and a runner must not run inside an Effect
     const context = { route: async () => undefined };
     const running = { app: fixtureApp({ ui: 46916 }), ports: { ui: 46916 }, startedPorts: [46916] } as unknown as RunningApp;
     await expect(installGuard(context, running)).rejects.toThrow(/routeWebSocket/);
@@ -726,7 +702,6 @@ describe("guardedContext WebSockets", () => {
 });
 
 describe("guardedContext redirects (hop by hop) and the browser sandbox", () => {
-  // TODO(port:A-CALLBACK): test.skipIf(Boolean(noPlaywright)) callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test.skipIf(Boolean(noPlaywright))(
     "a 302/307 from the run's own port to a foreign port never reaches it: the guard re-checks every hop, Chromium's sandbox has only the run's ports",
     async () => {
@@ -777,7 +752,6 @@ describe("guardedContext redirects (hop by hop) and the browser sandbox", () => 
 });
 
 describe("guardedContext and streamed responses", () => {
-  // TODO(port:A-CALLBACK): test.skipIf(Boolean(noPlaywright)) callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test.skipIf(Boolean(noPlaywright))(
     "a fetch whose response never ends still delivers its first chunk through the guard (no buffering)",
     async () => {
@@ -798,7 +772,6 @@ describe("guardedContext and streamed responses", () => {
 });
 
 describe("guardedContext and ports the run gave up", () => {
-  // TODO(port:A-CALLBACK): test.skipIf(Boolean(noPlaywright)) callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test.skipIf(Boolean(noPlaywright))(
     "blocks a port the run once held after another process takes it over",
     async () => {
@@ -829,14 +802,12 @@ describe("guardedContext and ports the run gave up", () => {
 });
 
 describe("guardedContext determinism", () => {
-  // TODO(port:A-CALLBACK): test.skipIf(Boolean(noPlaywright)) callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test.skipIf(Boolean(noPlaywright))(
     "applies DETERMINISM_CSS on a page whose CSP blocks inline styles (guarded context and Electron's injection)",
     async () => {
       const running = await start(fixtureApp({ ui: 46918, helper: 46919 }), makeRoot());
       const browser = await loadPlaywright(process.env.DS_MIRROR ?? "/Users/Ford/workspace-ds").chromium.launch({ headless: true });
       try {
-        // TODO(port:A-CALLBACK): transition: convertible: no await or throw in try, no runner in reach, no returned Promise
         const transition = async (determinism: boolean) => {
           const { context } = await guardedContext(browser, running, { determinism });
           const page = await context.newPage();
@@ -864,7 +835,6 @@ describe("guardedContext determinism", () => {
 });
 
 describe("installSignalHandlers", () => {
-  // TODO(port:A-CALLBACK): test.skipIf(Boolean(noPlaywright)) callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test.skipIf(Boolean(noPlaywright))(
     "Ctrl-C in a tool with a browser open stops the app's whole process group before exiting",
     async () => {
@@ -910,7 +880,6 @@ function writeRecord(outDir: string, app: string, ids: { roots: number[]; proces
   );
 }
 
-// TODO(port:A-FN): lifecycle: convertible: no await or throw in try, no runner in reach, no returned Promise
 /** Runs test/fixtures/runner/lifecycle.ts; resolves once it printed READY, with its tmp dir. */
 async function lifecycle(mode: string, ports: number[], outDirFor = outDir) {
   const tool = Bun.spawn(["bun", join(import.meta.dir, "fixtures/runner/lifecycle.ts"), mode, makeRoot(), outDirFor, ...ports.map(String)], {
@@ -919,7 +888,6 @@ async function lifecycle(mode: string, ports: number[], outDirFor = outDir) {
   });
   let output = "";
   const reader = tool.stdout.getReader();
-  // TODO(port:A-CALLBACK): read: it sits inside a ported function, and a runner must not run inside an Effect
   const read = async (until: string, ms: number) => {
     const deadline = Date.now() + ms;
     while (!output.includes(until) && Date.now() < deadline) {
@@ -934,7 +902,6 @@ async function lifecycle(mode: string, ports: number[], outDirFor = outDir) {
   return { tool, tmp, read };
 }
 
-// TODO(port:A-FN): portsClosed: convertible: no await or throw in try, no runner in reach, no returned Promise
 async function portsClosed(ports: number[], ms = 5_000): Promise<boolean> {
   const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
@@ -945,7 +912,6 @@ async function portsClosed(ports: number[], ms = 5_000): Promise<boolean> {
 }
 
 describe("a tool that ends without stopping its apps", () => {
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("process.exit: the exit hook kills the run's processes", async () => {
     const { tool, tmp } = await lifecycle("exit", [46920, 46921]);
     expect(tmp).toBeDefined();
@@ -953,7 +919,6 @@ describe("a tool that ends without stopping its apps", () => {
     expect(await portsClosed([46920, 46921])).toBe(true);
   }, 40_000);
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("an uncaught exception: the handlers stop the apps, then exit 1", async () => {
     const { tool, tmp } = await lifecycle("throw", [46922, 46923]);
     expect(await tool.exited).toBe(1);
@@ -961,7 +926,6 @@ describe("a tool that ends without stopping its apps", () => {
     expect(existsSync(tmp!)).toBe(false);
   }, 40_000);
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("a signal: a run started during shutdown is refused", async () => {
     const { tool, read } = await lifecycle("restart", [46927, 46928, 46932, 46933]);
     tool.kill("SIGINT");
@@ -970,7 +934,6 @@ describe("a tool that ends without stopping its apps", () => {
     expect(await portsClosed([46927, 46928, 46932, 46933], 1_000)).toBe(true);
   }, 40_000);
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("a signal while the tool's own stop() is in flight: the handler waits for it, nothing is left", async () => {
     const { tool, tmp } = await lifecycle("stop-race", [46934, 46935]);
     expect(tmp).toBeDefined();
@@ -979,7 +942,6 @@ describe("a tool that ends without stopping its apps", () => {
     expect(existsSync(tmp!)).toBe(false);
   }, 40_000);
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("a signal while startApp waits for the ready line: the spawned server is stopped", async () => {
     const tool = Bun.spawn(["bun", join(import.meta.dir, "fixtures/runner/lifecycle.ts"), "before-ready", makeRoot(), outDir, "46936", "46938"], {
       stdout: "ignore",
@@ -993,7 +955,6 @@ describe("a tool that ends without stopping its apps", () => {
     expect(await portsClosed([46936, 46938], 1_000)).toBe(true);
   }, 40_000);
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("SIGKILL: no hook runs, yet the watchdog takes the run's process group down with the tool", async () => {
     const records = join(scratch, "sigkill-out");
     const { tool, tmp } = await lifecycle("kill", [46907, 46908], records);
@@ -1007,7 +968,6 @@ describe("a tool that ends without stopping its apps", () => {
     expect(existsSync(tmp!)).toBe(false);
   }, 40_000);
 
-  // TODO(port:A-CALLBACK): test callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test("--cleanup stops a dead tool's run from its identity-checked root (descendants and group) and leaves a recorded process outside them alone", async () => {
     const records = join(scratch, "cleanup-out");
     const root = fakeRunRoot("sleep 30 & sleep 30; wait");
@@ -1031,7 +991,6 @@ describe("a tool that ends without stopping its apps", () => {
     }
   }, 20_000);
 
-  // TODO(port:A-CALLBACK): test callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test("--cleanup never signals a process a record names as its root unless it is a runner root", async () => {
     const records = join(scratch, "forged-out");
     // A process that is not a runner root (no watchdog shell), named with its true start time.
@@ -1048,7 +1007,6 @@ describe("a tool that ends without stopping its apps", () => {
     }
   }, 20_000);
 
-  // TODO(port:A-CALLBACK): test.each([ ["SIGTERM", 143], ["SIGHUP", 129]... callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test.each([
     ["SIGTERM", 143],
     ["SIGHUP", 129],
@@ -1064,7 +1022,6 @@ describe("a tool that ends without stopping its apps", () => {
     expect(existsSync(join(records, "runs", "lifecycle-fixture.json"))).toBe(false);
   }, 40_000);
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("a second signal while the graceful stop waits on an app that ignores SIGTERM: everything is SIGKILLed at once", async () => {
     const { tool, tmp } = await lifecycle("stubborn", [46922, 46923]);
     expect(tmp).toBeDefined();
@@ -1080,7 +1037,6 @@ describe("a tool that ends without stopping its apps", () => {
 });
 
 describe("system tools", () => {
-  // TODO(port:A-CALLBACK): test callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test("ps and lsof run by absolute path, never through PATH (a planted ps on PATH is not run)", async () => {
     const planted = join(scratch, "planted-bin");
     mkdirSync(planted, { recursive: true });
@@ -1100,7 +1056,6 @@ describe("system tools", () => {
 });
 
 describe("stop() when ps fails", () => {
-  // TODO(port:A-CALLBACK): test callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test("kills the run's root groups, but does not claim the stop: it rejects and keeps the run record", async () => {
     const records = join(scratch, "ps-fails");
     const running = await startApp(fixtureApp({ ui: 46924, helper: 46927 }), { root: makeRoot(), outDir: records, timeoutMs: 20_000 });
@@ -1120,7 +1075,6 @@ describe("stop() when ps fails", () => {
 });
 
 describe("registry-prove", () => {
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("cleans up the run records a crashed proof left before it proves anything", async () => {
     const out = join(scratch, "prove-out");
     writeRecord(join(out, "tooling", "registry", "runs"), "sequence-studio", { roots: [], processes: [] });
@@ -1132,7 +1086,6 @@ describe("registry-prove", () => {
 });
 
 describe("launchBrowser", () => {
-  // TODO(port:A-CALLBACK): test callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test("starts Chromium inside the OS sandbox (the run's ports only, writes only its own dirs) with the sanitized env and a temp HOME it removes afterwards", async () => {
     // A stand-in headless shell (found through PLAYWRIGHT_BROWSERS_PATH) that reports its environment, its
     // arguments, whether it may write outside its own dirs and reach a port the run does not hold, then fails.
@@ -1202,7 +1155,6 @@ if (!electronOptIn)
 else if (!electronDir) console.warn("skipping the electron test: electron does not resolve from the mirror's system-view");
 
 describe("startApp electron", () => {
-  // TODO(port:A-CALLBACK): test.skipIf(!electronOptIn || Boolean(noPlayw... callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test.skipIf(!electronOptIn || Boolean(noPlaywright) || !electronDir)(
     "guards the first window's first load, and stop() ends the app and keeps Playwright's signal handlers out",
     async () => {

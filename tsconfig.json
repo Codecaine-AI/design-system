@@ -1,4 +1,5 @@
 {
   "extends": "./preset/tsconfig.base.json",
-  "include": ["scripts", "apps/fixtures"]
+  "include": ["scripts", "apps/fixtures"],
+  "exclude": ["scripts/build.ts", "scripts/lib/color.ts", "scripts/lib/host-contract.ts", "scripts/lib/tailwind-v3.ts"]
 }

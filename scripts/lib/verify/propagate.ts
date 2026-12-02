@@ -25,7 +25,11 @@ import type { AppEntry, ConsumeVia, Registry } from "../registry";
 import { designSystemIn } from "../registry";
 import { safeChildPath } from "../safe-paths";
 import { SYSTEM_BIN, SYSTEM_PATH } from "../system-bin";
-import { Schema } from "effect"
+import { Cause, Data, Effect, Exit, Schema } from "effect";
+import { thrown } from "../thrown";
+
+/** A failure of propagate.ts: the message names what went wrong. */
+class PropagateError extends Data.TaggedError("PropagateError")<{ readonly message: string }> {}
 
 /** The owner's workspace (scripts/lib/owner.ts). Propagate never rebuilds it. */
 export { OWNER_TREE };
@@ -43,7 +47,8 @@ const MANIFEST = "manifest.json";
 const BUILD_IDENTITY = "build.json";
 const JOURNAL_LABEL = "propagate journal";
 
-export class Refusal extends Error {}
+/** A propagate run refuses to start, or to touch a path. */
+export class Refusal extends Data.TaggedError("Refusal")<{ readonly message: string }> {}
 
 const sha256 = (data: Buffer | string) => createHash("sha256").update(data).digest("hex");
 const isInside = (path: string, dir: string) => path === dir || path.startsWith(dir + sep);
@@ -69,15 +74,17 @@ function entryKind(path: string): "missing" | "symlink" | "dir" | "file" | "othe
  * for every other name of it. `optional` accepts a missing entry.
  */
 function requireReal(dsReal: string, rel: string, want: "dir" | "file", opts: { optional?: boolean; single?: boolean } = {}): void {
-  const path = join(dsReal, rel);
-  const kind = entryKind(path);
-  if (kind === "missing" && opts.optional) return;
-  if (kind === "symlink") throw new Refusal(`${rel} in ${dsReal} is a symlink; propagate never writes through one (it could land outside the design-system)`);
-  if (kind !== want) throw new Refusal(`${rel} in ${dsReal} is ${kind === "missing" ? "missing" : `not a ${want === "dir" ? "directory" : "regular file"}`}`);
-  const resolved = realpathSync(path);
-  if (!isInside(resolved, dsReal)) throw new Refusal(`${rel} in ${dsReal} resolves to ${resolved}, outside the design-system`);
-  const links = lstatSync(path).nlink;
-  if (opts.single && want === "file" && links > 1) throw new Refusal(`${rel} in ${dsReal} is hard-linked (${links} names); the build rewrites it in place, which would change the other copies`);
+  return Effect.runSync(Effect.gen(function* () {
+    const path = join(dsReal, rel);
+    const kind = entryKind(path);
+    if (kind === "missing" && opts.optional) return;
+    if (kind === "symlink") return yield* new Refusal({ message: `${rel} in ${dsReal} is a symlink; propagate never writes through one (it could land outside the design-system)` });
+    if (kind !== want) return yield* new Refusal({ message: `${rel} in ${dsReal} is ${kind === "missing" ? "missing" : `not a ${want === "dir" ? "directory" : "regular file"}`}` });
+    const resolved = realpathSync(path);
+    if (!isInside(resolved, dsReal)) return yield* new Refusal({ message: `${rel} in ${dsReal} resolves to ${resolved}, outside the design-system` });
+    const links = lstatSync(path).nlink;
+    if (opts.single && want === "file" && links > 1) return yield* new Refusal({ message: `${rel} in ${dsReal} is hard-linked (${links} names); the build rewrites it in place, which would change the other copies` });
+  }));
 }
 
 /** Refuses a symlink, an entry resolving outside the design-system, or a hard-linked file anywhere under `rel`. */
@@ -115,14 +122,18 @@ function checkTree(dsReal: string): string[] {
  * (exclusive create) and renames it over the file. Returns the file's path.
  */
 function replaceThemeFile(dsDir: string, rel: string, data: string | Buffer): string {
+  return Effect.runSync(replaceThemeFileEffect(dsDir, rel, data));
+}
+
+const replaceThemeFileEffect = Effect.fn("replaceThemeFile")(function* (dsDir: string, rel: string, data: string | Buffer) {
   const name = rel.slice(THEMES_DIR.length + 1);
-  if (!rel.startsWith(`${THEMES_DIR}/`) || !THEME_FILE.test(name)) throw new Refusal(`${JSON.stringify(rel)} is not a theme file under ${THEMES_DIR}/`);
+  if (!rel.startsWith(`${THEMES_DIR}/`) || !THEME_FILE.test(name)) return yield* new Refusal({ message: `${JSON.stringify(rel)} is not a theme file under ${THEMES_DIR}/` });
   const dir = join(dsDir, THEMES_DIR);
-  const sameDir = () => {
+  const sameDir = Effect.suspend(() => {
     const now = realpathSync(dir);
-    if (now !== dir) throw new Refusal(`${dir} now resolves to ${now}; refusing to write ${rel} there`);
-  };
-  sameDir();
+    return now === dir ? Effect.void : Effect.fail(new Refusal({ message: `${dir} now resolves to ${now}; refusing to write ${rel} there` }));
+  });
+  yield* sameDir;
   requireReal(dsDir, "tokens", "dir");
   requireReal(dsDir, THEMES_DIR, "dir");
   requireReal(dsDir, rel, "file", { optional: true });
@@ -130,30 +141,28 @@ function replaceThemeFile(dsDir: string, rel: string, data: string | Buffer): st
   const tmp = join(dir, `.${name}.propagate-tmp`);
   rmSync(tmp, { force: true }); // a leftover (or a planted link) is removed, never followed
   writeFileSync(tmp, data, { flag: "wx" });
-  try {
-    sameDir();
-    renameSync(tmp, target);
-  } catch (error) {
-    rmSync(tmp, { force: true });
-    throw error;
-  }
+  // A refusal or a failed rename removes the temp file.
+  yield* Effect.andThen(sameDir, Effect.sync(() => renameSync(tmp, target))).pipe(Effect.onError(() => Effect.sync(() => rmSync(tmp, { force: true }))));
   return target;
-}
+});
+
 
 /**
  * The real root a propagate or restore may rebuild: refuses a missing --root, the owner's tree
  * (directly, inside it, or through a symlink) and a root without a design-system.
  */
 export function checkPropagateRoot(root: string | undefined, flag = "--propagate"): string {
-  if (!root) throw new Refusal(`${flag} needs --root <dir>: it rebuilds that tree's design-system, never the default tree`);
-  if (!existsSync(root)) throw new Refusal(`${flag}: --root ${root} does not exist`);
-  const owner = real(OWNER_TREE);
-  const rootReal = realpathSync(root);
-  if (isInside(rootReal, owner)) throw new Refusal(`${flag} refuses the owner's tree (${rootReal}); pass the mirror or a scratch copy`);
-  const ds = designSystemIn(rootReal);
-  if (!existsSync(join(ds, THEMES_DIR))) throw new Refusal(`${flag}: no design-system with ${THEMES_DIR}/ under ${rootReal}`);
-  if (isInside(realpathSync(ds), owner)) throw new Refusal(`${flag}: ${ds} resolves into the owner's tree (${realpathSync(ds)})`);
-  return rootReal;
+  return Effect.runSync(Effect.gen(function* () {
+    if (!root) return yield* new Refusal({ message: `${flag} needs --root <dir>: it rebuilds that tree's design-system, never the default tree` });
+    if (!existsSync(root)) return yield* new Refusal({ message: `${flag}: --root ${root} does not exist` });
+    const owner = real(OWNER_TREE);
+    const rootReal = realpathSync(root);
+    if (isInside(rootReal, owner)) return yield* new Refusal({ message: `${flag} refuses the owner's tree (${rootReal}); pass the mirror or a scratch copy` });
+    const ds = designSystemIn(rootReal);
+    if (!existsSync(join(ds, THEMES_DIR))) return yield* new Refusal({ message: `${flag}: no design-system with ${THEMES_DIR}/ under ${rootReal}` });
+    if (isInside(realpathSync(ds), owner)) return yield* new Refusal({ message: `${flag}: ${ds} resolves into the owner's tree (${realpathSync(ds)})` });
+    return rootReal;
+  }));
 }
 
 export const JournalManifest = Schema.Struct({
@@ -223,47 +232,52 @@ function pageValue(text: string): unknown {
  * the design-system through a symlink (checkTree), before the journal dir or any file is touched.
  */
 export function writeJournal(dsDir: string, journalDir: string): JournalManifest {
-  const active = readJournal(journalDir);
-  if (active && !active.restoredAt) {
-    throw new Refusal(`an unrestored propagate journal from ${active.createdAt} is at ${journalDir}; run \`bun run verify:apps --restore --root <root>\` first`);
-  }
-  const dsReal = realpathSync(dsDir);
-  const rels = checkTree(dsReal);
-  if (rels.length === 0) throw new Refusal(`no theme token files in ${join(dsReal, THEMES_DIR)}`);
-  const files = rels.map((rel) => {
-    const data = readFileSync(join(dsReal, rel));
-    if (String(pageValue(data.toString("utf8"))).toLowerCase() === SENTINEL) {
-      throw new Refusal(`${rel} already sets ${SENTINEL_TOKEN} to the sentinel ${SENTINEL}; restore it before propagating`);
+  return Effect.runSync(Effect.gen(function* () {
+    const active = readJournal(journalDir);
+    if (active && !active.restoredAt) {
+      return yield* new Refusal({ message: `an unrestored propagate journal from ${active.createdAt} is at ${journalDir}; run \`bun run verify:apps --restore --root <root>\` first` });
     }
-    return { rel, data };
-  });
-  rmSync(safeChildPath({ base: dirname(journalDir), label: JOURNAL_LABEL }, basename(journalDir)), { recursive: true, force: true });
-  for (const { rel, data } of files) {
-    const target = journalPath(journalDir, "files", ...rel.split("/"));
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, data, { flag: "wx" });
-    if (sha256(readFileSync(target)) !== sha256(data)) throw new Error(`journal copy of ${rel} does not match the original`);
-  }
-  const manifest: JournalManifest = {
-    version: 1,
-    createdAt: new Date().toISOString(),
-    dsDir: dsReal,
-    files: files.map(({ rel, data }) => ({ rel, sha256: sha256(data) })),
-    buildInputs: buildInputsSha256(dsReal),
-  };
-  writeManifest(journalDir, manifest);
-  return manifest;
+    const dsReal = realpathSync(dsDir);
+    const rels = checkTree(dsReal);
+    if (rels.length === 0) return yield* new Refusal({ message: `no theme token files in ${join(dsReal, THEMES_DIR)}` });
+    const files: Array<{ rel: string; data: Buffer }> = [];
+    for (const rel of rels) {
+      const data = readFileSync(join(dsReal, rel));
+      if (String(pageValue(data.toString("utf8"))).toLowerCase() === SENTINEL) {
+        return yield* new Refusal({ message: `${rel} already sets ${SENTINEL_TOKEN} to the sentinel ${SENTINEL}; restore it before propagating` });
+      }
+      files.push({ rel, data });
+    }
+    rmSync(safeChildPath({ base: dirname(journalDir), label: JOURNAL_LABEL }, basename(journalDir)), { recursive: true, force: true });
+    for (const { rel, data } of files) {
+      const target = journalPath(journalDir, "files", ...rel.split("/"));
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, data, { flag: "wx" });
+      if (sha256(readFileSync(target)) !== sha256(data)) return yield* new PropagateError({ message: `journal copy of ${rel} does not match the original` });
+    }
+    const manifest: JournalManifest = {
+      version: 1,
+      createdAt: new Date().toISOString(),
+      dsDir: dsReal,
+      files: files.map(({ rel, data }) => ({ rel, sha256: sha256(data) })),
+      buildInputs: buildInputsSha256(dsReal),
+    };
+    writeManifest(journalDir, manifest);
+    return manifest;
+  }));
 }
 
 /** Sets color.surface.page to the sentinel in every journaled theme file (each replaced by a rename, after a re-check). */
 export function setSentinel(manifest: JournalManifest): void {
-  for (const { rel } of manifest.files) {
-    requireReal(manifest.dsDir, rel, "file");
-    const json = JSON.parse(readFileSync(join(manifest.dsDir, rel), "utf8"));
-    if (!json?.color?.surface?.page) throw new Error(`${rel} has no ${SENTINEL_TOKEN}`);
-    json.color.surface.page.$value = SENTINEL;
-    replaceThemeFile(manifest.dsDir, rel, `${JSON.stringify(json, null, 2)}\n`);
-  }
+  return Effect.runSync(Effect.gen(function* () {
+    for (const { rel } of manifest.files) {
+      requireReal(manifest.dsDir, rel, "file");
+      const json = JSON.parse(readFileSync(join(manifest.dsDir, rel), "utf8"));
+      if (!json?.color?.surface?.page) return yield* new PropagateError({ message: `${rel} has no ${SENTINEL_TOKEN}` });
+      json.color.surface.page.$value = SENTINEL;
+      replaceThemeFile(manifest.dsDir, rel, `${JSON.stringify(json, null, 2)}\n`);
+    }
+  }));
 }
 
 export const CommandResult = Schema.Struct({
@@ -308,75 +322,79 @@ export function runPackageScript(dsDir: string, script: string, journalDir?: str
     output: `${result.stdout ?? ""}${result.stderr ?? ""}`.trim(),
   });
   if (journalDir === undefined) return finish(spawnSync(process.execPath, ["run", script], options));
-  if (!SCRIPT_NAME.test(script)) throw new Error(`package script name ${JSON.stringify(script)} does not match ${SCRIPT_NAME}`);
-  const manifest = readJournal(journalDir);
-  if (!manifest) throw new Refusal(`no propagate journal at ${journalDir} to record the build in`);
-  // The apps ran while the sentinel build was live: a build script they changed never runs.
-  if (manifest.buildInputs && buildInputsSha256(dsDir) !== manifest.buildInputs) {
-    throw new Refusal(
-      `${dsDir}: package.json, bunfig.toml, tsconfig.json or scripts/ changed since the propagate journal was written; refusing to run \`bun run ${script}\`. Check them, then rebuild by hand`,
-    );
+  return Effect.runSync(Effect.gen(function* () {
+      if (!SCRIPT_NAME.test(script)) return yield* new PropagateError({ message: `package script name ${JSON.stringify(script)} does not match ${SCRIPT_NAME}` });
+      const manifest = readJournal(journalDir);
+      if (!manifest) return yield* new Refusal({ message: `no propagate journal at ${journalDir} to record the build in` });
+      // The apps ran while the sentinel build was live: a build script they changed never runs.
+      if (manifest.buildInputs && buildInputsSha256(dsDir) !== manifest.buildInputs) {
+        return yield* new Refusal({
+          message: `${dsDir}: package.json, bunfig.toml, tsconfig.json or scripts/ changed since the propagate journal was written; refusing to run \`bun run ${script}\`. Check them, then rebuild by hand`,
+        });
+      }
+      const identity = journalPath(journalDir, BUILD_IDENTITY);
+      rmSync(identity, { force: true });
+      writeManifest(journalDir, { ...manifest, activeBuild: { script, identity: BUILD_IDENTITY, requestedAt: new Date().toISOString() } });
+      return yield* Effect.sync(() =>
+        finish(spawnSync(SYSTEM_BIN.sh, ["-c", recordAndExec(), process.execPath, script, identity, journalPath(journalDir, `${BUILD_IDENTITY}.tmp`)], options)),
+      ).pipe(Effect.ensuring(Effect.sync(() => clearActiveBuild(journalDir))));
+    }));
   }
-  const identity = journalPath(journalDir, BUILD_IDENTITY);
-  rmSync(identity, { force: true });
-  writeManifest(journalDir, { ...manifest, activeBuild: { script, identity: BUILD_IDENTITY, requestedAt: new Date().toISOString() } });
-  try {
-    return finish(spawnSync(SYSTEM_BIN.sh, ["-c", recordAndExec(), process.execPath, script, identity, journalPath(journalDir, `${BUILD_IDENTITY}.tmp`)], options));
-  } finally {
-    clearActiveBuild(journalDir);
+
+  function clearActiveBuild(journalDir: string): void {
+    const manifest = readJournal(journalDir);
+    if (manifest?.activeBuild) {
+      const { activeBuild: _, ...rest } = manifest;
+      writeManifest(journalDir, rest);
+    }
+    for (const name of [BUILD_IDENTITY, `${BUILD_IDENTITY}.tmp`]) rmSync(journalPath(journalDir, name), { force: true });
   }
-}
 
-function clearActiveBuild(journalDir: string): void {
-  const manifest = readJournal(journalDir);
-  if (manifest?.activeBuild) {
-    const { activeBuild: _, ...rest } = manifest;
-    writeManifest(journalDir, rest);
+  // -- stopping a build a crashed run left behind ------------------------------------------
+
+  const normalizeStart = (text: string) => text.trim().split(/\s+/).join(" ");
+
+  function ps(args: string[]): { ok: boolean; out: string } {
+    const result = spawnSync(SYSTEM_BIN.ps, args, { encoding: "utf8", env: { ...process.env, PATH: SYSTEM_PATH, LC_ALL: "C" } });
+    return { ok: result.status === 0, out: result.stdout ?? "" };
   }
-  for (const name of [BUILD_IDENTITY, `${BUILD_IDENTITY}.tmp`]) rmSync(journalPath(journalDir, name), { force: true });
-}
 
-// -- stopping a build a crashed run left behind ------------------------------------------
-
-const normalizeStart = (text: string) => text.trim().split(/\s+/).join(" ");
-
-function ps(args: string[]): { ok: boolean; out: string } {
-  const result = spawnSync(SYSTEM_BIN.ps, args, { encoding: "utf8", env: { ...process.env, PATH: SYSTEM_PATH, LC_ALL: "C" } });
-  return { ok: result.status === 0, out: result.stdout ?? "" };
-}
-
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
+  function alive(pid: number): boolean {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === "EPERM";
+    }
   }
-}
 
-/** A process's group and start time (whitespace normalized), or null once it is gone. `ps` is retried while the pid exists. */
-function processIdentity(pid: number): { pgid: number; started: string } | null {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const [pgid, ...started] = ps(["-o", "pgid=,lstart=", "-p", String(pid)]).out.trim().split(/\s+/);
-    if (pgid && started.length && Number.isInteger(Number(pgid))) return { pgid: Number(pgid), started: started.join(" ") };
-    if (!alive(pid)) return null;
-    Bun.sleepSync(50);
-  }
-  throw new Error(`ps cannot read pid ${pid}, which exists; refusing to restore while it may be the build`);
+  /** A process's group and start time (whitespace normalized), or null once it is gone. `ps` is retried while the pid exists. */
+  function processIdentity(pid: number): { pgid: number; started: string } | null {
+    return Effect.runSync(Effect.gen(function* () {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const [pgid, ...started] = ps(["-o", "pgid=,lstart=", "-p", String(pid)]).out.trim().split(/\s+/);
+      if (pgid && started.length && Number.isInteger(Number(pgid))) return { pgid: Number(pgid), started: started.join(" ") };
+      if (!alive(pid)) return null;
+      Bun.sleepSync(50);
+    }
+    return yield* new PropagateError({ message: `ps cannot read pid ${pid}, which exists; refusing to restore while it may be the build` });
+  }));
 }
 
 /** Live (not zombie) members of a process group. An empty `ps -A` (never true: it lists this process) is a failure. */
 function groupMembers(pgid: number): number[] {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const { ok, out } = ps(["-A", "-o", "pid=,pgid=,stat="]);
-    const rows = out
-      .split("\n")
-      .map((line) => line.trim().split(/\s+/))
-      .filter((cols) => cols.length >= 3 && Number.isInteger(Number(cols[0])));
-    if (ok && rows.length) return rows.filter(([, group, stat]) => Number(group) === pgid && !stat!.startsWith("Z")).map(([pid]) => Number(pid));
-    Bun.sleepSync(50);
-  }
-  throw new Error("ps -A failed; cannot tell whether the recorded build still runs");
+  return Effect.runSync(Effect.gen(function* () {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { ok, out } = ps(["-A", "-o", "pid=,pgid=,stat="]);
+      const rows = out
+        .split("\n")
+        .map((line) => line.trim().split(/\s+/))
+        .filter((cols) => cols.length >= 3 && Number.isInteger(Number(cols[0])));
+      if (ok && rows.length) return rows.filter(([, group, stat]) => Number(group) === pgid && !stat!.startsWith("Z")).map(([pid]) => Number(pid));
+      Bun.sleepSync(50);
+    }
+    return yield* new PropagateError({ message: "ps -A failed; cannot tell whether the recorded build still runs" });
+  }));
 }
 
 function waitGroupGone(pgid: number, ms: number): boolean {
@@ -404,17 +422,35 @@ export type StoppedBuild = typeof StoppedBuild.Type
  * its group or a group id <= 1. Throws when the build cannot be stopped.
  */
 function stopRecordedBuild(journalDir: string, active: NonNullable<JournalManifest["activeBuild"]>): StoppedBuild {
+  return Effect.runSync(stopRecordedBuildEffect(journalDir, active));
+}
+
+/** The JSON object in `path`, or null when it is not JSON. */
+function readJsonOrNull(path: string): { pid?: unknown; pgid?: unknown; started?: unknown } | null {
+  try {
+    return JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/** Sends `signal` to process group `pgid`; a group that already ended is not an error. */
+function signalGroup(pgid: number, signal: NodeJS.Signals): void {
+  try {
+    process.kill(-pgid, signal);
+  } catch {
+    // the group ended between the check and the signal
+  }
+}
+
+const stopRecordedBuildEffect = Effect.fn("stopRecordedBuild")(function* (journalDir: string, active: NonNullable<JournalManifest["activeBuild"]>) {
   const path = journalPath(journalDir, BUILD_IDENTITY);
   const deadline = Date.now() + 2_000;
   while (!existsSync(path) && Date.now() < deadline) Bun.sleepSync(50);
   const none = (why: string): StoppedBuild => ({ pid: 0, script: active.script, outcome: `${why}; nothing signalled` });
   if (!existsSync(path)) return none(`no ${BUILD_IDENTITY} 2 s after the build was requested (it never started)`);
-  let id: { pid?: unknown; pgid?: unknown; started?: unknown };
-  try {
-    id = JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    return none(`${BUILD_IDENTITY} is not JSON`);
-  }
+  const id = readJsonOrNull(path);
+  if (id === null) return none(`${BUILD_IDENTITY} is not JSON`);
   const { pid, pgid, started } = id;
   if (!Number.isInteger(pid) || !Number.isInteger(pgid) || typeof started !== "string") return none(`${BUILD_IDENTITY} has no pid, pgid and started`);
   const result = (outcome: string): StoppedBuild => ({ pid: pid as number, script: active.script, outcome });
@@ -425,27 +461,19 @@ function stopRecordedBuild(journalDir: string, active: NonNullable<JournalManife
   }
   const own = processIdentity(process.pid)?.pgid;
   if (pid === process.pid || (pgid as number) <= 1 || pgid === own) {
-    throw new Error(`the recorded build (pid ${pid}, group ${pgid}) is this process or its group; stop it by hand, then restore`);
+    return yield* new PropagateError({ message: `the recorded build (pid ${pid}, group ${pgid}) is this process or its group; stop it by hand, then restore` });
   }
-  try {
-    process.kill(-(pgid as number), "SIGTERM");
-  } catch {
-    // the group ended between the check and the signal
-  }
+  signalGroup(pgid as number, "SIGTERM");
   if (waitGroupGone(pgid as number, 10_000)) return result(`stopped: SIGTERM to group ${pgid}`);
   // A group id is not reused while a member remains, so -pgid still names the build's group.
   const killDeadline = Date.now() + 5_000;
   for (let members = groupMembers(pgid as number); members.length; members = groupMembers(pgid as number)) {
-    if (Date.now() >= killDeadline) throw new Error(`the recorded build's group ${pgid} survives SIGKILL (pids ${members.join(", ")}); not restoring`);
-    try {
-      process.kill(-(pgid as number), "SIGKILL");
-    } catch {
-      // the last member exited between the check and the signal
-    }
+    if (Date.now() >= killDeadline) return yield* new PropagateError({ message: `the recorded build's group ${pgid} survives SIGKILL (pids ${members.join(", ")}); not restoring` });
+    signalGroup(pgid as number, "SIGKILL");
     Bun.sleepSync(100);
   }
   return result(`stopped: SIGKILL to group ${pgid} after SIGTERM did not end it in 10 s`);
-}
+});
 
 export const RestoreResult = Schema.Struct({
   dsDir: Schema.mutableKey(Schema.String),
@@ -467,71 +495,74 @@ export type RestoreResult = typeof RestoreResult.Type
  * a copy does not verify, or a write could leave the design-system through a symlink.
  */
 export function restoreFromJournal(journalDir: string): RestoreResult {
-  let manifest = readJournal(journalDir);
-  if (!manifest) throw new Refusal(`no propagate journal at ${journalDir}`);
-  let stoppedBuild: StoppedBuild | undefined;
-  if (manifest.activeBuild) {
-    stoppedBuild = stopRecordedBuild(journalDir, manifest.activeBuild);
-    clearActiveBuild(journalDir);
-    manifest = readJournal(journalDir)!;
-  }
-  const restored: string[] = [];
-  if (!manifest.restoredAt) {
-    for (const { rel, sha256: expected } of manifest.files) {
-      const saved = readFileSync(journalPath(journalDir, "files", ...rel.split("/")));
-      if (sha256(saved) !== expected) throw new Error(`journal copy of ${rel} is corrupt (sha256 mismatch); restore it by hand from ${journalDir}`);
-      const target = replaceThemeFile(manifest.dsDir, rel, saved);
-      if (sha256(readFileSync(target)) !== expected) throw new Error(`restored ${target} does not match the journal`);
-      restored.push(rel);
+  return Effect.runSync(Effect.gen(function* () {
+    let manifest = readJournal(journalDir);
+    if (!manifest) return yield* new Refusal({ message: `no propagate journal at ${journalDir}` });
+    let stoppedBuild: StoppedBuild | undefined;
+    if (manifest.activeBuild) {
+      stoppedBuild = stopRecordedBuild(journalDir, manifest.activeBuild);
+      clearActiveBuild(journalDir);
+      manifest = readJournal(journalDir)!;
     }
-    writeManifest(journalDir, { ...manifest, restoredAt: new Date().toISOString() });
-  }
-  checkTree(manifest.dsDir);
-  const build = runPackageScript(manifest.dsDir, "build", journalDir);
-  const check = runPackageScript(manifest.dsDir, "check", journalDir);
-  return { dsDir: manifest.dsDir, restored, ...(stoppedBuild ? { stoppedBuild } : {}), build, check, ok: build.ok && check.ok };
-}
-
-// TODO(port:A-FN): withSentinel: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
-/**
- * Journals the root's theme files, sets the sentinel, rebuilds, runs `check` (the apps), then restores,
- * rebuilds and runs `bun run check`, also when the build or `check` throws, or on an interrupt
- * (through the app runner's installSignalHandlers).
- */
-export async function withSentinel<T>(dsDir: string, journalDir: string, check: () => Promise<T>): Promise<{ value: T; restore: RestoreResult }> {
-  const manifest = writeJournal(dsDir, journalDir);
-  // On Ctrl-C the runner's handler runs this, then stops every app, then exits 130.
-  const removeStep = installSignalHandlers(() => {
-    const result = restoreFromJournal(journalDir);
-    const what = result.restored.length ? `restored ${result.restored.join(", ")}` : "theme files already restored";
-    const stopped = result.stoppedBuild ? `; earlier build ${result.stoppedBuild.script} (pid ${result.stoppedBuild.pid}): ${result.stoppedBuild.outcome}` : "";
-    console.error(`verify:apps: ${what} in ${result.dsDir}${stopped}; build ${result.build.ok ? "ok" : "FAILED"}, check ${result.check.ok ? "ok" : "FAILED"}`);
-  });
-  let value: T | undefined;
-  let failure: unknown;
-  try {
-    setSentinel(manifest);
+    const restored: string[] = [];
+    if (!manifest.restoredAt) {
+      for (const { rel, sha256: expected } of manifest.files) {
+        const saved = readFileSync(journalPath(journalDir, "files", ...rel.split("/")));
+        if (sha256(saved) !== expected) return yield* new PropagateError({ message: `journal copy of ${rel} is corrupt (sha256 mismatch); restore it by hand from ${journalDir}` });
+        const target = replaceThemeFile(manifest.dsDir, rel, saved);
+        if (sha256(readFileSync(target)) !== expected) return yield* new PropagateError({ message: `restored ${target} does not match the journal` });
+        restored.push(rel);
+      }
+      writeManifest(journalDir, { ...manifest, restoredAt: new Date().toISOString() });
+    }
     checkTree(manifest.dsDir);
     const build = runPackageScript(manifest.dsDir, "build", journalDir);
-    if (!build.ok) throw new Error(`${build.command} with the sentinel failed:\n${build.output}`);
-    value = await check();
-  } catch (error) {
-    failure = error;
-  }
-  let restore: RestoreResult;
-  try {
-    restore = restoreFromJournal(journalDir);
-  } catch (restoreError) {
-    const message = `RESTORE FAILED: ${(restoreError as Error).message}. Run \`bun run verify:apps --restore --root <root>\` (journal: ${journalDir}).`;
-    throw new Error(failure ? `${message}\nEarlier failure: ${(failure as Error)?.message ?? failure}` : message);
-  } finally {
-    removeStep();
-  }
-  if (failure) throw failure;
-  return { value: value as T, restore };
+    const check = runPackageScript(manifest.dsDir, "check", journalDir);
+    return { dsDir: manifest.dsDir, restored, ...(stoppedBuild ? { stoppedBuild } : {}), build, check, ok: build.ok && check.ok };
+  }));
 }
 
-// TODO(port:S-STRUCT) Eligibility stays a TypeScript type: it uses the imported type AppEntry.
+/**
+ * Journals the root's theme files, sets the sentinel, rebuilds, runs `check` (the apps), then restores,
+ * rebuilds and runs `bun run check`, also when the build or `check` fails, or on an interrupt
+ * (through the app runner's installSignalHandlers).
+ */
+export function withSentinel<T>(dsDir: string, journalDir: string, check: () => Promise<T>): Promise<{ value: T; restore: RestoreResult }> {
+  return Effect.runPromise(withSentinelEffect(dsDir, journalDir, check));
+}
+
+const withSentinelEffect = <T>(dsDir: string, journalDir: string, check: () => Promise<T>) =>
+  Effect.gen(function* () {
+    const manifest = writeJournal(dsDir, journalDir);
+    // On Ctrl-C the runner's handler runs this, then stops every app, then exits 130.
+    const removeStep = installSignalHandlers(() => {
+      const result = restoreFromJournal(journalDir);
+      const what = result.restored.length ? `restored ${result.restored.join(", ")}` : "theme files already restored";
+      const stopped = result.stoppedBuild ? `; earlier build ${result.stoppedBuild.script} (pid ${result.stoppedBuild.pid}): ${result.stoppedBuild.outcome}` : "";
+      console.error(`verify:apps: ${what} in ${result.dsDir}${stopped}; build ${result.build.ok ? "ok" : "FAILED"}, check ${result.check.ok ? "ok" : "FAILED"}`);
+    });
+    const attempt = yield* Effect.exit(
+      Effect.gen(function* () {
+        setSentinel(manifest);
+        checkTree(manifest.dsDir);
+        const build = runPackageScript(manifest.dsDir, "build", journalDir);
+        if (!build.ok) return yield* new PropagateError({ message: `${build.command} with the sentinel failed:\n${build.output}` });
+        // A rejection of `check` stays the original error (a defect here), as an async function rethrows it.
+        return yield* Effect.tryPromise({ try: check, catch: thrown }).pipe(Effect.catch(({ cause }) => Effect.die(cause)));
+      }),
+    );
+    const restored = yield* Effect.exit(Effect.sync(() => restoreFromJournal(journalDir))).pipe(Effect.ensuring(Effect.sync(removeStep)));
+    if (Exit.isFailure(restored)) {
+      const message = `RESTORE FAILED: ${(Cause.squash(restored.cause) as Error).message}. Run \`bun run verify:apps --restore --root <root>\` (journal: ${journalDir}).`;
+      const failure = Exit.isFailure(attempt) ? Cause.squash(attempt.cause) : undefined;
+      return yield* new PropagateError({ message: failure ? `${message}\nEarlier failure: ${(failure as Error)?.message ?? failure}` : message });
+    }
+    if (Exit.isFailure(attempt)) return yield* Effect.failCause(attempt.cause);
+    return { value: attempt.value, restore: restored.value };
+  });
+
+
+// Eligibility stays a TypeScript type: it uses the imported type AppEntry.
 export interface Eligibility {
   apps: AppEntry[];
   /** Every ledger row that is not eligible, with the reason. */
@@ -546,24 +577,26 @@ export interface Eligibility {
  * mode not none) and consumes the package live. Every other ledger row is reported with its reason.
  */
 export function eligibleApps(registry: Registry, listed: string[], stateMd: string | null): Eligibility {
-  if (listed.length) {
-    return { apps: listed.map((id) => registry.apps.find((a) => a.id === id) ?? fail(`apps.json: no app "${id}"`)), skipped: [], problems: [] };
-  }
-  if (stateMd === null) throw new Refusal("--propagate without app ids reads the app_ledger in $DS_RUN/STATE.md, which is missing; list the apps");
-  const ledger = parseLedger(stateMd);
-  const apps: AppEntry[] = [];
-  const skipped: Eligibility["skipped"] = [];
-  for (const row of ledger.rows) {
-    const app = registry.apps.find((a) => a.id === row.id);
-    const cells = passCells(row, app);
-    const state = appState(Object.values(cells));
-    if (state !== "done") skipped.push({ id: row.id, reason: `not done (${state}: ${describePasses(cells)})` });
-    else if (!app) skipped.push({ id: row.id, reason: "done in the ledger but not in apps.json" });
-    else if (app.run.mode === "none") skipped.push({ id: app.id, reason: `run mode none: ${app.run.reason ?? "no reason"}` });
-    else if (!LIVE_CONSUMERS.includes(app.consume.via)) skipped.push({ id: app.id, reason: `consumes the package via ${app.consume.via}, not live` });
-    else apps.push(app);
-  }
-  return { apps, skipped, problems: ledger.problems };
+  return Effect.runSync(Effect.gen(function* () {
+    if (listed.length) {
+      return { apps: listed.map((id) => registry.apps.find((a) => a.id === id) ?? fail(`apps.json: no app "${id}"`)), skipped: [], problems: [] };
+    }
+    if (stateMd === null) return yield* new Refusal({ message: "--propagate without app ids reads the app_ledger in $DS_RUN/STATE.md, which is missing; list the apps" });
+    const ledger = parseLedger(stateMd);
+    const apps: AppEntry[] = [];
+    const skipped: Eligibility["skipped"] = [];
+    for (const row of ledger.rows) {
+      const app = registry.apps.find((a) => a.id === row.id);
+      const cells = passCells(row, app);
+      const state = appState(Object.values(cells));
+      if (state !== "done") skipped.push({ id: row.id, reason: `not done (${state}: ${describePasses(cells)})` });
+      else if (!app) skipped.push({ id: row.id, reason: "done in the ledger but not in apps.json" });
+      else if (app.run.mode === "none") skipped.push({ id: app.id, reason: `run mode none: ${app.run.reason ?? "no reason"}` });
+      else if (!LIVE_CONSUMERS.includes(app.consume.via)) skipped.push({ id: app.id, reason: `consumes the package via ${app.consume.via}, not live` });
+      else apps.push(app);
+    }
+    return { apps, skipped, problems: ledger.problems };
+  }));
 }
 
 // -- safety for the other tools -----------------------------------------------------
@@ -626,5 +659,7 @@ export function hashChanges(before: Record<string, string>, after: Record<string
 }
 
 function fail(message: string): never {
-  throw new Refusal(message);
+  return Effect.runSync(Effect.gen(function* () {
+    return yield* new Refusal({ message: message });
+  }));
 }

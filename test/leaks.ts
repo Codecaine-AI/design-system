@@ -14,7 +14,10 @@ import { basename, join, sep } from "node:path";
 
 import { cleanupRuns, stopAllApps } from "../scripts/lib/app-runner.ts";
 import { SYSTEM_BIN } from "../scripts/lib/system-bin.ts";
-import { Schema } from "effect"
+import { Data, Effect, Schema } from "effect";
+
+/** A test left listeners behind. */
+class LeakError extends Data.TaggedError("LeakError")<{ readonly message: string }> {}
 
 export const Leak = Schema.Struct({
   pid: Schema.mutableKey(Schema.Number),
@@ -52,13 +55,20 @@ export function assertNoLeaks(scratch: string): void {
   const ownGroup = pgidOf(process.pid);
   for (const { pid } of leaks) {
     const pgid = pgidOf(pid);
-    try {
-      process.kill(Number.isInteger(pgid) && pgid > 1 && pgid !== ownGroup ? -pgid : pid, "SIGKILL");
-    } catch {
-      // already gone
-    }
+    killQuietly(Number.isInteger(pgid) && pgid > 1 && pgid !== ownGroup ? -pgid : pid);
   }
-  if (leaks.length) throw new Error(`left ${leaks.length} listener(s) behind: ${leaks.map((l) => `pid ${l.pid} on :${l.port} (cwd ${l.cwd})`).join(", ")}`);
+  Effect.runSync(Effect.gen(function* () {
+    if (leaks.length) return yield* new LeakError({ message: `left ${leaks.length} listener(s) behind: ${leaks.map((l) => `pid ${l.pid} on :${l.port} (cwd ${l.cwd})`).join(", ")}` });
+  }));
+}
+
+/** SIGKILL to `pid` (a negative pid: its group); one that is already gone is fine. */
+function killQuietly(pid: number): void {
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch {
+    // already gone
+  }
 }
 
 /** Every out dir under `scratch` (depth <= 4) that holds run records (`<out>/runs/*.json`). */
@@ -88,7 +98,6 @@ export function recordDirs(scratch: string, depth = 4): string[] {
   return found;
 }
 
-// TODO(port:A-FN): finishScratch: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * The afterAll step before a test file removes its scratch dir: stop this process's live apps, clean up
  * the run records under the scratch dir (crashed child tools), then assertNoLeaks. Returns cleanupRuns'

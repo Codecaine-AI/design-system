@@ -90,6 +90,11 @@ import type { TailwindTarget } from "./lib/codemod/size-role.ts";
 import { DESIGN_SYSTEM_ROOT, loadRegistry, type AppEntry, workspaceRoot } from "./lib/registry.ts";
 import { safeAppId } from "./lib/safe-paths.ts";
 import { SYSTEM_BIN, SYSTEM_PATH } from "./lib/system-bin.ts";
+import { Effect, Data } from "effect";
+import { envSetting } from "./lib/env";
+
+/** A failure of codemod-literals.ts: the message names what went wrong. */
+class CodemodLiteralsError extends Data.TaggedError("CodemodLiteralsError")<{ readonly message: string }> {}
 
 const USAGE = `Usage:
   bun run codemod:literals --app <id> [--root <dir>] [--out-dir <dir>] propose [options]
@@ -116,7 +121,7 @@ apply options:
   its rows: run propose again.
 `;
 
-// TODO(port:S-STRUCT) Args stays a TypeScript type: it uses the imported type Theme.
+// Args stays a TypeScript type: it uses the imported type Theme.
 interface Args {
   command: "propose" | "apply" | null;
   app: string | null;
@@ -133,53 +138,54 @@ interface Args {
 }
 
 export function parseArgs(argv: string[]): Args {
-  const a: Args = { command: null, app: null, root: null, outDir: null, paths: [], exclude: [], all: false, table: null, dryRun: false };
-  const need = (i: number, flag: string) => {
-    const v = argv[i + 1];
-    if (v === undefined || v.startsWith("--")) throw new Error(`${flag} needs a value`);
-    return v;
-  };
-  for (let i = 0; i < argv.length; i++) {
-    const x = argv[i];
-    switch (x) {
-      case "propose":
-      case "apply":
-        a.command = x;
-        break;
-      case "--app": a.app = need(i++, x); break;
-      case "--root": a.root = resolve(need(i++, x)); break;
-      case "--out-dir": a.outDir = resolve(need(i++, x)); break;
-      case "--paths": a.paths.push(...need(i++, x).split(",").filter(Boolean)); break;
-      case "--exclude": a.exclude.push(need(i++, x)); break;
-      case "--ext": a.ext = need(i++, x); break;
-      case "--theme": {
-        const t = need(i++, x);
-        if (t !== "light" && t !== "dark") throw new Error("--theme is light or dark");
-        a.theme = t;
-        break;
+  return Effect.runSync(Effect.gen(function* () {
+    const a: Args = { command: null, app: null, root: null, outDir: null, paths: [], exclude: [], all: false, table: null, dryRun: false };
+    const need = (i: number, flag: string): Effect.Effect<string, CodemodLiteralsError> => {
+      const v = argv[i + 1];
+      return v === undefined || v.startsWith("--") ? Effect.fail(new CodemodLiteralsError({ message: `${flag} needs a value` })) : Effect.succeed(v);
+    };
+    for (let i = 0; i < argv.length; i++) {
+      const x = argv[i];
+      switch (x) {
+        case "propose":
+        case "apply":
+          a.command = x;
+          break;
+        case "--app": a.app = yield* need(i++, x); break;
+        case "--root": a.root = resolve(yield* need(i++, x)); break;
+        case "--out-dir": a.outDir = resolve(yield* need(i++, x)); break;
+        case "--paths": a.paths.push(...(yield* need(i++, x)).split(",").filter(Boolean)); break;
+        case "--exclude": a.exclude.push(yield* need(i++, x)); break;
+        case "--ext": a.ext = yield* need(i++, x); break;
+        case "--theme": {
+          const t = yield* need(i++, x);
+          if (t !== "light" && t !== "dark") return yield* new CodemodLiteralsError({ message: "--theme is light or dark" });
+          a.theme = t;
+          break;
+        }
+        case "--all": a.all = true; break;
+        case "--tailwind": {
+          const t = yield* need(i++, x);
+          if (t !== "v3" && t !== "v4" && t !== "uno") return yield* new CodemodLiteralsError({ message: "--tailwind is v3, v4 or uno" });
+          a.tailwind = t;
+          break;
+        }
+        case "--table": a.table = resolve(yield* need(i++, x)); break;
+        case "--dry-run": a.dryRun = true; break;
+        case "-h":
+        case "--help":
+          process.stdout.write(USAGE);
+          process.exit(0);
+        default:
+          return yield* new CodemodLiteralsError({ message: `unknown argument ${x}` });
       }
-      case "--all": a.all = true; break;
-      case "--tailwind": {
-        const t = need(i++, x);
-        if (t !== "v3" && t !== "v4" && t !== "uno") throw new Error("--tailwind is v3, v4 or uno");
-        a.tailwind = t;
-        break;
-      }
-      case "--table": a.table = resolve(need(i++, x)); break;
-      case "--dry-run": a.dryRun = true; break;
-      case "-h":
-      case "--help":
-        process.stdout.write(USAGE);
-        process.exit(0);
-      default:
-        throw new Error(`unknown argument ${x}`);
     }
-  }
-  if (!a.command) throw new Error("give a command: propose or apply");
-  if (a.command === "propose" && !a.app) throw new Error("propose needs --app <id>");
-  if (a.app) safeAppId(a.app);
-  if (a.command === "apply" && !a.table) throw new Error("apply needs --table <path>");
-  return a;
+    if (!a.command) return yield* new CodemodLiteralsError({ message: "give a command: propose or apply" });
+    if (a.command === "propose" && !a.app) return yield* new CodemodLiteralsError({ message: "propose needs --app <id>" });
+    if (a.app) safeAppId(a.app);
+    if (a.command === "apply" && !a.table) return yield* new CodemodLiteralsError({ message: "apply needs --table <path>" });
+    return a;
+  }));
 }
 
 export function designSystemCommit(): string | null {
@@ -201,58 +207,62 @@ export function classTarget(app: AppEntry | null): { tailwind: TailwindTarget; f
 }
 
 function runPropose(args: Args): void {
-  const root = args.root ?? workspaceRoot();
-  const app = loadRegistry().apps.find((x) => x.id === args.app) ?? null;
-  if (!app && !args.paths.length) throw new Error(`apps.json has no app "${args.app}": pass --paths for an app not in the registry yet`);
-  const input: ScanInput = {
-    root,
-    paths: args.paths.length ? args.paths : app!.scan.paths,
-    exclude: [...(args.paths.length ? [] : (app?.scan.exclude ?? [])), ...args.exclude],
-    ext: args.ext ?? (args.paths.length ? undefined : app?.scan.ext),
-  };
-  const defaultTheme: Theme = args.theme ?? (app?.theme.rule === "dark-first" ? "dark" : "light");
-  const target = args.tailwind ? { tailwind: args.tailwind, from: "--tailwind" } : classTarget(app);
-  const tailwind = target.tailwind;
-  const categories = args.all ? ALL_CATEGORIES : DEFAULT_CATEGORIES;
-  const outDir = args.outDir ?? process.env.DS_RUN ?? join(tmpdir(), "ds-rollout");
-  const dir = tableDir(outDir, args.app!);
-  const { rows, dropped, files } = propose(loadTokens(), input, { appId: args.app!, defaultTheme, categories: new Set(categories), tailwind });
-  const table: Table = {
-    tool: "codemod-literals",
-    version: 1,
-    app: args.app!,
-    root,
-    createdAt: new Date().toISOString(),
-    designSystem: { root: DESIGN_SYSTEM_ROOT, commit: designSystemCommit() },
-    scan: { paths: input.paths, exclude: input.exclude, ...(input.ext ? { ext: input.ext } : {}), categories },
-    tailwind,
-    dropped,
-    summary: summarize(rows),
-    files,
-    rows,
-  };
-  const { json, md } = writeTable(dir, table);
-  const s = table.summary;
-  const left = droppedText(dropped);
-  process.stdout.write(
-    `${args.app}: ${s.rows} rows, ${s.role} by role, ${s.nearest} by nearest color, ${s.unmapped} unmapped, ${s.handEdit} need a hand edit\n` +
-      `classes target ${tailwind === "uno" ? "UnoCSS (no class rewrites)" : tailwind === "none" ? "Tailwind v4 (the app has no Tailwind build)" : `Tailwind ${tailwind}`} (${target.from})\n` +
-      (left ? `left out (soft categories; --all adds them): ${left}\n` : "") +
-      `review: ${md}\napprove in: ${json}\n`,
-  );
+  return Effect.runSync(Effect.gen(function* () {
+    const root = args.root ?? workspaceRoot();
+    const app = loadRegistry().apps.find((x) => x.id === args.app) ?? null;
+    if (!app && !args.paths.length) return yield* new CodemodLiteralsError({ message: `apps.json has no app "${args.app}": pass --paths for an app not in the registry yet` });
+    const input: ScanInput = {
+      root,
+      paths: args.paths.length ? args.paths : app!.scan.paths,
+      exclude: [...(args.paths.length ? [] : (app?.scan.exclude ?? [])), ...args.exclude],
+      ext: args.ext ?? (args.paths.length ? undefined : app?.scan.ext),
+    };
+    const defaultTheme: Theme = args.theme ?? (app?.theme.rule === "dark-first" ? "dark" : "light");
+    const target = args.tailwind ? { tailwind: args.tailwind, from: "--tailwind" } : classTarget(app);
+    const tailwind = target.tailwind;
+    const categories = args.all ? ALL_CATEGORIES : DEFAULT_CATEGORIES;
+    const outDir = args.outDir ?? envSetting("DS_RUN") ?? join(tmpdir(), "ds-rollout");
+    const dir = tableDir(outDir, args.app!);
+    const { rows, dropped, files } = propose(loadTokens(), input, { appId: args.app!, defaultTheme, categories: new Set(categories), tailwind });
+    const table: Table = {
+      tool: "codemod-literals",
+      version: 1,
+      app: args.app!,
+      root,
+      createdAt: new Date().toISOString(),
+      designSystem: { root: DESIGN_SYSTEM_ROOT, commit: designSystemCommit() },
+      scan: { paths: input.paths, exclude: input.exclude, ...(input.ext ? { ext: input.ext } : {}), categories },
+      tailwind,
+      dropped,
+      summary: summarize(rows),
+      files,
+      rows,
+    };
+    const { json, md } = writeTable(dir, table);
+    const s = table.summary;
+    const left = droppedText(dropped);
+    process.stdout.write(
+      `${args.app}: ${s.rows} rows, ${s.role} by role, ${s.nearest} by nearest color, ${s.unmapped} unmapped, ${s.handEdit} need a hand edit\n` +
+        `classes target ${tailwind === "uno" ? "UnoCSS (no class rewrites)" : tailwind === "none" ? "Tailwind v4 (the app has no Tailwind build)" : `Tailwind ${tailwind}`} (${target.from})\n` +
+        (left ? `left out (soft categories; --all adds them): ${left}\n` : "") +
+        `review: ${md}\napprove in: ${json}\n`,
+    );
+  }));
 }
 
 function runApply(args: Args): number {
-  const table = readTable(args.table!);
-  if (args.app && args.app !== table.app) throw new Error(`--app ${args.app} does not match the table's app ${table.app}`);
-  const root = applyRoot(args.root ?? table.root, args.root !== null);
-  const r = applyTable(table, root, { dryRun: args.dryRun });
-  const verb = args.dryRun ? "would apply" : "applied";
-  process.stdout.write(`${table.app}: ${verb} ${r.applied.length} rows in ${r.files.length} files under ${root}; ${r.unapproved} rows not approved\n`);
-  for (const f of r.files) process.stdout.write(`  changed ${f}\n`);
-  for (const f of r.staleFiles) process.stdout.write(`  stale ${f.file}: ${f.reason} (${f.rows} approved rows skipped)\n`);
-  for (const { row, reason } of r.skipped) process.stdout.write(`  skipped #${row.id} ${row.file}:${row.line} ${JSON.stringify(row.literal)}: ${reason}\n`);
-  return r.skipped.length ? 1 : 0;
+  return Effect.runSync(Effect.gen(function* () {
+    const table = readTable(args.table!);
+    if (args.app && args.app !== table.app) return yield* new CodemodLiteralsError({ message: `--app ${args.app} does not match the table's app ${table.app}` });
+    const root = applyRoot(args.root ?? table.root, args.root !== null);
+    const r = applyTable(table, root, { dryRun: args.dryRun });
+    const verb = args.dryRun ? "would apply" : "applied";
+    process.stdout.write(`${table.app}: ${verb} ${r.applied.length} rows in ${r.files.length} files under ${root}; ${r.unapproved} rows not approved\n`);
+    for (const f of r.files) process.stdout.write(`  changed ${f}\n`);
+    for (const f of r.staleFiles) process.stdout.write(`  stale ${f.file}: ${f.reason} (${f.rows} approved rows skipped)\n`);
+    for (const { row, reason } of r.skipped) process.stdout.write(`  skipped #${row.id} ${row.file}:${row.line} ${JSON.stringify(row.literal)}: ${reason}\n`);
+    return r.skipped.length ? 1 : 0;
+  }));
 }
 
 function main(): void {

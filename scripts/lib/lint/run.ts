@@ -26,6 +26,7 @@ import type { AppContext, AppResult, Check, CheckResult, LintReport, PassNumber 
 import { CHECK_ORDER, PACKAGE_NAME, PASS_OF } from "./types";
 import { checkWiring } from "./wiring";
 import { clearCaches, collectSources, findPackageDir, isInside, realpathOrNull, runLiteralScan, scanSetup, toPosix, type LiteralScan, type SourceFile } from "./workspace";
+import { Data, Effect } from "effect";
 
 const CHECKS: Record<CheckId, Check> = {
   resolution: checkResolution,
@@ -36,7 +37,7 @@ const CHECKS: Record<CheckId, Check> = {
   structure: checkStructure,
 };
 
-// TODO(port:S-STRUCT) LintOptions stays a TypeScript type: it uses the imported type Registry.
+// LintOptions stays a TypeScript type: it uses the imported type Registry.
 interface LintOptions {
   /** The workspace tree to check. */
   root: string;
@@ -60,6 +61,9 @@ function lazy<T>(make: () => T): () => T {
     return value;
   };
 }
+
+/** A lint run that cannot start: an app id apps.json does not list. */
+class LintRunError extends Data.TaggedError("LintRunError")<{ readonly message: string }> {}
 
 /** Real path of the design-system package an app root resolves; null when none. */
 function designSystemOf(appRoot: string): string | null {
@@ -134,16 +138,18 @@ function lintApp(app: AppEntry, opts: Omit<LintOptions, "registry" | "apps">): A
   return { id: app.id, ok: checks.every((c) => c.status !== "fail"), checks, literals: { hard, floor: app.literalFloor } };
 }
 
+/** The apps.json entry `id`, or a LintRunError. */
+const registryApp = (registry: LintOptions["registry"], id: string) => {
+  const app = registry.apps.find((a) => a.id === id);
+  return app ? Effect.succeed(app) : Effect.fail(new LintRunError({ message: `apps.json: no app "${id}"` }));
+};
+
 export function lintApps(opts: LintOptions): LintReport {
   clearCaches();
   clearModuleCaches();
   clearPresetThemeKeyCache();
   const ids = opts.apps.length ? opts.apps : opts.registry.apps.map((a) => a.id);
-  const apps = ids.map((id) => {
-    const app = opts.registry.apps.find((a) => a.id === id);
-    if (!app) throw new Error(`apps.json: no app "${id}"`);
-    return lintApp(app, opts);
-  });
+  const apps = ids.map((id) => lintApp(Effect.runSync(registryApp(opts.registry, id)), opts));
   return {
     root: opts.root,
     pass: opts.pass,

@@ -32,7 +32,10 @@ import { DESIGN_SYSTEM_ROOT, loadRegistry, REGISTRY_PATH, workspaceRoot } from "
 import { toolOutputDir } from "./lib/output-dir.ts";
 import { safeChildPath } from "./lib/safe-paths.ts";
 import { SYSTEM_BIN, SYSTEM_PATH } from "./lib/system-bin.ts";
-import { Schema } from "effect"
+import { Schema, Effect, Data } from "effect"
+
+/** A failure of progress.ts: the message names what went wrong. */
+class ProgressError extends Data.TaggedError("ProgressError")<{ readonly message: string }> {}
 
 const USAGE =
   "usage: bun run progress [--root <dir>] [--out-dir <dir>] [--lint-json <file>] [--baseline-lint <file>] [--state <file>] [--registry <file>]";
@@ -57,54 +60,58 @@ const FLAGS = {
 } as const;
 
 export function parseArgs(argv: string[], env: Record<string, string | undefined> = process.env): ProgressOptions {
-  const given: Partial<Record<(typeof FLAGS)[keyof typeof FLAGS], string>> = {};
-  for (let i = 0; i < argv.length; i++) {
-    const flag = argv[i] as keyof typeof FLAGS;
-    const key = FLAGS[flag];
-    if (!key) throw new Error(`unknown argument "${argv[i]}"\n${USAGE}`);
-    const value = argv[++i];
-    if (value === undefined || value.startsWith("--")) throw new Error(`${flag} needs a value\n${USAGE}`);
-    given[key] = resolve(value);
-  }
-  const root = given.root ?? workspaceRoot();
-  return {
-    root,
-    outDir: given.outDir ?? (env.DS_RUN ? resolve(env.DS_RUN) : join(tmpdir(), "ds-rollout")),
-    lintJson: given.lintJson ?? null,
-    baselineLint: given.baselineLint ?? null,
-    state: given.state ?? (env.DS_RUN ? join(resolve(env.DS_RUN), "STATE.md") : join(root, "rollout", "STATE.md")),
-    registry: given.registry ?? REGISTRY_PATH,
-  };
+  return Effect.runSync(Effect.gen(function* () {
+    const given: Partial<Record<(typeof FLAGS)[keyof typeof FLAGS], string>> = {};
+    for (let i = 0; i < argv.length; i++) {
+      const flag = argv[i] as keyof typeof FLAGS;
+      const key = FLAGS[flag];
+      if (!key) return yield* new ProgressError({ message: `unknown argument "${argv[i]}"\n${USAGE}` });
+      const value = argv[++i];
+      if (value === undefined || value.startsWith("--")) return yield* new ProgressError({ message: `${flag} needs a value\n${USAGE}` });
+      given[key] = resolve(value);
+    }
+    const root = given.root ?? workspaceRoot();
+    return {
+      root,
+      outDir: given.outDir ?? (env.DS_RUN ? resolve(env.DS_RUN) : join(tmpdir(), "ds-rollout")),
+      lintJson: given.lintJson ?? null,
+      baselineLint: given.baselineLint ?? null,
+      state: given.state ?? (env.DS_RUN ? join(resolve(env.DS_RUN), "STATE.md") : join(root, "rollout", "STATE.md")),
+      registry: given.registry ?? REGISTRY_PATH,
+    };
+  }));
 }
 
 /** Reads every input, writes progress.html and progress.md, and returns the model and the written paths. */
 export function runProgress(opts: ProgressOptions): { model: ProgressModel; html: string; md: string } {
-  if (!existsSync(opts.state)) throw new Error(`no ledger: ${opts.state} does not exist (pass --state <file>)`);
-  const outDir = toolOutputDir(opts.outDir, { root: opts.root, label: "--out-dir" });
-  // The system git by absolute path, with a system-only PATH: never a binary planted in PATH.
-  const head = spawnSync(SYSTEM_BIN.git, ["-C", DESIGN_SYSTEM_ROOT, "rev-parse", "HEAD"], { encoding: "utf8", env: { ...process.env, PATH: SYSTEM_PATH } });
-  const build = { root: opts.root, commit: head.status === 0 ? head.stdout.trim() : null, tokensCssSha256: fileSha256(join(DESIGN_SYSTEM_ROOT, "dist/css/tokens.css")) };
-  const lintRead = checkLintReport(opts.lintJson ? readLintFile(opts.lintJson) : runLinter(DESIGN_SYSTEM_ROOT, opts.root, { registry: opts.registry }), build);
-  // The baseline was taken before the apps moved, so only its root must match.
-  const baselineRead = opts.baselineLint ? checkLintReport(readLintFile(opts.baselineLint), { ...build, commit: null, tokensCssSha256: null, label: "the lint baseline" }) : null;
-  const model = buildProgress({
-    registry: loadRegistry(opts.registry),
-    registryPath: opts.registry,
-    ledger: parseLedger(readFileSync(opts.state, "utf8")),
-    ledgerPath: opts.state,
-    lint: lintRead.source,
-    lintBaseline: baselineRead?.source ?? null,
-    root: opts.root,
-  });
-  model.notes.push(...lintRead.notes, ...(baselineRead?.notes ?? []));
-  const tokensCss = readFileSync(join(DESIGN_SYSTEM_ROOT, "dist", "css", "tokens.css"), "utf8");
-  mkdirSync(outDir, { recursive: true });
-  const base = { base: outDir, root: opts.root, label: "--out-dir" };
-  const html = safeChildPath(base, "progress.html");
-  const md = safeChildPath(base, "progress.md");
-  writeFileSync(html, renderHtml(model, tokensCss));
-  writeFileSync(md, renderMarkdown(model));
-  return { model, html, md };
+  return Effect.runSync(Effect.gen(function* () {
+    if (!existsSync(opts.state)) return yield* new ProgressError({ message: `no ledger: ${opts.state} does not exist (pass --state <file>)` });
+    const outDir = toolOutputDir(opts.outDir, { root: opts.root, label: "--out-dir" });
+    // The system git by absolute path, with a system-only PATH: never a binary planted in PATH.
+    const head = spawnSync(SYSTEM_BIN.git, ["-C", DESIGN_SYSTEM_ROOT, "rev-parse", "HEAD"], { encoding: "utf8", env: { ...process.env, PATH: SYSTEM_PATH } });
+    const build = { root: opts.root, commit: head.status === 0 ? head.stdout.trim() : null, tokensCssSha256: fileSha256(join(DESIGN_SYSTEM_ROOT, "dist/css/tokens.css")) };
+    const lintRead = checkLintReport(opts.lintJson ? readLintFile(opts.lintJson) : runLinter(DESIGN_SYSTEM_ROOT, opts.root, { registry: opts.registry }), build);
+    // The baseline was taken before the apps moved, so only its root must match.
+    const baselineRead = opts.baselineLint ? checkLintReport(readLintFile(opts.baselineLint), { ...build, commit: null, tokensCssSha256: null, label: "the lint baseline" }) : null;
+    const model = buildProgress({
+      registry: loadRegistry(opts.registry),
+      registryPath: opts.registry,
+      ledger: parseLedger(readFileSync(opts.state, "utf8")),
+      ledgerPath: opts.state,
+      lint: lintRead.source,
+      lintBaseline: baselineRead?.source ?? null,
+      root: opts.root,
+    });
+    model.notes.push(...lintRead.notes, ...(baselineRead?.notes ?? []));
+    const tokensCss = readFileSync(join(DESIGN_SYSTEM_ROOT, "dist", "css", "tokens.css"), "utf8");
+    mkdirSync(outDir, { recursive: true });
+    const base = { base: outDir, root: opts.root, label: "--out-dir" };
+    const html = safeChildPath(base, "progress.html");
+    const md = safeChildPath(base, "progress.md");
+    writeFileSync(html, renderHtml(model, tokensCss));
+    writeFileSync(md, renderMarkdown(model));
+    return { model, html, md };
+  }));
 }
 
 if (import.meta.main) {

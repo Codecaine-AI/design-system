@@ -26,7 +26,7 @@ export const REAL_TOKENS_CSS = join(PKG, "dist/css/tokens.css");
 const REQUIRED = { required: true } as const;
 const NEVER_RUN = { required: false, reason: "fixture app: never started" } as const;
 
-// TODO(port:S-STRUCT) EntryInput stays a TypeScript type: it intersects `Omit<Partial<AppEntry>, "checks">`, which is not a struct of this file.
+// EntryInput stays a TypeScript type: it intersects `Omit<Partial<AppEntry>, "checks">`, which is not a struct of this file.
 type EntryInput = Omit<Partial<AppEntry>, "checks"> & {
   id: string;
   root: string;

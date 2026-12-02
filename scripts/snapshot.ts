@@ -57,6 +57,9 @@ import {
 import { GitPinError, pinFor, pinnedGit, pinRepos } from "./lib/git";
 import { treeState } from "./lib/provenance";
 import { propagateBlocker } from "./lib/verify/propagate";
+import { Effect } from "effect";
+import { thrown } from "./lib/thrown";
+import { envSetting } from "./lib/env";
 
 function flag(name: string): string | undefined {
   const index = process.argv.indexOf(name);
@@ -104,7 +107,7 @@ if (only) {
 const routes: RouteSpec[] = (app.routes ?? []).filter((route) => !only || only.includes(route.id));
 if (routes.length === 0) fail(`${app.id}: no routes selected${only ? ` (--only ${only.join(",")})` : ""}`);
 
-const blocker = propagateBlocker({ outDirs: [outDir, process.env.DS_RUN], dsDirs: [designSystemIn(root), DESIGN_SYSTEM_ROOT] });
+const blocker = propagateBlocker({ outDirs: [outDir, envSetting("DS_RUN")], dsDirs: [designSystemIn(root), DESIGN_SYSTEM_ROOT] });
 if (blocker) fail(`refusing to capture: ${blocker}`);
 
 // Every shot the registry asks for, whatever --only selects. snapshot:diff --exact judges against the
@@ -157,16 +160,23 @@ orFail(() =>
  * is refused (GitPinChanged): its output never reaches the manifest, and the capture fails.
  */
 function git(repo: string, args: string[]): string {
-  try {
-    const pin = pinFor(repo, { optional: true });
-    if (!pin) return "ERROR: not a git checkout";
-    const result = pinnedGit(pin, args);
-    return result.status === 0 ? result.stdout.trimEnd() : `ERROR: ${(result.error?.message ?? result.stderr).trim()}`;
-  } catch (error) {
-    if (!(error instanceof GitPinError)) throw error;
-    pinChanged ??= error.message;
-    return `ERROR: ${error.message}`;
-  }
+  const read = Effect.try({
+    try: () => {
+      const pin = pinFor(repo, { optional: true });
+      if (!pin) return "ERROR: not a git checkout";
+      const result = pinnedGit(pin, args);
+      return result.status === 0 ? result.stdout.trimEnd() : `ERROR: ${(result.error?.message ?? result.stderr).trim()}`;
+    },
+    catch: thrown,
+  }).pipe(
+    // A changed pin fails the set (pinChanged); any other failure stays a defect, as thrown.
+    Effect.catch(({ cause: error }) => {
+      if (!(error instanceof GitPinError)) return Effect.die(error);
+      pinChanged ??= error.message;
+      return Effect.succeed(`ERROR: ${error.message}`);
+    }),
+  );
+  return Effect.runSync(read);
 }
 function repoState(path: string) {
   return { path, head: git(path, ["rev-parse", "HEAD"]), status: git(path, ["status", "--porcelain"]).split("\n").filter(Boolean) };
@@ -184,13 +194,14 @@ let pinChanged: string | undefined;
 
 /** The trees a shot was captured from, read right after the shot (scripts/lib/provenance.ts). */
 function provenanceNow(): ShotProvenance {
-  try {
-    return { ...treeState(root, app, provenanceWarnings), capturedAt: new Date().toISOString() };
-  } catch (error) {
-    if (!(error instanceof GitPinError)) throw error;
-    pinChanged ??= error.message;
-    throw error;
-  }
+  const read = Effect.try({ try: () => ({ ...treeState(root, app, provenanceWarnings), capturedAt: new Date().toISOString() }), catch: thrown }).pipe(
+    Effect.tapError(({ cause: error }) => Effect.sync(() => {
+      if (error instanceof GitPinError) pinChanged ??= error.message;
+    })),
+    // The capture fails with the original error: a changed pin or anything else.
+    Effect.catch(({ cause }) => Effect.die(cause)),
+  );
+  return Effect.runSync(read);
 }
 
 let running: RunningApp | undefined;

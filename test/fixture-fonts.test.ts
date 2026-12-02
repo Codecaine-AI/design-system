@@ -43,13 +43,11 @@ describe("docs-mcp home fixture (decision 30)", () => {
   let server: ReturnType<typeof Bun.spawn> | undefined;
   const get = (path: string) => fetch(`http://127.0.0.1:${port}${path}`);
 
-  // TODO(port:A-CALLBACK): afterAll callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   afterAll(async () => {
     server?.kill("SIGTERM");
     await server?.exited;
   });
 
-  // TODO(port:A-CALLBACK): test callback: it awaits inside the operand of another await
   test("serves the page exactly as rendered (no font, link or style added) and the resolved package at /@codecaine-ai/design-system/<package path>", async () => {
     const root = join(tmp, "workspace");
     const docsMcp = join(root, "codecaine/core/docs-system/packages/docs-mcp");

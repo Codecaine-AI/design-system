@@ -21,13 +21,16 @@ import { runScore } from "./run";
 import { decodePng } from "../lib/png";
 import { refoldRun, type RuleVerdict } from "./judge";
 import type { AppConfig, CheckStatus, Finding, PageSpec, ThemeSpec } from "./types";
-import { Schema } from "effect"
+import { Schema, Effect, Data } from "effect"
+
+/** A failure of fixture.ts: the message names what went wrong. */
+class FixtureError extends Data.TaggedError("FixtureError")<{ readonly message: string }> {}
 
 export const Variant = Schema.Literals(["good", "bad"])
 export type Variant = typeof Variant.Type
 export const VARIANTS: Variant[] = ["good", "bad"];
 
-// TODO(port:S-STRUCT) FixtureSpec stays a TypeScript type: it uses the generic type `Pick<PageSpec, "waitFor" | "waitForTimeoutMs" | "actions" | "settleMs" | "shiftWatch">`.
+// FixtureSpec stays a TypeScript type: it uses the generic type `Pick<PageSpec, "waitFor" | "waitForTimeoutMs" | "actions" | "settleMs" | "shiftWatch">`.
 export interface FixtureSpec {
   /** Themes to run (default ["light"]). "dark" needs the page to load ../theme.js. */
   themes?: Array<"light" | "dark">;
@@ -41,7 +44,7 @@ export interface FixtureSpec {
   judge?: { verdicts: Record<Variant, Record<string, RuleVerdict>> };
 }
 
-// TODO(port:S-STRUCT) FixtureResult stays a TypeScript type: it uses the imported type CheckStatus.
+// FixtureResult stays a TypeScript type: it uses the imported type CheckStatus.
 export interface FixtureResult {
   check: string;
   variant: Variant;
@@ -75,9 +78,11 @@ export function fixtureIds(designSystem: string): string[] {
 
 /** What the bad page must get: "warn" for a check whose rule never fails (its rule text has no "fail"), else "fail". */
 export function expectedBad(checkId: string): "fail" | "warn" {
-  const check = CHECKS.find((c) => c.id === checkId);
-  if (!check) throw new Error(`unknown check id ${checkId}`);
-  return /fail/i.test(check.rule) ? "fail" : "warn";
+  return Effect.runSync(Effect.gen(function* () {
+    const check = CHECKS.find((c) => c.id === checkId);
+    if (!check) return yield* new FixtureError({ message: `unknown check id ${checkId}` });
+    return /fail/i.test(check.rule) ? "fail" : "warn";
+  }));
 }
 
 /** Serves the fixtures and the CSS they load, read-only, on a free loopback port. */
@@ -109,13 +114,16 @@ export const FixtureRunOptions = Schema.Struct({
 })
 export type FixtureRunOptions = typeof FixtureRunOptions.Type
 
-// TODO(port:A-FN): runFixture: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+// runFixture stays async: it drives the fixture pages through Playwright's Promise API.
 /** Runs `checkId` on its fixture pages: one runScore per variant for a static check, else one run with both pages. */
 export async function runFixture(checkId: string, opts: FixtureRunOptions): Promise<Record<Variant, FixtureResult | null>> {
-  const check = CHECKS.find((c) => c.id === checkId);
-  if (!check) throw new Error(`unknown check id ${checkId} (checks: ${CHECKS.map((c) => c.id).join(", ")})`);
-  const dir = join(fixturesRoot(opts.designSystem), checkId);
-  if (!existsSync(dir)) throw new Error(`no fixture folder ${dir}`);
+  const { check, dir } = Effect.runSync(Effect.gen(function* () {
+    const check = CHECKS.find((c) => c.id === checkId);
+    if (!check) return yield* new FixtureError({ message: `unknown check id ${checkId} (checks: ${CHECKS.map((c) => c.id).join(", ")})` });
+    const dir = join(fixturesRoot(opts.designSystem), checkId);
+    if (!existsSync(dir)) return yield* new FixtureError({ message: `no fixture folder ${dir}` });
+    return { check, dir };
+  }));
   const spec: FixtureSpec = existsSync(join(dir, "fixture.json")) ? JSON.parse(readFileSync(join(dir, "fixture.json"), "utf8")) : {};
   const variants = (opts.variants ?? VARIANTS).filter((v) => existsSync(join(dir, `${v}.html`)));
   const themes = Object.fromEntries((spec.themes ?? ["light"]).map((t) => [t, THEMES[t]]));

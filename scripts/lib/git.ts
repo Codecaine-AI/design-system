@@ -40,7 +40,7 @@ import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 
 import { canonicalPath, safeTempBase } from "./safe-paths";
 import { SYSTEM_BIN, SYSTEM_PATH } from "./system-bin";
-import { Schema } from "effect"
+import { Data, Effect, Schema } from "effect"
 
 /**
  * The config every call overrides: nothing a repository sets may run a command or touch the index, and
@@ -74,13 +74,12 @@ export const EMPTY_TREE = {
 
 export type ObjectFormat = keyof typeof EMPTY_TREE;
 
-export class GitPinError extends Error {
-  override name = "GitPinError";
-}
+/** A repository with no pin, or one git may not run in. */
+export class GitPinError extends Data.TaggedError("GitPinError")<{ readonly message: string }> {}
 
-/** A pinned repository's `.git` entry, config or attributes changed since the pin was recorded. */
+/** A pinned repository's `.git` entry, config or attributes changed since the pin was recorded. A GitPinError too. */
 export class GitPinChanged extends GitPinError {
-  override name = "GitPinChanged";
+  override readonly name = "GitPinChanged";
 }
 
 let home: string | undefined;
@@ -118,7 +117,7 @@ export function gitEnv(): Record<string, string> {
   };
 }
 
-// TODO(port:S-STRUCT) GitRun stays a TypeScript type: it uses the type Error, which has no Schema here.
+// GitRun stays a TypeScript type: it uses the type Error, which has no Schema here.
 export interface GitRun {
   status: number | null;
   stdout: string;
@@ -126,7 +125,7 @@ export interface GitRun {
   error?: Error;
 }
 
-// TODO(port:S-STRUCT) GitRunBytes stays a TypeScript type: it uses the type Buffer, which has no Schema here.
+// GitRunBytes stays a TypeScript type: it uses the type Buffer, which has no Schema here.
 export interface GitRunBytes {
   status: number | null;
   stdout: Buffer;
@@ -140,7 +139,7 @@ const RunOptions = Schema.Struct({
 })
 type RunOptions = typeof RunOptions.Type
 
-// TODO(port:S-STRUCT) SpawnOptions stays a TypeScript type: it uses ObjectFormat, which stays a TypeScript type.
+// SpawnOptions stays a TypeScript type: it uses ObjectFormat, which stays a TypeScript type.
 interface SpawnOptions extends RunOptions {
   /** The repository's object format (its empty tree is the attribute source). Default sha1: calls before a repository is known read no attributes. */
   format?: ObjectFormat;
@@ -158,7 +157,7 @@ function spawnGit(cwd: string, args: readonly string[], opts: SpawnOptions & { b
   });
 }
 
-// TODO(port:S-STRUCT) RepoPaths stays a TypeScript type: it uses ObjectFormat, which stays a TypeScript type.
+// RepoPaths stays a TypeScript type: it uses ObjectFormat, which stays a TypeScript type.
 export interface RepoPaths {
   /** The work tree (canonical). */
   workTree: string;
@@ -240,13 +239,15 @@ export function gitDirProblem(workTree: string, dir: string): string | null {
 
 /** Throws GitPinError when git may not use the git dir or common dir of `paths` (gitDirProblem). */
 function refuseUnsafeGitDirs(paths: Pick<RepoPaths, "workTree" | "gitDir" | "commonDir">): void {
-  for (const [what, dir] of [
-    ["git dir", paths.gitDir],
-    ["common dir", paths.commonDir],
-  ] as const) {
-    const problem = gitDirProblem(paths.workTree, dir);
-    if (problem) throw new GitPinError(`${paths.workTree}: refusing its ${what} ${dir}: ${problem}`);
-  }
+  return Effect.runSync(Effect.gen(function* () {
+    for (const [what, dir] of [
+      ["git dir", paths.gitDir],
+      ["common dir", paths.commonDir],
+    ] as const) {
+      const problem = gitDirProblem(paths.workTree, dir);
+      if (problem) return yield* new GitPinError({ message: `${paths.workTree}: refusing its ${what} ${dir}: ${problem}` });
+    }
+  }));
 }
 
 /**
@@ -258,25 +259,27 @@ function refuseUnsafeGitDirs(paths: Pick<RepoPaths, "workTree" | "gitDir" | "com
  * when git cannot read the entry. Call it only before any app starts (pinRepos does).
  */
 export function discoverRepo(dir: string): RepoPaths | null {
-  if (!existsSync(dir)) return null;
-  const start = statSync(dir).isDirectory() ? dir : dirname(dir);
-  const workTree = nearestWorkTree(start);
-  if (!workTree) return null;
-  const [named] = gitDirsOf(workTree);
-  if (!named || !existsSync(named)) return null;
-  const out = spawnGit(workTree, [`--git-dir=${named}`, "rev-parse", "--path-format=absolute", "--show-toplevel", "--absolute-git-dir", "--git-common-dir", "--show-object-format"], {
-    timeout: 30_000,
-  });
-  if (out.status !== 0 || out.error) return null;
-  const [top, gitDir, commonDir, format] = (out.stdout ?? "").trim().split("\n");
-  if (!top || !gitDir || !commonDir || ![top, gitDir, commonDir].every(isAbsolute)) return null;
-  if (format !== "sha1" && format !== "sha256") throw new GitPinError(`${workTree}: unknown object format ${format}`);
-  const paths: RepoPaths = { workTree: canonicalPath(top), gitDir: canonicalPath(gitDir), commonDir: canonicalPath(resolve(workTree, commonDir)), objectFormat: format };
-  if (paths.workTree !== workTree || !inside(canonicalPath(start), paths.workTree))
-    throw new GitPinError(`${workTree}: its git dir ${named} names the work tree ${paths.workTree}, not the checkout its .git entry is in; refusing it`);
-  if (paths.gitDir !== named) throw new GitPinError(`${workTree}: git reads the git dir ${paths.gitDir}, not ${named} that its .git entry names; refusing it`);
-  refuseUnsafeGitDirs(paths);
-  return paths;
+  return Effect.runSync(Effect.gen(function* () {
+    if (!existsSync(dir)) return null;
+    const start = statSync(dir).isDirectory() ? dir : dirname(dir);
+    const workTree = nearestWorkTree(start);
+    if (!workTree) return null;
+    const [named] = gitDirsOf(workTree);
+    if (!named || !existsSync(named)) return null;
+    const out = spawnGit(workTree, [`--git-dir=${named}`, "rev-parse", "--path-format=absolute", "--show-toplevel", "--absolute-git-dir", "--git-common-dir", "--show-object-format"], {
+      timeout: 30_000,
+    });
+    if (out.status !== 0 || out.error) return null;
+    const [top, gitDir, commonDir, format] = (out.stdout ?? "").trim().split("\n");
+    if (!top || !gitDir || !commonDir || ![top, gitDir, commonDir].every(isAbsolute)) return null;
+    if (format !== "sha1" && format !== "sha256") return yield* new GitPinError({ message: `${workTree}: unknown object format ${format}` });
+    const paths: RepoPaths = { workTree: canonicalPath(top), gitDir: canonicalPath(gitDir), commonDir: canonicalPath(resolve(workTree, commonDir)), objectFormat: format };
+    if (paths.workTree !== workTree || !inside(canonicalPath(start), paths.workTree))
+      return yield* new GitPinError({ message: `${workTree}: its git dir ${named} names the work tree ${paths.workTree}, not the checkout its .git entry is in; refusing it` });
+    if (paths.gitDir !== named) return yield* new GitPinError({ message: `${workTree}: git reads the git dir ${paths.gitDir}, not ${named} that its .git entry names; refusing it` });
+    refuseUnsafeGitDirs(paths);
+    return paths;
+  }));
 }
 
 /** What a work tree's `.git` entry is: "dir <dev>:<ino>", "file <its text>", "symlink <target>", "missing" or "other". */
@@ -338,7 +341,7 @@ function configState(paths: Pick<RepoPaths, "gitDir" | "commonDir">): string {
   return hash.digest("hex");
 }
 
-// TODO(port:S-STRUCT) GitPin stays a TypeScript type: it uses RepoPaths, which stays a TypeScript type.
+// GitPin stays a TypeScript type: it uses RepoPaths, which stays a TypeScript type.
 export interface GitPin extends RepoPaths {
   /** gitEntryState(workTree) when the pin was recorded. */
   entry: string;
@@ -361,9 +364,11 @@ export function appsHaveStarted(): boolean {
 
 /** Throws GitPinChanged when the pin's `.git` entry, config or attributes are not what was recorded. */
 export function checkPin(pin: GitPin): void {
-  const entry = gitEntryState(pin.workTree);
-  if (entry !== pin.entry) throw new GitPinChanged(`${pin.workTree}: its .git entry changed since it was recorded (${pin.entry.split("\n")[0]} -> ${entry.split("\n")[0]}); refusing to run git there`);
-  if (configState(pin) !== pin.config) throw new GitPinChanged(`${pin.workTree}: the config or attributes of its git dir ${pin.gitDir} changed since they were recorded; refusing to run git there`);
+  return Effect.runSync(Effect.gen(function* () {
+    const entry = gitEntryState(pin.workTree);
+    if (entry !== pin.entry) return yield* new GitPinChanged({ message: `${pin.workTree}: its .git entry changed since it was recorded (${pin.entry.split("\n")[0]} -> ${entry.split("\n")[0]}); refusing to run git there` });
+    if (configState(pin) !== pin.config) return yield* new GitPinChanged({ message: `${pin.workTree}: the config or attributes of its git dir ${pin.gitDir} changed since they were recorded; refusing to run git there` });
+  }));
 }
 
 /** The nearest dir from `dir` up that has a `.git` entry (no git run: lstat only), or null. */
@@ -397,32 +402,34 @@ export function pinRepos(dirs: readonly string[]): GitPin[] {
  * and its pin is checked. `optional`: null instead of a throw when `dir` is in no checkout.
  */
 export function pinFor(dir: string, opts: { optional?: boolean } = {}): GitPin | null {
-  const near = nearestWorkTree(dir);
-  const known = near ? pins.get(near) : undefined;
-  if (known) {
-    checkPin(known);
-    return known;
-  }
-  if (appsStarted) {
-    if (near === null) {
-      if (opts.optional) return null;
-      throw new GitPinError(`${dir} is in no git checkout`);
+  return Effect.runSync(Effect.gen(function* () {
+    const near = nearestWorkTree(dir);
+    const known = near ? pins.get(near) : undefined;
+    if (known) {
+      checkPin(known);
+      return known;
     }
-    throw new GitPinError(`${near}: its repository was not recorded before the first app started; pin every repository a tool reads before starting apps`);
-  }
-  const paths = discoverRepo(dir);
-  if (!paths) {
-    if (opts.optional) return null;
-    throw new GitPinError(`${dir} is in no git checkout`);
-  }
-  const existing = pins.get(paths.workTree);
-  if (existing) {
-    checkPin(existing);
-    return existing;
-  }
-  const pin: GitPin = { ...paths, entry: gitEntryState(paths.workTree), config: configState(paths) };
-  pins.set(paths.workTree, pin);
-  return pin;
+    if (appsStarted) {
+      if (near === null) {
+        if (opts.optional) return null;
+        return yield* new GitPinError({ message: `${dir} is in no git checkout` });
+      }
+      return yield* new GitPinError({ message: `${near}: its repository was not recorded before the first app started; pin every repository a tool reads before starting apps` });
+    }
+    const paths = discoverRepo(dir);
+    if (!paths) {
+      if (opts.optional) return null;
+      return yield* new GitPinError({ message: `${dir} is in no git checkout` });
+    }
+    const existing = pins.get(paths.workTree);
+    if (existing) {
+      checkPin(existing);
+      return existing;
+    }
+    const pin: GitPin = { ...paths, entry: gitEntryState(paths.workTree), config: configState(paths) };
+    pins.set(paths.workTree, pin);
+    return pin;
+  }));
 }
 
 /** Every pin recorded so far (for reports and manifests). */
@@ -466,8 +473,10 @@ export function gitAt(at: { workTree: string; gitDir: string }, args: readonly s
 /** The same, raw stdout. */
 export function gitAt(at: { workTree: string; gitDir: string }, args: readonly string[], opts: RunOptions & { buffer: true }): GitRunBytes;
 export function gitAt(at: { workTree: string; gitDir: string }, args: readonly string[], opts: RunOptions & { buffer?: boolean } = {}): GitRun | GitRunBytes {
-  const pin = pinFor(at.workTree)!;
-  if (pin.workTree !== canonicalPath(at.workTree) || pin.gitDir !== canonicalPath(at.gitDir))
-    throw new GitPinChanged(`${at.workTree}: the git dir ${at.gitDir} is not the one recorded for it (${pin.gitDir} of ${pin.workTree}); refusing to run git there`);
-  return pinnedGit(pin, args, opts as RunOptions & { buffer: true });
+  return Effect.runSync(Effect.gen(function* () {
+    const pin = pinFor(at.workTree)!;
+    if (pin.workTree !== canonicalPath(at.workTree) || pin.gitDir !== canonicalPath(at.gitDir))
+      return yield* new GitPinChanged({ message: `${at.workTree}: the git dir ${at.gitDir} is not the one recorded for it (${pin.gitDir} of ${pin.workTree}); refusing to run git there` });
+    return pinnedGit(pin, args, opts as RunOptions & { buffer: true });
+  }));
 }

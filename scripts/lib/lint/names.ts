@@ -186,12 +186,12 @@ function nearMissOf(s: string, prefixes: Set<string>): string | null {
 // ---------------------------------------------------------------------------
 // Bindings: which local names reach the package's token API
 
-// TODO(port:S-ALIAS) Binding stays a TypeScript type: it uses the imported type TokenGroup.
+// Binding stays a TypeScript type: it uses the imported type TokenGroup.
 type Binding =
   | { kind: "fn" | "tree" | "flat" }
   | { kind: "group"; group: TokenGroup }
   | { kind: "ns"; members: Members };
-// TODO(port:S-ALIAS) Members stays a TypeScript type: it uses the generic type `Map<string, Binding>`.
+// Members stays a TypeScript type: it uses the generic type `Map<string, Binding>`.
 type Members = Map<string, Binding>;
 
 const FN: Binding = { kind: "fn" };
@@ -217,7 +217,7 @@ function packageMembers(spec: string): Members | undefined {
   return new Map<string, Binding>([["default", json[1] === "tokens" ? TREE : { kind: "group", group: json[1] as TokenGroup }]]);
 }
 
-// TODO(port:S-STRUCT) Bindings stays a TypeScript type: it uses the imported type TokenGroup.
+// Bindings stays a TypeScript type: it uses the imported type TokenGroup.
 interface Bindings {
   fns: string[];
   trees: string[];

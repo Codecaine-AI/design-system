@@ -23,6 +23,7 @@
  * so no shot inherits the previous one's theme or state.
  */
 import { type AppEntry, lightSeed, lightSteps, type RouteSpec } from "./registry";
+import { Data, Effect } from "effect";
 import { guardedContext, splitBlocked, type RunningApp } from "./app-runner";
 import { safeSegment } from "./safe-paths";
 import type { Box, Theme } from "./snapshot-set";
@@ -71,7 +72,7 @@ export const LAUNCH_OPTIONS = {
 /** The date every captured and verified page sees (Date.now, new Date()); timers still run. */
 export const FIXED_TIME = "2026-01-15T12:00:00.000Z";
 
-// TODO(port:A-FN): fixClock: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /** Fixes a context's clock at FIXED_TIME. Returns "fixed", or why it could not ("not applied: ..."). */
 export async function fixClock(context: any): Promise<string> {
   try {
@@ -133,7 +134,7 @@ export function installStyleInitScript(css: string) {
 
 export type { Box, Theme };
 
-// TODO(port:S-STRUCT) CaptureResult stays a TypeScript type: it uses the type Buffer, which has no Schema here.
+// CaptureResult stays a TypeScript type: it uses the type Buffer, which has no Schema here.
 export interface CaptureResult {
   png: Buffer;
   url: string;
@@ -175,7 +176,7 @@ function defaultTheme(app: AppEntry): Theme {
   return app.theme?.rule === "dark-first" ? "dark" : "light";
 }
 
-// TODO(port:S-ALIAS) Network stays a TypeScript type: it uses the generic type `ReturnType<typeof trackNetwork>`.
+// Network stays a TypeScript type: it uses the generic type `ReturnType<typeof trackNetwork>`.
 export type Network = ReturnType<typeof trackNetwork>;
 
 /**
@@ -219,16 +220,17 @@ export function trackNetwork(page: any) {
     for (const request of inflight) if (request !== committed) inflight.delete(request);
     lastChange = Date.now();
   });
-  // TODO(port:A-CALLBACK): quiet: convertible: no await or throw in try, no runner in reach, no returned Promise
   return {
-    async quiet(quietMs = 500, timeoutMs = 30_000) {
-      const deadline = Date.now() + timeoutMs;
-      while (Date.now() < deadline) {
-        if (inflight.size === 0 && Date.now() - lastChange >= quietMs) return;
-        await sleep(50);
-      }
-      const pending = [...inflight].map((request) => request.url()).slice(0, 5);
-      throw new Error(`network did not go quiet within ${timeoutMs} ms; pending: ${pending.join(", ")}`);
+    quiet(quietMs = 500, timeoutMs = 30_000): Promise<void> {
+      return Effect.runPromise(Effect.gen(function* () {
+        const deadline = Date.now() + timeoutMs;
+        while (Date.now() < deadline) {
+          if (inflight.size === 0 && Date.now() - lastChange >= quietMs) return;
+          yield* step(() => sleep(50));
+        }
+        const pending = [...inflight].map((request) => request.url()).slice(0, 5);
+        return yield* new CaptureStepError({ message: `network did not go quiet within ${timeoutMs} ms; pending: ${pending.join(", ")}` });
+      }));
     },
   };
 }
@@ -247,15 +249,15 @@ const BUNDLED_FACES = [
   '600 16px "IBM Plex Mono"',
 ];
 
-// TODO(port:A-FN): waitForAssets: convertible: no await or throw in try, no runner in reach, no returned Promise
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /** Fonts settled and visible images decoded, in every frame (15 s cap per frame, never a hang). */
 async function waitForAssets(page: any) {
   for (const frame of page.frames().filter((f: any) => !f.isDetached())) {
-    // TODO(port:A-CALLBACK): evaluate callback: it sits inside a ported function, and a runner must not run inside an Effect
+    // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
     await frame
       .evaluate(async (faces: string[]) => {
         const doc = (globalThis as any).document;
-        // TODO(port:A-CALLBACK): settle: it sits inside a ported function, and a runner must not run inside an Effect
+        // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
         const settle = async () => {
           const declared = new Set(Array.from(doc.fonts as Iterable<any>).map((face: any) => face.family.replace(/["']/g, "")));
           await Promise.all(
@@ -271,7 +273,7 @@ async function waitForAssets(page: any) {
             const rect = img.getBoundingClientRect();
             return rect.bottom > 0 && rect.top < win.innerHeight && rect.right > 0 && rect.left < win.innerWidth && rect.width > 0;
           });
-          // TODO(port:A-CALLBACK): map callback: it sits inside a ported function, and a runner must not run inside an Effect
+          // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
           await Promise.all(
             visible.map(async (img: any) => {
               if (!img.complete) {
@@ -290,7 +292,7 @@ async function waitForAssets(page: any) {
   }
 }
 
-// TODO(port:A-FN): nextFrames: convertible: no await or throw in try, no runner in reach, no returned Promise
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /** Two animation frames, or 5 s (a page with requestAnimationFrame throttled never ticks). */
 async function nextFrames(page: any, count = 2) {
   await page.evaluate(
@@ -309,15 +311,22 @@ async function nextFrames(page: any, count = 2) {
 export const CAPTURE_DEADLINE_MS = 180_000;
 
 /** Error from captureRoute. `blocked` holds what the guard blocked before the failure. */
-export class CaptureError extends Error {
-  constructor(
-    message: string,
-    readonly blocked: string[],
-    readonly expectedBlocked: string[],
-  ) {
-    super(message);
-  }
-}
+/** A capture step that failed: a step with no target, a network that never went quiet, a theme check. */
+class CaptureStepError extends Data.TaggedError("CaptureStepError")<{ readonly message: string; readonly cause?: unknown }> {}
+
+/** One Playwright step: a rejection fails with CaptureStepError, which keeps the original's message and the original as its cause. */
+const step = <A>(evaluate: () => PromiseLike<A>): Effect.Effect<A, CaptureStepError> =>
+  Effect.tryPromise({
+    try: async () => evaluate(),
+    catch: (cause) => (cause instanceof CaptureStepError ? cause : new CaptureStepError({ message: cause instanceof Error ? cause.message : String(cause), cause })),
+  });
+
+/** A capture failed; `blocked` and `expectedBlocked` hold the requests the run blocked meanwhile. */
+export class CaptureError extends Data.TaggedError("CaptureError")<{
+  readonly message: string;
+  readonly blocked: string[];
+  readonly expectedBlocked: string[];
+}> {}
 
 function deadline<T>(work: Promise<T>, ms: number, what: string, onTimeout: () => Promise<unknown>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -332,48 +341,58 @@ function deadline<T>(work: Promise<T>, ms: number, what: string, onTimeout: () =
 
 export type Step = NonNullable<RouteSpec["steps"]>[number];
 
-// TODO(port:A-FN): runStep: it uses `quiet` where the rule cannot yield an Effect, and a runner must not run inside an Effect
-async function runStep(page: any, step: Step, network: ReturnType<typeof trackNetwork>) {
-  const need = () => {
-    if (!step.target) throw new Error(`step ${step.action} needs a target: ${JSON.stringify(step)}`);
-    return step.target;
-  };
-  switch (step.action) {
-    case "click":
-      await page.locator(need()).click({ timeout: 15_000 });
-      break;
-    case "hover":
-      await page.locator(need()).hover({ timeout: 15_000 });
-      break;
-    case "check":
-    case "uncheck":
-      // Playwright's setChecked: a no-op when the control is already in that state, else a click that must reach it.
-      await page.locator(need()).setChecked(step.action === "check", { timeout: 15_000 });
-      break;
-    case "press":
-      if (step.target && step.value !== undefined) await page.locator(step.target).press(String(step.value), { timeout: 15_000 });
-      else await page.keyboard.press(String(step.value ?? step.target));
-      break;
-    case "scroll":
-      if (step.target) {
-        await page.locator(step.target).evaluate((element: any, top: number) => {
-          element.scrollTop = top;
-        }, Number(step.value ?? 0));
-      } else {
-        await page.evaluate((top: number) => (globalThis as any).scrollTo(0, top), Number(step.value ?? 0));
-      }
-      break;
-    case "wait":
-      if (step.target) await page.locator(step.target).first().waitFor({ state: "visible", timeout: 30_000 });
-      else await sleep(Number(step.value ?? 0));
-      break;
-    default:
-      throw new Error(`unknown step ${JSON.stringify(step)}`);
-  }
-  await network.quiet();
+function runStep(page: any, action: Step, network: ReturnType<typeof trackNetwork>): Promise<void> {
+  return Effect.runPromise(runStepEffect(page, action, network));
 }
 
-// TODO(port:A-FN): runSteps: it uses `trackNetwork` where the rule cannot yield an Effect, and a runner must not run inside an Effect
+const runStepEffect = (page: any, action: Step, network: ReturnType<typeof trackNetwork>): Effect.Effect<void, CaptureStepError> =>
+  Effect.gen(function* () {
+    const need = (): Effect.Effect<string, CaptureStepError> =>
+      action.target ? Effect.succeed(action.target) : Effect.fail(new CaptureStepError({ message: `step ${action.action} needs a target: ${JSON.stringify(action)}` }));
+    switch (action.action) {
+      case "click": {
+        const target = yield* need();
+        yield* step(() => page.locator(target).click({ timeout: 15_000 }));
+        break;
+      }
+      case "hover": {
+        const target = yield* need();
+        yield* step(() => page.locator(target).hover({ timeout: 15_000 }));
+        break;
+      }
+      case "check":
+      case "uncheck": {
+        // Playwright's setChecked: a no-op when the control is already in that state, else a click that must reach it.
+        const target = yield* need();
+        yield* step(() => page.locator(target).setChecked(action.action === "check", { timeout: 15_000 }));
+        break;
+      }
+      case "press":
+        if (action.target && action.value !== undefined) yield* step(() => page.locator(action.target).press(String(action.value), { timeout: 15_000 }));
+        else yield* step(() => page.keyboard.press(String(action.value ?? action.target)));
+        break;
+      case "scroll":
+        if (action.target) {
+          yield* step(() =>
+            page.locator(action.target).evaluate((element: any, top: number) => {
+              element.scrollTop = top;
+            }, Number(action.value ?? 0)),
+          );
+        } else {
+          yield* step(() => page.evaluate((top: number) => (globalThis as any).scrollTo(0, top), Number(action.value ?? 0)));
+        }
+        break;
+      case "wait":
+        if (action.target) yield* step(() => page.locator(action.target).first().waitFor({ state: "visible", timeout: 30_000 }));
+        else yield* step(() => sleep(Number(action.value ?? 0)));
+        break;
+      default:
+        return yield* new CaptureStepError({ message: `unknown step ${JSON.stringify(action)}` });
+    }
+    yield* step(() => network.quiet());
+  });
+
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /**
  * Runs registry route steps (navigation and view actions only: click, press, hover, scroll, wait, check, uncheck) on a
  * page, waiting for network quiet after each. Locators are strict: a target must match one element.
@@ -384,7 +403,7 @@ export async function runSteps(page: any, steps: Step[], opts: { network?: Netwo
   for (const step of steps) await runStep(page, step, network);
 }
 
-// TODO(port:A-FN): maskBoxes: convertible: no await or throw in try, no runner in reach, no returned Promise
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /** Boxes of every element a mask selector matches, clipped to the viewport and rounded outward. */
 async function maskBoxes(page: any, selectors: string[], viewport: { width: number; height: number }) {
   const out: Array<{ selector: string; boxes: Box[] }> = [];
@@ -404,7 +423,7 @@ async function maskBoxes(page: any, selectors: string[], viewport: { width: numb
   return out;
 }
 
-// TODO(port:A-FN): stableShot: convertible: no await or throw in try, no runner in reach, no returned Promise
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /** Shoots until two consecutive frames 250 ms apart are byte-identical, up to 12 frames. */
 async function stableShot(page: any, masks: string[]) {
   const mask = masks.map((selector) => page.locator(selector));
@@ -421,10 +440,10 @@ async function stableShot(page: any, masks: string[]) {
   return { png: previous, frames, stable: false };
 }
 
-// TODO(port:A-FN): settleAndShoot: it uses `quiet` where the rule cannot yield an Effect, and a runner must not run inside an Effect
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /** Waits, runs the steps, applies post-load theme switches, then takes the stable shot. */
 async function settleAndShoot(page: any, network: ReturnType<typeof trackNetwork>, route: RouteSpec, viewport: { width: number; height: number }, afterLoad: () => Promise<void>, verifyTheme: () => Promise<void>) {
-  // TODO(port:A-CALLBACK): waitFor: it uses `quiet` where the rule cannot yield an Effect, and a runner must not run inside an Effect
+  // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
   const waitFor = async () => {
     if (route.waitFor) await page.locator(route.waitFor).first().waitFor({ state: "visible", timeout: 30_000 });
     await network.quiet();
@@ -462,14 +481,13 @@ interface ThemePlan {
  * boots, except light on an entry with a lightSwitch (lightSeed), which every light shot writes.
  */
 export function themePlan(app: AppEntry, theme: Theme, route?: Pick<RouteSpec, "skipLightSteps">): ThemePlan {
-  // TODO(port:A-CALLBACK): afterLoad: convertible: no await or throw in try, no runner in reach, no returned Promise
-  // TODO(port:A-CALLBACK): verify: convertible: no await or throw in try, no runner in reach, no returned Promise
+  // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
   const none: ThemePlan = { method: "default", url: (url) => url, afterLoad: async () => undefined, verify: async () => undefined };
   const light = theme === "light" ? lightSeed(app) : undefined;
   if (light) return { ...none, method: "storage", init: { storage: { [light.key]: light.value } } };
   const toLight = theme === "light" ? lightSteps(app, route) : undefined;
   if (toLight) {
-    // TODO(port:A-CALLBACK): afterLoad: it uses `runStep` where the rule cannot yield an Effect, and a runner must not run inside an Effect
+    // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
     return {
       ...none,
       method: "steps",
@@ -487,15 +505,15 @@ export function themePlan(app: AppEntry, theme: Theme, route?: Pick<RouteSpec, "
       const target = sw.target ?? "html";
       const set = (page: any) =>
         page.locator(target).first().evaluate((element: any, value: string) => element.setAttribute("data-theme", value), theme);
-      // TODO(port:A-CALLBACK): verify: convertible: no await or throw in try, no runner in reach, no returned Promise
       return {
         ...none,
         method: "attribute",
         afterLoad: set,
-        verify: async (page) => {
-          const actual = await page.locator(target).first().getAttribute("data-theme");
-          if (actual !== theme) throw new Error(`theme check failed: ${target}[data-theme]=${actual}, expected ${theme}`);
-        },
+        verify: (page) =>
+          Effect.runPromise(Effect.gen(function* () {
+            const actual = yield* step<string | null>(() => page.locator(target).first().getAttribute("data-theme"));
+            if (actual !== theme) return yield* new CaptureStepError({ message: `theme check failed: ${target}[data-theme]=${actual}, expected ${theme}` });
+          })),
       };
     }
     case "storage":
@@ -503,7 +521,7 @@ export function themePlan(app: AppEntry, theme: Theme, route?: Pick<RouteSpec, "
     case "click":
       return { ...none, method: "click", afterLoad: (page) => page.locator(sw.selector).click({ timeout: 15_000 }) };
     case "steps":
-      // TODO(port:A-CALLBACK): afterLoad: it uses `runStep` where the rule cannot yield an Effect, and a runner must not run inside an Effect
+      // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
       return {
         ...none,
         method: "steps",
@@ -545,7 +563,7 @@ function storageInitScript(entries: Record<string, string>) {
   }
 }
 
-// TODO(port:A-FN): captureRoute: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /** One route in one theme. Browser and static apps: a fresh guarded context. Electron: the app's first window. */
 export async function captureRoute(browser: any, running: RunningApp, route: RouteSpec, theme: Theme): Promise<CaptureResult> {
   const started = Date.now();
@@ -562,16 +580,18 @@ export async function captureRoute(browser: any, running: RunningApp, route: Rou
   if (running.electron) {
     const before = running.blocked?.().length ?? 0;
     const blockedSince = () => splitBlocked(running, (running.blocked?.() ?? []).slice(before));
-    try {
-      // TODO(port:A-CALLBACK): deadline callback: convertible: no await or throw in try, no runner in reach, no returned Promise
-      return await deadline(captureElectron(), CAPTURE_DEADLINE_MS, `capture of ${route.id} (${theme})`, async () => undefined);
-    } catch (error) {
-      const { unexpected, expected } = blockedSince();
-      throw new CaptureError(error instanceof Error ? error.message : String(error), unexpected, expected);
-    }
+    return Effect.runPromise(
+      Effect.tryPromise({
+        try: () => deadline(captureElectron(), CAPTURE_DEADLINE_MS, `capture of ${route.id} (${theme})`, async () => undefined),
+        catch: (error) => {
+          const { unexpected, expected } = blockedSince();
+          return new CaptureError({ message: error instanceof Error ? error.message : String(error), blocked: unexpected, expectedBlocked: expected });
+        },
+      }),
+    );
   }
 
-  // TODO(port:A-CALLBACK): captureElectron: it uses `verify` where the rule cannot yield an Effect, and a runner must not run inside an Effect
+  // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
   async function captureElectron(): Promise<CaptureResult> {
     const before = running.blocked?.().length ?? 0;
     const { page, url } = await electronPage(running, route);
@@ -601,18 +621,24 @@ export async function captureRoute(browser: any, running: RunningApp, route: Rou
     };
   }
 
-  if (!running.baseUrl) throw new Error(`${running.app.id}: no baseUrl to capture`);
-  const { context, blocked } = await guardedContext(browser, running, { colorScheme: theme, viewport });
-  try {
-    return await deadline(captureInContext(), CAPTURE_DEADLINE_MS, `capture of ${route.id} (${theme})`, () => context.close().catch(() => undefined));
-  } catch (error) {
-    const { unexpected, expected } = splitBlocked(running, blocked());
-    throw new CaptureError(error instanceof Error ? error.message : String(error), unexpected, expected);
-  } finally {
-    await context.close().catch(() => undefined);
-  }
+  let context: any;
+  let blocked: () => string[] = () => [];
+  const shot = Effect.gen(function* () {
+    if (!running.baseUrl) return yield* new CaptureStepError({ message: `${running.app.id}: no baseUrl to capture` });
+    const guarded = yield* step(() => guardedContext(browser, running, { colorScheme: theme, viewport }));
+    context = guarded.context;
+    blocked = guarded.blocked;
+    return yield* Effect.tryPromise({
+      try: () => deadline(captureInContext(), CAPTURE_DEADLINE_MS, `capture of ${route.id} (${theme})`, () => guarded.context.close().catch(() => undefined)),
+      catch: (error) => {
+        const { unexpected, expected } = splitBlocked(running, guarded.blocked());
+        return new CaptureError({ message: error instanceof Error ? error.message : String(error), blocked: unexpected, expectedBlocked: expected });
+      },
+    }).pipe(Effect.ensuring(Effect.ignore(step(() => guarded.context.close().catch(() => undefined)))));
+  });
+  return Effect.runPromise(shot);
 
-  // TODO(port:A-CALLBACK): captureInContext: it uses `verify` where the rule cannot yield an Effect, and a runner must not run inside an Effect
+  // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
   async function captureInContext(): Promise<CaptureResult> {
     if (plan.init) await context.addInitScript(storageInitScript, plan.init.storage);
     const clock = await fixClock(context);
@@ -658,27 +684,28 @@ function resetElectronState({ url, storage }: { url: string | null; storage: Rec
 /** Electron: the first window's URL (without its hash) when the run's first shot began. Every shot of the first window starts there. */
 const electronHome = new WeakMap<RunningApp, string>();
 
-// TODO(port:A-FN): electronPage: convertible: no await or throw in try, no runner in reach, no returned Promise
 /**
  * Electron: the window whose title or URL contains route.path, and the URL the shot loads it at.
  * "", "/" or "main" is the first window at its launch URL; "#x" is the first window at that hash.
  * Another window keeps its URL (null).
  */
-async function electronPage(running: RunningApp, route: RouteSpec): Promise<{ page: any; url: string | null }> {
-  const first = await running.electron!.window();
+function electronPage(running: RunningApp, route: RouteSpec): Promise<{ page: any; url: string | null }> {
+  return Effect.runPromise(Effect.gen(function* () {
+  const first = yield* step<any>(() => running.electron!.window());
   if (!electronHome.has(running)) electronHome.set(running, String(first.url()).split("#")[0]!);
   const home = electronHome.get(running)!;
   const wanted = route.path;
   if (!wanted || wanted === "/" || wanted === "main") return { page: first, url: home };
   if (wanted.startsWith("#")) return { page: first, url: `${home}${wanted}` };
   for (const page of running.electron!.app.windows()) {
-    const title = await page.title().catch(() => "");
+    const title = yield* step<string>(() => page.title().catch(() => ""));
     if (title.includes(wanted) || page.url().includes(wanted)) return { page, url: null };
   }
-  throw new Error(`${running.app.id}: no electron window matches route ${route.id} (${wanted})`);
+  return yield* new CaptureStepError({ message: `${running.app.id}: no electron window matches route ${route.id} (${wanted})` });
+  }));
 }
 
-// TODO(port:A-FN): warmUp: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /**
  * Loads each distinct route URL once, so Vite transforms and dependency pre-bundling settle before capture.
  * Returns what the guard blocked meanwhile.

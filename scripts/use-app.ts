@@ -50,7 +50,12 @@ import { safeAppId, safeChildPath, UnsafePathError } from "./lib/safe-paths";
 import { checkoutChange, type Isolation, judge, type RepoState, stampOf, type Visit, visitPlan } from "./lib/use-app/log";
 import { visitRoute } from "./lib/use-app/visit";
 import { propagateBlocker } from "./lib/verify/propagate";
-import { Schema } from "effect"
+import { Console, Data, Effect, Schema } from "effect";
+import { envSetting, envSettingEffect } from "./lib/env";
+import { thrown } from "./lib/thrown";
+
+/** A failure of use-app.ts: the message names what went wrong. */
+class UseAppError extends Data.TaggedError("UseAppError")<{ readonly message: string }> {}
 
 const USAGE = "usage: bun run use:app --app <id> [--root <dir>] [--out-dir <dir>] [--registry <apps.json>]";
 
@@ -63,27 +68,28 @@ const Args = Schema.Struct({
 type Args = typeof Args.Type
 
 function parseArgs(argv: string[]): Args {
-  let app: string | undefined;
-  let root: string | undefined;
-  let outDir = process.env.DS_RUN || join(tmpdir(), "ds-rollout");
-  let registry = REGISTRY_PATH;
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]!;
-    const value = () => {
-      const next = argv[++i];
-      if (next === undefined || next.startsWith("--")) throw new Error(`${arg} needs a value`);
-      return next;
-    };
-    if (arg === "--app") app = value();
-    else if (arg === "--root") root = value();
-    else if (arg === "--out-dir") outDir = value();
-    else if (arg === "--registry") registry = resolve(value());
-    else throw new Error(arg.startsWith("--") ? `unknown option ${arg}` : `unexpected argument ${arg} (name the app with --app)`);
-  }
-  if (!app) throw new Error("--app is required");
-  safeAppId(app);
-  // Never the owner's tree (unless --root is that tree) and never a git checkout: the shared destination check.
-  return { app, root, registry, outDir: toolOutputDir(outDir, { root, label: "--out-dir" }) };
+  return Effect.runSync(Effect.gen(function* () {
+    let app: string | undefined;
+    let root: string | undefined;
+    let outDir = (yield* envSettingEffect("DS_RUN")) || join(tmpdir(), "ds-rollout");
+    let registry = REGISTRY_PATH;
+    for (let i = 0; i < argv.length; i++) {
+      const arg = argv[i]!;
+      const value = (): Effect.Effect<string, UseAppError> => {
+        const next = argv[++i];
+        return next === undefined || next.startsWith("--") ? Effect.fail(new UseAppError({ message: `${arg} needs a value` })) : Effect.succeed(next);
+      };
+      if (arg === "--app") app = yield* value();
+      else if (arg === "--root") root = yield* value();
+      else if (arg === "--out-dir") outDir = yield* value();
+      else if (arg === "--registry") registry = resolve(yield* value());
+      else return yield* new UseAppError({ message: arg.startsWith("--") ? `unknown option ${arg}` : `unexpected argument ${arg} (name the app with --app)` });
+    }
+    if (!app) return yield* new UseAppError({ message: "--app is required" });
+    safeAppId(app);
+    // Never the owner's tree (unless --root is that tree) and never a git checkout: the shared destination check.
+    return { app, root, registry, outDir: toolOutputDir(outDir, { root, label: "--out-dir" }) };
+  }));
 }
 
 /** git through git.ts (the system git, pinned before the app starts); null when it fails or `dir` is in no checkout. */
@@ -99,7 +105,7 @@ const repoState = (dir: string): RepoState => {
   return { dir, head: git(dir, "rev-parse", "HEAD"), status: status === null ? null : status.split("\n").filter(Boolean) };
 };
 
-// TODO(port:A-FN): useApp: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 async function useApp(app: AppEntry, registry: Registry, args: Args): Promise<number> {
   const root = realpathSync(resolve(args.root ?? workspaceRoot()));
   const timestamp = new Date().toISOString();
@@ -199,7 +205,6 @@ async function useApp(app: AppEntry, registry: Registry, args: Args): Promise<nu
   return ok ? 0 : 1;
 }
 
-// TODO(port:A-FN): main: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 export async function main(argv: string[] = process.argv.slice(2)): Promise<number> {
   let args: Args;
   let registry: Registry;
@@ -217,29 +222,26 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
     console.log(`use:app: ${app.id}: run mode none (${app.run.reason ?? "no reason given"}): nothing to run`);
     return 0;
   }
-  if (app.run.mode === "electron" && process.env[ELECTRON_OPT_IN] !== "1") {
+  if (app.run.mode === "electron" && envSetting(ELECTRON_OPT_IN) !== "1") {
     console.error(`use:app: ${app.id}: Electron runs are refused: an Electron launch writes ~/Library/Preferences through cfprefsd, which the sandbox cannot stop; set ${ELECTRON_OPT_IN}=1 only where the owner allows it`);
     return 2;
   }
-  const blocker = propagateBlocker({ outDirs: [args.outDir, process.env.DS_RUN], dsDirs: [designSystemIn(resolve(args.root ?? workspaceRoot())), DESIGN_SYSTEM_ROOT] });
+  const blocker = propagateBlocker({ outDirs: [args.outDir, envSetting("DS_RUN")], dsDirs: [designSystemIn(resolve(args.root ?? workspaceRoot())), DESIGN_SYSTEM_ROOT] });
   if (blocker) {
     console.error(`use:app: refusing to run: ${blocker}`);
     return 1;
   }
-  try {
-    return await useApp(app, registry, args);
-  } catch (error) {
-    if (error instanceof UnsafePathError || (error as NodeJS.ErrnoException).code === "ENOENT") {
-      console.error(`use:app: ${(error as Error).message}`);
-      return 2;
-    }
-    if (error instanceof GitPinError) {
-      // A repository's `.git` entry changed while the app ran: git must not run there.
-      console.error(`use:app: ${error.message}`);
-      return 1;
-    }
-    throw error;
-  }
+  // The one place a failure becomes an exit code; any other failure stays a defect.
+  return Effect.runPromise(
+    Effect.tryPromise({ try: () => useApp(app, registry, args), catch: thrown }).pipe(
+      Effect.catch(({ cause: error }) => {
+        if (error instanceof UnsafePathError || (error as NodeJS.ErrnoException).code === "ENOENT") return Effect.as(Console.error(`use:app: ${(error as Error).message}`), 2);
+        // A repository's `.git` entry changed while the app ran: git must not run there.
+        if (error instanceof GitPinError) return Effect.as(Console.error(`use:app: ${error.message}`), 1);
+        return Effect.die(error);
+      }),
+    ),
+  );
 }
 
 if (import.meta.main) process.exit(await main());

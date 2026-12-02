@@ -165,11 +165,11 @@ export const AllowedFinding = Schema.Struct({
 })
 export type AllowedFinding = typeof AllowedFinding.Type
 
-// TODO(port:S-ALIAS) RawFinding stays a TypeScript type: it uses the generic type `Omit<Finding, "page" | "theme" | "viewport">`.
+// RawFinding stays a TypeScript type: it uses the generic type `Omit<Finding, "page" | "theme" | "viewport">`.
 /** What a probe returns before page/theme/viewport are attached. */
 export type RawFinding = Omit<Finding, "page" | "theme" | "viewport">;
 
-// TODO(port:S-STRUCT) CheckResult stays a TypeScript type: it uses RawFinding, which stays a TypeScript type.
+// CheckResult stays a TypeScript type: it uses RawFinding, which stays a TypeScript type.
 export interface CheckResult {
   findings: RawFinding[];
   /** Findings cut by the cap (per check). */
@@ -225,7 +225,7 @@ export const PageResult = Schema.Struct({
 })
 export type PageResult = typeof PageResult.Type
 
-// TODO(port:S-STRUCT) Scorecard stays a TypeScript type: it uses a record key `CheckStatus`.
+// Scorecard stays a TypeScript type: it uses a record key `CheckStatus`.
 export interface Scorecard {
   tool: "design-score";
   version: 1;

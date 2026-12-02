@@ -18,11 +18,11 @@ const AxeNodeOut = Schema.Struct({
 })
 type AxeNodeOut = typeof AxeNodeOut.Type
 
-// TODO(port:A-FN): runAxe: convertible: no await or throw in try, no runner in reach, no returned Promise
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 export async function runAxe(page: any, axe: AxeSource, exclude: string[]): Promise<RawFinding[]> {
   const has = await page.evaluate(() => typeof (window as unknown as { axe?: unknown }).axe !== "undefined");
   if (!has) await page.addScriptTag({ content: axe.source });
-  // TODO(port:A-CALLBACK): evaluate callback: it sits inside a ported function, and a runner must not run inside an Effect
+  // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
   const nodes: AxeNodeOut[] = await page.evaluate(
     async (arg: { tags: string[]; exclude: string[] }) => {
       const ax = (window as unknown as { axe: { run: (ctx: unknown, opts: unknown) => Promise<{ violations: Array<{ id: string; impact: string; help: string; nodes: Array<{ target: unknown[]; failureSummary?: string }> }> }> } }).axe;

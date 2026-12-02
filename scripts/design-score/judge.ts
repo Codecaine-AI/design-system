@@ -22,7 +22,10 @@ import { writeReport } from "./report";
 import { loadRules } from "./rules";
 import { appAreas, appScore, checkTotals, pageAreas, pageScore } from "./score";
 import type { Finding, PageResult, Scorecard } from "./types";
-import { Schema } from "effect"
+import { Data, Effect, Schema } from "effect";
+
+/** A verdicts.json that is not JSON, or does not match the verdicts schema. */
+class VerdictsError extends Data.TaggedError("VerdictsError")<{ readonly message: string }> {}
 
 /** V-judge rules a still screenshot cannot decide, and why. */
 export const STILL_SKIP: Record<string, string> = {
@@ -85,13 +88,13 @@ export function ruleLines(rules: JudgeRule[]): string[] {
 export const VERDICTS = ["pass", "warn", "fail", "unsure"] as const;
 export type Verdict = (typeof VERDICTS)[number];
 
-// TODO(port:S-STRUCT) RuleVerdict stays a TypeScript type: it uses Verdict, which stays a TypeScript type.
+// RuleVerdict stays a TypeScript type: it uses Verdict, which stays a TypeScript type.
 export interface RuleVerdict {
   verdict: Verdict;
   reason: string;
 }
 
-// TODO(port:S-ALIAS) VerdictMap stays a TypeScript type: it uses RuleVerdict, which stays a TypeScript type.
+// VerdictMap stays a TypeScript type: it uses RuleVerdict, which stays a TypeScript type.
 /** Screenshot sha256 -> rule id -> verdict. */
 export type VerdictMap = Record<string, Record<string, RuleVerdict>>;
 
@@ -170,15 +173,15 @@ export function validateVerdicts(json: unknown, ruleIds: string[]): { shots: Ver
 
 /** Reads and validates a verdicts.json file. Throws with every error. */
 export function readVerdicts(path: string, ruleIds: string[]): VerdictMap {
-  let json: unknown;
-  try {
-    json = JSON.parse(readFileSync(path, "utf8"));
-  } catch (error) {
-    throw new Error(`${path}: not JSON (${error instanceof Error ? error.message : error})`);
-  }
-  const { shots, errors } = validateVerdicts(json, ruleIds);
-  if (errors.length) throw new Error(`${path} does not match the verdicts schema:\n  ${errors.join("\n  ")}`);
-  return shots;
+  return Effect.runSync(Effect.gen(function* () {
+    const json: unknown = yield* Effect.try({
+      try: () => JSON.parse(readFileSync(path, "utf8")),
+      catch: (error) => new VerdictsError({ message: `${path}: not JSON (${error instanceof Error ? error.message : error})` }),
+    });
+    const { shots, errors } = validateVerdicts(json, ruleIds);
+    if (errors.length) return yield* new VerdictsError({ message: `${path} does not match the verdicts schema:\n  ${errors.join("\n  ")}` });
+    return shots;
+  }));
 }
 
 /**

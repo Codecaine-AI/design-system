@@ -22,7 +22,6 @@ import { snapshotApp, writeRegistry } from "./snapshot-support.ts";
 import { browserSkip, FIXTURES, linkFixtureModules } from "./verify-support.ts";
 
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), "ds-snapshot-cli-")));
-// TODO(port:A-CALLBACK): afterAll callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 afterAll(async () => {
   try {
     await finishScratch(scratch); // stop what this file started, clean crashed runs' records, then no listener may be left
@@ -65,7 +64,7 @@ function tree(port = 46976) {
   writeRegistry(registry, [entry]);
   return { root, app, registry, out: join(root, "out") };
 }
-// TODO(port:S-ALIAS) Tree stays a TypeScript type: it uses the generic type `ReturnType<typeof tree>`.
+// Tree stays a TypeScript type: it uses the generic type `ReturnType<typeof tree>`.
 type Tree = ReturnType<typeof tree>;
 
 const argv = (t: Tree, script: string, args: string[]) => [process.execPath, join(DESIGN_SYSTEM_ROOT, "scripts", script), "--app", "demo", "--out-dir", t.out, "--registry", t.registry, ...args];
@@ -175,7 +174,6 @@ test.skipIf(Boolean(browserSkip))(
   180_000,
 );
 
-// TODO(port:A-CALLBACK): test.skipIf(Boolean(browserSkip)) callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 test.skipIf(Boolean(browserSkip))(
   "a capture killed mid-run leaves an incomplete set that --exact rejects, and no app behind",
   async () => {

@@ -30,7 +30,6 @@ import { snapshotApp, writeRegistry } from "./snapshot-support.ts";
 import { browserSkip, fixtureFontSource, MIRROR } from "./verify-support.ts";
 
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), "ds-light-steps-")));
-// TODO(port:A-CALLBACK): afterAll callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 afterAll(async () => {
   try {
     await finishScratch(scratch);
@@ -133,7 +132,6 @@ const TOGGLES = `<!doctype html><html><body>
   }
 </script></body></html>`;
 
-// TODO(port:A-CALLBACK): test.skipIf(Boolean(browserSkip)) callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 test.skipIf(Boolean(browserSkip))(
   "check and uncheck are idempotent on a checkbox input, a role=switch and a role=checkbox",
   async () => {
@@ -249,7 +247,6 @@ test("skipLightSteps: a route without the theme control skips lightSteps, with a
   expect(problemsOf(entry({ lightSteps: uncheckLight }, { routes: [{ ...playground, skipLightSteps: " " }] })).join("\n")).toMatch(/skipLightSteps must be the reason/);
 });
 
-// TODO(port:A-FN): captureSequence: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 /**
  * Snapshot capture runs every route in one app run too (route by route, light then dark): the same failure
  * and the same fix, through captureRoute. Each case is its own app run, so the server starts with no theme.
@@ -277,7 +274,6 @@ async function captureSequence(port: number, verify: Partial<VerifySpec>) {
   return seen;
 }
 
-// TODO(port:A-CALLBACK): test.skipIf(Boolean(browserSkip)) callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 test.skipIf(Boolean(browserSkip))(
   "capture: a click darkSwitch leaks the saved dark into the next light shot; check/uncheck with lightSteps capture every shot in its theme",
   async () => {
@@ -306,7 +302,6 @@ const LABELLED = `<!doctype html><html><body>
 <script>fetch("/unrelated.js")</script>
 </body></html>`;
 
-// TODO(port:A-CALLBACK): test.skipIf(Boolean(browserSkip)) callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 test.skipIf(Boolean(browserSkip))(
   "describeElement reads a control's accessible name: write-labelled checkboxes and switches are refused, the Dark mode row passes",
   async () => {
@@ -314,7 +309,6 @@ test.skipIf(Boolean(browserSkip))(
     try {
       const page = await browser.newPage();
       await page.setContent(LABELLED);
-      // TODO(port:A-CALLBACK): refusal: it returns `stepRefusal({ action, target }, await page.lo...`, which may be a Promise
       const refusal = async (action: Step["action"], target: string) => stepRefusal({ action, target }, await page.locator(target).evaluate(describeElement));
       for (const action of ["check", "uncheck", "click"] as const) {
         expect([action, await refusal(action, "#wrapped")]).toEqual([action, expect.stringContaining('"Delete all records" names a write')]);
@@ -362,7 +356,6 @@ test.skipIf(Boolean(browserSkip))(
   180_000,
 );
 
-// TODO(port:A-CALLBACK): test.skipIf(Boolean(browserSkip)) callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
 test.skipIf(Boolean(browserSkip))(
   "verify checkPage runs lightSteps after the route is prepared and reads light, though the server saved dark; then the darkSwitch reads dark",
   async () => {
@@ -381,7 +374,6 @@ test.skipIf(Boolean(browserSkip))(
       await page.exposeFunction("recordToggle", (checked: boolean) => void order.push(`toggle ${checked ? "dark" : "light"}`));
       await page.addInitScript(() => document.addEventListener("change", (event) => (window as any).recordToggle((event.target as HTMLInputElement).checked), true));
       await page.goto(`${running.baseUrl}/`);
-      // TODO(port:A-CALLBACK): prepare: convertible: no await or throw in try, no runner in reach, no returned Promise
       const prepare = async (p: any) => {
         await p.locator("p.ready").waitFor({ state: "visible" });
         order.push(`prepared ${await p.evaluate(() => document.documentElement.getAttribute("data-theme"))}`);

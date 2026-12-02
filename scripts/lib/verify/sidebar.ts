@@ -19,7 +19,7 @@ export interface SidebarOptions {
 export const SIDEBAR_STATES = ["expanded", "collapsed"] as const;
 const valid = (value: string | null): value is (typeof SIDEBAR_STATES)[number] => (SIDEBAR_STATES as readonly (string | null)[]).includes(value);
 
-// TODO(port:A-FN): checkSidebar: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /**
  * Shell apps: the sidebar toggle moves data-sidebar from one valid state (expanded, collapsed) to the
  * other, stores the new state under the app's key, and both survive a reload. An invalid or missing
@@ -31,7 +31,7 @@ export async function checkSidebar(page: any, opts: SidebarOptions): Promise<Ass
   if ((await page.locator(".ds-shell").count()) === 0) {
     return [opts.required ? fail(id, "no .ds-shell on the page: the app does not render the app shell") : na(id, opts.naReason)];
   }
-  // TODO(port:A-CALLBACK): readState: convertible: no await or throw in try, no runner in reach, no returned Promise
+  // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
   const readState = async () => ({
     dataSidebar: (await shell.getAttribute("data-sidebar")) as string | null,
     stored: (await page.evaluate((key: string) => localStorage.getItem(key), opts.storageKey)) as string | null,

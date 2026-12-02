@@ -23,7 +23,7 @@ const COLORS = new Set(["hex", "rgb", "hsl", "oklch", "otherColorFn", "namedColo
 export const DEFAULT_CATEGORIES = [...HARD, "twPalette", "namedColor"];
 export const ALL_CATEGORIES = [...DEFAULT_CATEGORIES, "twArbitraryVar", "pxSpacing", "otherFontSize"];
 
-// TODO(port:S-STRUCT) ProposeOptions stays a TypeScript type: it uses the imported type Theme.
+// ProposeOptions stays a TypeScript type: it uses the imported type Theme.
 export interface ProposeOptions {
   appId: string;
   defaultTheme: Theme;
@@ -201,7 +201,7 @@ function slotOf(f: SourceFile, span: Span | null, ctx: Context): Slot | null {
   return null;
 }
 
-// TODO(port:S-STRUCT) FileProposal stays a TypeScript type: it uses the generic type `Omit<Row, "id">`.
+// FileProposal stays a TypeScript type: it uses the generic type `Omit<Row, "id">`.
 export interface FileProposal {
   rows: Array<Omit<Row, "id">>;
   /** Hits whose category was left out, per category. */

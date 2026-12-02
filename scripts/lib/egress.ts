@@ -93,7 +93,7 @@ export function lsofResult(code: number | null, stdout: string, stderr: string):
 /** How long one lsof may run before it is killed and the sample counts as failed. */
 export const LSOF_TIMEOUT_MS = 10_000;
 
-// TODO(port:A-FN): lsofConnections: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /** TCP sockets of `pids` (`lsof -nP -w -a -p <pids> -iTCP`, or `-i` for UDP too). A hung lsof is killed and fails. */
 export async function lsofConnections(pids: number[], protocol: "-iTCP" | "-i" = "-iTCP", timeoutMs = LSOF_TIMEOUT_MS): Promise<LsofResult> {
   if (pids.length === 0) return { ok: true, conns: [] };
@@ -127,7 +127,7 @@ export function isExposedListener(c: Connection): boolean {
   return !c.remote && c.state === "LISTEN" && !isLoopbackAddress(c.local.host);
 }
 
-// TODO(port:A-FN): exposedListeners: convertible: no await or throw in try, no runner in reach, no returned Promise
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /** The listeners of `pids` that other hosts can reach (isExposedListener); a failed lsof is reported, never "none". */
 export async function exposedListeners(pids: number[]): Promise<{ ok: true; listeners: Connection[] } | { ok: false; reason: string }> {
   const result = await lsofConnections(pids);

@@ -45,10 +45,8 @@ describe.skipIf(!haveKernel)("the fixture API (skips without the workspace check
   const db = join(scratch, "api", DB_FILE);
   let api: FixtureApi;
   let before: string;
-  // TODO(port:A-CALLBACK): get: it returns `api.fetch(new Request(`http://127.0.0.1${path...`, which may be a Promise
   const get = async (path: string, method = "GET") => api.fetch(new Request(`http://127.0.0.1${path}`, { method }));
 
-  // TODO(port:A-CALLBACK): beforeAll callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   beforeAll(async () => {
     mkdirSync(join(scratch, "api"), { recursive: true });
     copyFileSync(FIXTURE_DB, db);
@@ -57,7 +55,6 @@ describe.skipIf(!haveKernel)("the fixture API (skips without the workspace check
   });
   afterAll(() => api?.close());
 
-  // TODO(port:A-CALLBACK): test.each(["POST", "PUT", "PATCH", "DELETE"]) callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test.each(["POST", "PUT", "PATCH", "DELETE"])("answers 405 to %s on the app's write routes and the read routes", async (method) => {
     for (const path of ["/api/run", `/api/traces/${containerId}`, "/api/backfill", `/kernel/trace-sessions/${containerId}`, "/kernel/agents/x/prompt"]) {
       const response = await get(path, method);
@@ -65,13 +62,11 @@ describe.skipIf(!haveKernel)("the fixture API (skips without the workspace check
     }
   });
 
-  // TODO(port:A-CALLBACK): test callback: it awaits inside the operand of another await
   test("lists the fixture container as the one trace session", async () => {
     const list = (await (await get("/kernel/trace-sessions")).json()) as { trace_sessions: Array<{ id: string; kind: string }> };
     expect(list.trace_sessions.map((t) => [t.id, t.kind])).toEqual([[containerId, "session"]]);
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("serves the container trace, holding every row the routes name", async () => {
     const response = await get(`/kernel/trace-sessions/${containerId}`);
     expect(response.status).toBe(200);
@@ -94,7 +89,6 @@ describe.skipIf(!haveKernel)("the fixture API (skips without the workspace check
     expect(missing).toEqual([]);
   });
 
-  // TODO(port:A-CALLBACK): test callback: it awaits inside the operand of another await
   test("answers HEAD without a body, the research stub with no agents or runs, and a clean doctor", async () => {
     const head = await get("/kernel/trace-sessions", "HEAD");
     expect(head.status).toBe(200);
@@ -105,7 +99,6 @@ describe.skipIf(!haveKernel)("the fixture API (skips without the workspace check
     expect(doctor).toMatchObject({ ok: true, violations: [] });
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("leaves the DB byte-identical, with no journal beside it", async () => {
     await get(`/kernel/trace-sessions/${containerId}`);
     expect(sha(db)).toBe(before);

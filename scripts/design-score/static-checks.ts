@@ -410,7 +410,7 @@ function jsFindings(rel: string, src: string, ringClasses: Set<string>): Record<
 const COLOR_CATEGORIES = new Set(["hex", "rgb", "hsl", "oklch", "otherColorFn"]);
 const COLOR_IN_ARBITRARY = /#[0-9a-f]{3,8}\b|\b(rgb|hsl|oklch|oklab|lab|lch|hwb|color)\(/i;
 
-// TODO(port:S-STRUCT) StaticRun stays a TypeScript type: it uses the imported type CheckResult.
+// StaticRun stays a TypeScript type: it uses the imported type CheckResult.
 export interface StaticRun {
   results: Record<string, CheckResult>;
   files: number;

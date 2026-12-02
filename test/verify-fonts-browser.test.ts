@@ -32,7 +32,6 @@ describe.skipIf(Boolean(browserSkip))("font checks in Chromium", () => {
   let server: ReturnType<typeof Bun.serve>;
   let browser: any;
 
-  // TODO(port:A-CALLBACK): beforeAll callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   beforeAll(async () => {
     scratch = realpathSync(mkdtempSync(join(tmpdir(), "ds-verify-fonts-browser-")));
     copies = join(scratch, "copy");
@@ -54,7 +53,6 @@ describe.skipIf(Boolean(browserSkip))("font checks in Chromium", () => {
     });
     browser = await loadPlaywright(MIRROR).chromium.launch(LAUNCH_OPTIONS);
   });
-  // TODO(port:A-CALLBACK): afterAll callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   afterAll(async () => {
     await browser?.close();
     server?.stop(true);
@@ -80,7 +78,6 @@ describe.skipIf(Boolean(browserSkip))("font checks in Chromium", () => {
       diskPath: (url) => (url.startsWith(`${ORIGIN}/`) ? diskPath(new URL(url).pathname) : null),
     });
 
-  // TODO(port:A-CALLBACK): fonts: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   /** The font assertions checkPage makes on a fixture page, by id. */
   async function fonts(page: string): Promise<Record<string, Pick<Assertion, "status" | "message">>> {
     const context = await browser.newContext(CONTEXT_OPTIONS);
@@ -95,7 +92,6 @@ describe.skipIf(Boolean(browserSkip))("font checks in Chromium", () => {
     }
   }
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("declared fonts no text uses: Inter fails (never forced); IBM Plex Mono is forced and passes as available, not rendered", async () => {
     expect(await fonts("fonts-unrendered")).toEqual({
       "font: Inter": { status: "fail", message: expect.stringMatching(/^regular face of Inter: none loaded by the page before the check \(400 normal unloaded\)/) },
@@ -103,7 +99,6 @@ describe.skipIf(Boolean(browserSkip))("font checks in Chromium", () => {
     });
   }, 30_000);
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("IBM Plex Mono rendered only at 500 and 600 from the package: the check forces the regular face and passes", async () => {
     expect(await fonts("fonts-mono-other-faces")).toEqual({
       "font: Inter": { status: "pass", message: expect.stringMatching(/^regular face loaded from /) },
@@ -114,7 +109,6 @@ describe.skipIf(Boolean(browserSkip))("font checks in Chromium", () => {
     });
   }, 30_000);
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("IBM Plex Mono rendered only at 500 and 600, the 600 face declared outside the package's fonts.css: fails naming the face", async () => {
     expect((await fonts("fonts-mono-other-faces-elsewhere"))["font: IBM Plex Mono"]).toEqual({
       status: "fail",
@@ -122,7 +116,6 @@ describe.skipIf(Boolean(browserSkip))("font checks in Chromium", () => {
     });
   }, 30_000);
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("a script FontFace at 600 over the package's 600 face, the package URL preloaded: fails, its source cannot be attributed", async () => {
     expect((await fonts("fonts-mono-script-face"))["font: IBM Plex Mono"]).toEqual({
       status: "fail",
@@ -132,7 +125,6 @@ describe.skipIf(Boolean(browserSkip))("font checks in Chromium", () => {
     });
   }, 30_000);
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("another package's face declared as \"ibm plex mono\" fails at 600 and at 400: family names match case-insensitively", async () => {
     const semibold = join(copies, "text-measure/fonts/IBMPlexMono-SemiBold.woff2");
     expect((await fonts("fonts-mono-lowercase-semibold"))["font: IBM Plex Mono"]).toEqual({
@@ -146,25 +138,21 @@ describe.skipIf(Boolean(browserSkip))("font checks in Chromium", () => {
   }, 30_000);
 
   describe("fix round 2: inactive rules, a face leaving during the check, unicode-range", () => {
-    // TODO(port:A-CALLBACK): mono: convertible: no await or throw in try, no runner in reach, no returned Promise
     const mono = async (page: string) => (await fonts(page))["font: IBM Plex Mono"];
     const UNATTRIBUTED = "one is a face added from script or an unreadable stylesheet, so its source cannot be attributed to the package";
 
-    // TODO(port:A-CALLBACK): test callback: it uses `mono` where the rule cannot yield an Effect, and a runner must not run inside an Effect
     test("a print-only package rule does not mask a script face from another package: 600 (a1), 400 (a2), a <link media=print> sheet (a3)", async () => {
       expect(await mono("fonts-mask-print-semibold")).toEqual({ status: "fail", message: expect.stringMatching(/^the 600 normal face of IBM Plex Mono has 2 FontFace objects in document\.fonts but 1 active readable @font-face rule: /) });
       expect(await mono("fonts-mask-print-regular")).toEqual({ status: "fail", message: `the 400 normal face of IBM Plex Mono has 2 FontFace objects in document.fonts but 1 active readable @font-face rule: ${UNATTRIBUTED}` });
       expect(await mono("fonts-mask-print-link")).toEqual({ status: "fail", message: expect.stringMatching(/^the 600 normal face of IBM Plex Mono has 2 FontFace objects in document\.fonts but 1 active readable @font-face rule: /) });
     }, 60_000);
 
-    // TODO(port:A-CALLBACK): test callback: it uses `mono` where the rule cannot yield an Effect, and a runner must not run inside an Effect
     test("conformant pages pass: a print-only rule with another URL (c9), @import of fonts.css (c6), @import … screen (c7), fonts.css linked twice (c4)", async () => {
       for (const page of ["fonts-print-other-url", "fonts-host-import", "fonts-host-import-screen", "fonts-sheet-twice"]) {
         expect({ page, ...(await mono(page)) }).toEqual({ page, status: "pass", message: expect.stringContaining("/ds/fonts/") });
       }
     }, 60_000);
 
-    // TODO(port:A-CALLBACK): test callback: it uses `mono` where the rule cannot yield an Effect, and a runner must not run inside an Effect
     test("a loaded script face deleted between the two readings fails (a11)", async () => {
       expect(await mono("fonts-face-removed")).toEqual({
         status: "fail",
@@ -172,14 +160,12 @@ describe.skipIf(Boolean(browserSkip))("font checks in Chromium", () => {
       });
     }, 30_000);
 
-    // TODO(port:A-CALLBACK): test callback: it uses `mono` where the rule cannot yield an Effect, and a runner must not run inside an Effect
     test("an unloaded CJK-range script face does not fail a conformant page (c2); a script face with the package's URL and descriptors does (c3)", async () => {
       expect(await mono("fonts-script-cjk-range")).toEqual({ status: "pass", message: expect.stringContaining("/ds/fonts/IBMPlexMono-Regular.woff2") });
       expect(await mono("fonts-script-package-url")).toEqual({ status: "fail", message: `the 400 normal face of IBM Plex Mono has 2 FontFace objects in document.fonts but 1 active readable @font-face rule: ${UNATTRIBUTED}` });
     }, 60_000);
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("byte copies declared in a copy of the package's fonts.css pass, its rules read through @import", async () => {
     const found = await fonts("fonts-copied-sheet");
     for (const family of ["Inter", "IBM Plex Mono"]) {
@@ -187,7 +173,6 @@ describe.skipIf(Boolean(browserSkip))("font checks in Chromium", () => {
     }
   }, 30_000);
 
-  // TODO(port:A-CALLBACK): test.skipIf(!existsSync(TEXT_MEASURE_CSS)) callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test.skipIf(!existsSync(TEXT_MEASURE_CSS))("the same byte copies declared last by text-measure's fonts.css fail", async () => {
     const found = await fonts("fonts-two-sheets");
     for (const family of ["Inter", "IBM Plex Mono"]) {

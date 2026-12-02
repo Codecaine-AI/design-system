@@ -241,7 +241,6 @@ function missing(rules: Rule[], want: Array<[selector: string, decls: Record<str
 }
 
 describe.skipIf(!tw)(`Tailwind 3.4 with the preset${tw ? "" : " (skipped: no Tailwind 3.4 under codecaine/core)"}`, () => {
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("design-system utilities compile to tailwind.css's var(--ds-*) values, `dark:` on data-theme and .dark", async () => {
     const { theme } = tailwindCss();
     const v = (key: string) => v4(theme, key);
@@ -269,14 +268,12 @@ describe.skipIf(!tw)(`Tailwind 3.4 with the preset${tw ? "" : " (skipped: no Tai
     expect(missing(await compile(), want)).toEqual([]);
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("Tailwind's default palette and scales do not generate", async () => {
     const generated = new Set((await compile()).map((r) => r.selector));
     expect(generated.has(".bg-page")).toBe(true); // the same content was scanned
     expect(TAILWIND_DEFAULTS.filter((name) => generated.has(`.${name}`))).toEqual([]);
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("with preflight on, no color from Tailwind's default palette survives the cascade; placeholders take color.text.faint", async () => {
     const rules = await compilePreflight();
     const palette = defaultPalette();

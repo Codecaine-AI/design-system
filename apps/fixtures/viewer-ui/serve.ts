@@ -30,8 +30,8 @@ import { existsSync } from "node:fs";
 import { join, sep } from "node:path";
 
 import { canonicalPath } from "../../../scripts/lib/safe-paths";
-import { parseFixtureArgs, runFixture } from "../lib/fixture-server";
-import { Schema } from "effect"
+import { parseFixtureArgs, FixtureServerError, fixtureStep, runFixture } from "../lib/fixture-server";
+import { Console, Effect, Schema } from "effect";
 
 const AGENT_KERNEL = "codecaine/core/agent-kernel";
 const EXAMPLE = `${AGENT_KERNEL}/examples/simple-research-kernel`;
@@ -77,7 +77,7 @@ export function researchInfo(sessions: SessionSummary[]) {
   };
 }
 
-// TODO(port:A-FN): openFixtureApi: convertible: no await or throw in try, no runner in reach, no returned Promise
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /** The read-only API over the trace DB at `dbPath`, built from the root's agent-kernel sources. */
 export async function openFixtureApi(root: string, dbPath: string): Promise<FixtureApi> {
   const ak = join(root, AGENT_KERNEL);
@@ -90,14 +90,14 @@ export async function openFixtureApi(root: string, dbPath: string): Promise<Fixt
   const readApi = createKernelTraceReadApi(service);
 
   const json = (body: unknown) => Response.json(body, { headers: { "cache-control": "no-store" } });
-  // TODO(port:A-CALLBACK): route: it returns `json(researchInfo((await service.listSessionC...`, which may be a Promise
+  // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
   const route = async (request: Request): Promise<Response> => {
     const { pathname } = new URL(request.url);
     if (pathname === "/api/research") return json(researchInfo((await service.listSessionContainers()).trace_sessions));
     if (pathname === "/api/doctor") return json(await runTraceDoctor(handle.db));
     return readApi.handle(request);
   };
-  // TODO(port:A-CALLBACK): fetch: it returns `route(request)`, which may be a Promise
+  // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
   return {
     async fetch(request) {
       if (!READ_METHODS.has(request.method)) return new Response("read-only", { status: 405, headers: { allow: "GET, HEAD" } });
@@ -109,19 +109,18 @@ export async function openFixtureApi(root: string, dbPath: string): Promise<Fixt
   };
 }
 
-// TODO(port:A-FN): main: convertible: no await or throw in try, no runner in reach, no returned Promise
-async function main() {
+const main = Effect.gen(function* () {
   const args = parseFixtureArgs(process.argv.slice(2));
   const { api, ui } = args.ports;
-  if (!api || !ui) throw new Error("--api-port and --ui-port are required");
+  if (!api || !ui) return yield* new FixtureServerError({ message: "--api-port and --ui-port are required" });
   const example = join(args.root, EXAMPLE);
-  if (!existsSync(join(example, "vite.config.ts"))) throw new Error(`no simple-research-kernel example at ${example}`);
+  if (!existsSync(join(example, "vite.config.ts"))) return yield* new FixtureServerError({ message: `no simple-research-kernel example at ${example}` });
   const db = join(args.tmp, DB_FILE);
-  if (!existsSync(db)) throw new Error(`no ${DB_FILE} in --tmp ${args.tmp} (the run profile copies apps/fixtures/viewer-ui/${DB_FILE} there)`);
+  if (!existsSync(db)) return yield* new FixtureServerError({ message: `no ${DB_FILE} in --tmp ${args.tmp} (the run profile copies apps/fixtures/viewer-ui/${DB_FILE} there)` });
   const realDb = canonicalPath(db);
-  if (!realDb.startsWith(args.tmp + sep)) throw new Error(`${db} resolves to ${realDb}, outside --tmp ${args.tmp}`);
+  if (!realDb.startsWith(args.tmp + sep)) return yield* new FixtureServerError({ message: `${db} resolves to ${realDb}, outside --tmp ${args.tmp}` });
 
-  const fixture = await openFixtureApi(args.root, realDb);
+  const fixture = yield* fixtureStep(() => openFixtureApi(args.root, realDb));
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: api,
@@ -131,10 +130,10 @@ async function main() {
       return new Response("fixture error", { status: 500 });
     },
   });
-  console.log(`viewer-ui fixture: read-only trace API on http://127.0.0.1:${server.port} over ${realDb} (kernel ${KERNEL_ID})`);
+  yield* Console.log(`viewer-ui fixture: read-only trace API on http://127.0.0.1:${server.port} over ${realDb} (kernel ${KERNEL_ID})`);
 
   const cmd = ["bun", "x", "--no-env-file", "vite", "--host", "127.0.0.1", "--port", String(ui), "--strictPort"];
-  console.log(`viewer-ui fixture: ${cmd.join(" ")} (cwd ${example})`);
+  yield* Console.log(`viewer-ui fixture: ${cmd.join(" ")} (cwd ${example})`);
   const env = { ...process.env, API_TARGET: `http://127.0.0.1:${api}`, FRONTEND_PORT: String(ui) };
   const child = Bun.spawn(cmd, { cwd: example, env, stdio: ["ignore", "inherit", "inherit"] });
   let closed = false;
@@ -150,9 +149,9 @@ async function main() {
   };
   process.on("SIGTERM", forward("SIGTERM"));
   process.on("SIGINT", forward("SIGINT"));
-  const code = await child.exited;
+  const code = yield* fixtureStep(() => child.exited);
   shutdown();
   process.exit(code);
-}
+});
 
 if (import.meta.main) await runFixture("viewer-ui fixture", main);

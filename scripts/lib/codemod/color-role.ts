@@ -117,7 +117,7 @@ const TONES: Record<string, string> = { amber: "warning", yellow: "warning", ora
 /** Words with hyphens and underscores split, for \b matching (`status-error` -> `status error`). */
 const plain = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().replace(/[^a-z0-9:]+/g, " ");
 
-// TODO(port:S-STRUCT) Family stays a TypeScript type: it refers to itself, and a recursive Schema needs Schema.suspend.
+// Family stays a TypeScript type: it refers to itself, and a recursive Schema needs Schema.suspend.
 interface Family {
   paths: string[];
   label: string;

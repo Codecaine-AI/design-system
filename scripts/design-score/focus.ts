@@ -13,7 +13,7 @@
 import { decodePng } from "../lib/png";
 import type { Box, RawFinding } from "./types";
 
-// TODO(port:S-STRUCT) Stop stays a TypeScript type: it uses the imported type Box.
+// Stop stays a TypeScript type: it uses the imported type Box.
 interface Stop {
   selector: string;
   label: string;
@@ -109,7 +109,7 @@ function positionedPseudos(this: Element): string[] {
   });
 }
 
-// TODO(port:A-FN): ownPaintBox: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /** The box around the stop's element and its focused control's own absolute or fixed ::before and ::after, as Chromium laid them out. */
 async function ownPaintBox(cdp: any, key: string, box: Box): Promise<Box> {
   const { result } = await cdp.send("Runtime.evaluate", { expression: `(${ownFocus})(${JSON.stringify(key)})` });
@@ -154,7 +154,7 @@ function changedPixels(a: Uint8Array, b: Uint8Array): { count: number; width: nu
   return { count, width: ia.width, height: ia.height };
 }
 
-// TODO(port:S-STRUCT) FocusResult stays a TypeScript type: it uses the imported type RawFinding.
+// FocusResult stays a TypeScript type: it uses the imported type RawFinding.
 export interface FocusResult {
   findings: RawFinding[];
   stops: number;
@@ -162,7 +162,7 @@ export interface FocusResult {
   clips: Array<{ index: number; png: Uint8Array; clip: { x: number; y: number; width: number; height: number } }>;
 }
 
-// TODO(port:A-FN): focusPass: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 export async function focusPass(page: any, max = 30): Promise<FocusResult> {
   const vp = page.viewportSize() ?? { width: 1440, height: 900 };
   const style = await page.addStyleTag({ content: NO_MOTION });

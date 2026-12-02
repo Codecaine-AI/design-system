@@ -49,7 +49,7 @@ const HTML_FILE = /\.html?$/i;
 /** Barrels followed between a module and the file that renders its component. */
 const MAX_BARRELS = 2;
 
-// TODO(port:S-STRUCT) Rendered stays a TypeScript type: it uses the imported type SourceFile.
+// Rendered stays a TypeScript type: it uses the imported type SourceFile.
 interface Rendered {
   source: SourceFile;
   /** Each ds-* class the file renders, at its first offset. */

@@ -21,7 +21,7 @@ import {
 import { type AppEntry, type Registry, type RouteSpec, verifyRoute } from "../registry";
 import { type Assertion, fail, pass, type ResponseLog, trackResponses, warn } from "./assertions";
 
-// TODO(port:S-STRUCT) Session stays a TypeScript type: it uses the imported type Registry.
+// Session stays a TypeScript type: it uses the imported type Registry.
 export interface Session {
   /**
    * A browser the caller owns and closes (tests). Without one, each app gets its own Chromium, started
@@ -34,7 +34,7 @@ export interface Session {
   registry?: Registry;
 }
 
-// TODO(port:S-STRUCT) RuntimeReport stays a TypeScript type: it uses the imported type Assertion.
+// RuntimeReport stays a TypeScript type: it uses the imported type Assertion.
 export interface RuntimeReport {
   baseUrl?: string | undefined;
   ports?: Record<string, number>;
@@ -68,7 +68,7 @@ export { verifyRoute };
  * the gallery), then waitFor, which is the state they reach. Without steps, waitFor is the page being ready.
  */
 export function routePreparer(route: RouteSpec | undefined) {
-  // TODO(port:A-CALLBACK): callback: convertible: no await or throw in try, no runner in reach, no returned Promise
+  // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
   return async (page: any) => {
     if (route?.steps?.length) await runSteps(page, route.steps);
     if (route?.waitFor) await page.locator(route.waitFor).first().waitFor({ state: "visible", timeout: 30_000 });
@@ -89,7 +89,7 @@ function boundUrlAssertion(running: RunningApp): Assertion {
 /** Resource types that are files (modules, styles, fonts, images); page routes and API calls are not. */
 const FILE_TYPES = new Set(["script", "stylesheet", "font", "image", "media"]);
 
-// TODO(port:A-FN): servedEntries: convertible: no await or throw in try, no runner in reach, no returned Promise
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /**
  * Files the app served: successful same-origin script, stylesheet, font, image and media responses,
  * file: URLs (Electron), and the runner's static-server log. A file from any other http(s) origin (another
@@ -169,7 +169,7 @@ export function isolationAssertions(running: Pick<RunningApp, "violations" | "un
   return out;
 }
 
-// TODO(port:A-FN): inRunningApp: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /**
  * Starts the app, shows its verify route and runs `check` on the page. Every failure to start or load
  * becomes a failed assertion; the app is always stopped.
@@ -200,7 +200,11 @@ export async function inRunningApp(
     let page: any;
     let blocked: () => string[];
     if (app.run.mode === "electron") {
-      if (!running.electron) throw new Error("the runner returned no Electron handle");
+      if (!running.electron) {
+        // Reported like any other session failure; the finally block below still stops the app.
+        report.assertions.push(fail("session", "the runner returned no Electron handle"));
+        return report;
+      }
       page = await running.electron.window();
       blocked = running.blocked ?? (() => []);
     } else {

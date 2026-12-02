@@ -42,7 +42,8 @@ import { pinRepos } from "./lib/git";
 import { toolOutputDir } from "./lib/output-dir";
 import { DESIGN_SYSTEM_ROOT, getApp, lightSeed, lightSteps, loadRegistry, type AppEntry, type Registry, type RouteSpec, workspaceRoot, designSystemIn } from "./lib/registry";
 import { safeChildPath } from "./lib/safe-paths";
-import { Schema } from "effect"
+import { Data, Effect, Schema } from "effect";
+import { envSetting } from "./lib/env";
 
 /** The connection classifier lives in scripts/lib/egress.ts (the runner samples with it). */
 export { foreignConnections, parseLsof, type Connection } from "./lib/egress";
@@ -134,7 +135,7 @@ export function writeNew(dir: () => string, name: string, write: (tmp: string) =
 /** The open browser, so the signal handlers can close it. */
 let openBrowser: any;
 
-// TODO(port:A-FN): prove: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 async function prove(app: AppEntry, opts: { root: string; outDir: string; registry: Registry }): Promise<ProofResult> {
   const proofDir = () => proofPath(opts.outDir, opts.root);
   mkdirSync(proofDir(), { recursive: true });
@@ -212,7 +213,7 @@ async function prove(app: AppEntry, opts: { root: string; outDir: string; regist
   return result;
 }
 
-// TODO(port:A-FN): loadRoute: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 async function loadRoute(browser: any, running: RunningApp, route: RouteSpec, theme: "light" | "dark", result: ProofResult): Promise<RouteResult> {
   const app = running.app;
   const url = new URL(route.path.replace(/^\//, ""), running.baseUrl + "/").toString();
@@ -259,7 +260,8 @@ async function loadRoute(browser: any, running: RunningApp, route: RouteSpec, th
       );
     }
     const ambiguous = (probes ?? []).filter((p) => p.matches !== 1);
-    if (ambiguous.length) throw new Error(`probe selectors must match exactly 1 element: ${ambiguous.map((p) => `${p.selector} (${p.matches})`).join(", ")}`);
+    // Reported like any other failure of the route: its first line, as String(error) prints it.
+    if (ambiguous.length) return { id: route.id, theme, url, ok: false, error: `Error: probe selectors must match exactly 1 element: ${ambiguous.map((p) => `${p.selector} (${p.matches})`).join(", ")}`, consoleErrors };
     return { id: route.id, theme, url: page.url(), ok: true, consoleErrors, probes };
   } catch (error) {
     return { id: route.id, theme, url, ok: false, error: String(error).split("\n")[0], consoleErrors };
@@ -269,7 +271,7 @@ async function loadRoute(browser: any, running: RunningApp, route: RouteSpec, th
   }
 }
 
-// TODO(port:A-FN): applyDark: it awaits inside the operand of another await
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 async function applyDark(page: any, app: AppEntry, url: string) {
   const sw = app.verify!.darkSwitch;
   if (sw.kind === "attribute") {
@@ -292,17 +294,25 @@ async function applyDark(page: any, app: AppEntry, url: string) {
   }
 }
 
-// TODO(port:A-FN): one: convertible: no await or throw in try, no runner in reach, no returned Promise
+/** A route a registry proof cannot drive: a selector that does not match exactly one element. */
+class ProveRouteError extends Data.TaggedError("ProveRouteError")<{ readonly message: string; readonly cause?: unknown }> {}
+
+/** One Playwright step: a rejection fails with ProveRouteError, the same message. */
+const step = <A>(evaluate: () => PromiseLike<A>): Effect.Effect<A, ProveRouteError> =>
+  Effect.tryPromise({ try: async () => evaluate(), catch: (cause) => new ProveRouteError({ message: cause instanceof Error ? cause.message : String(cause), cause }) });
+
 /** Locators are strict, the way snapshot and verify:apps use them: a selector must match exactly one element. */
-async function one(page: any, selector: string) {
-  const locator = page.locator(selector);
-  await locator.first().waitFor({ state: "attached", timeout: 30_000 });
-  const n = await locator.count();
-  if (n !== 1) throw new Error(`selector ${selector} matches ${n} elements, not exactly 1`);
-  return locator;
+function one(page: any, selector: string): Promise<any> {
+  return Effect.runPromise(Effect.gen(function* () {
+    const locator = page.locator(selector);
+    yield* step(() => locator.first().waitFor({ state: "attached", timeout: 30_000 }));
+    const n = yield* step<number>(() => locator.count());
+    if (n !== 1) return yield* new ProveRouteError({ message: `selector ${selector} matches ${n} elements, not exactly 1` });
+    return locator;
+  }));
 }
 
-// TODO(port:A-FN): runStep: it returns `(await one(page, step.target!)).click({ timeo...`, which may be a Promise
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 async function runStep(page: any, step: NonNullable<RouteSpec["steps"]>[number]) {
   switch (step.action) {
     case "click":
@@ -339,7 +349,7 @@ if (import.meta.main) {
   let apps: AppEntry[];
   try {
     // Never the owner's tree, never a git checkout (where a commit or `git clean` could pick proofs up).
-    outDir = toolOutputDir(flag("--out-dir") ?? process.env.DS_RUN ?? join(tmpdir(), "ds-rollout"), { root, label: "--out-dir" });
+    outDir = toolOutputDir(flag("--out-dir") ?? envSetting("DS_RUN") ?? join(tmpdir(), "ds-rollout"), { root, label: "--out-dir" });
     registry = validateLoadedRegistry(loadRegistry());
     apps = argv.map((id) => getApp(registry, id));
   } catch (error) {

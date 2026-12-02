@@ -42,7 +42,7 @@ const COLOR_ROOTS =
 const CONTAINER_STEPS = "3xs|2xs|xs|sm|md|lg|xl|[2-7]xl";
 const CONTAINER_ROOTS = "max-w|min-w|w|basis|max-inline|min-inline|inline|columns";
 
-// TODO(port:S-STRUCT) Scale stays a TypeScript type: it uses the type RegExp, which has no Schema here.
+// Scale stays a TypeScript type: it uses the type RegExp, which has no Schema here.
 interface Scale {
   scale: string;
   re: RegExp;

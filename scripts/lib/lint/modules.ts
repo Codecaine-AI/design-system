@@ -25,7 +25,7 @@ import { lexJs, stripHtml } from "../../scan-literals";
 import { isDir, isFile, isInside, readText, realpathOrNull, withExtensions } from "./workspace";
 import { Schema } from "effect"
 
-// TODO(port:S-STRUCT) ModuleGraph stays a TypeScript type: it uses the generic type `Map<string, string[]>`.
+// ModuleGraph stays a TypeScript type: it uses the generic type `Map<string, string[]>`.
 export interface ModuleGraph {
   /** Real path of the registry entry; null when it is not set or does not exist. */
   entry: string | null;

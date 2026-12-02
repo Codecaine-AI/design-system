@@ -128,7 +128,6 @@ describe("design:score scoring", () => {
 });
 
 describe("design:score v2 logic", () => {
-  // TODO(port:A-CALLBACK): test.each([0, -1, 1.5, "1000"]) callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test.each([0, -1, 1.5, "1000"])("runScore refuses waitForTimeoutMs %p before it opens a browser", async (bad) => {
     const out = mkdtempSync(join(tmpdir(), "ds-score-bad-wait-"));
     try {
@@ -241,18 +240,15 @@ describe("design:score v2 logic", () => {
 describe.skipIf(!!process.env.DS_SKIP_BROWSER)("design:score v2 in a browser", () => {
   let browser: any;
   let page: any;
-  // TODO(port:A-CALLBACK): beforeAll callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   beforeAll(async () => {
     browser = (await launch(workspaceRoot())).browser;
     page = await browser.newPage({ viewport: { width: 800, height: 600 } });
   });
-  // TODO(port:A-CALLBACK): afterAll callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   afterAll(async () => {
     await browser?.close();
   });
   const probe = (baseRadii: number[] = []) => page.evaluate(probePage, { ignore: [], handles: [], spaceTokens: [2, 6], baseRadii });
 
-  // TODO(port:A-CALLBACK): test callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test("a page's waitForTimeoutMs sets how long the scorer waits for its waitFor selector", async () => {
     // /never keeps #late hidden, so its page waits out its whole limit. / shows #late 800ms after load.
     const html = (reveal: boolean) =>
@@ -289,7 +285,6 @@ describe.skipIf(!!process.env.DS_SKIP_BROWSER)("design:score v2 in a browser", (
     }
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("R-hit-target groups one component into one finding with a count, and keeps the warn band apart", async () => {
     await page.setContent(`<body style="margin:0;font:14px sans-serif">
       <nav>${Array.from({ length: 5 }, (_, i) => `<a class="crumb" href="#${i}" style="display:inline-block;height:18px;width:16px;margin-right:2px">c${i}</a>`).join("")}</nav>
@@ -298,7 +293,6 @@ describe.skipIf(!!process.env.DS_SKIP_BROWSER)("design:score v2 in a browser", (
     expect(hits.map((f: { severity: string; count: number; group: string }) => `${f.severity} ${f.count} ${f.group}`)).toEqual(["fail 5 fail|a.crumb", "warn 1 warn-band|button.tool"]);
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("R-hit-target exempts an inline-flex link in a line of words, not a row of breadcrumbs", async () => {
     await page.setContent(`<body style="margin:0;font:12px/18px sans-serif">
       <p class="meta">YouTube · captured Oct 3 · <a class="src" href="#s" style="display:inline-flex">youtube.com · Theo</a></p>
@@ -313,7 +307,6 @@ describe.skipIf(!!process.env.DS_SKIP_BROWSER)("design:score v2 in a browser", (
   const wideLine = `<p style="margin:0;white-space:nowrap">${"x".repeat(60)}</p>`;
   const tall = `<p style="margin:0">${clipLines}</p>`;
   const scroller = "a scroller holding this text";
-  // TODO(port:A-CALLBACK): test.each([ ["a 100px scroller wholly inside ... callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test.each([
     ["a 100px scroller wholly inside a 200px hidden parent passes: scrolling reaches all the text", `<div style="height:200px;overflow:hidden"><div style="height:100px;overflow-y:auto">${tall}</div></div>`, []],
     ["a 100px scroller in a 40px hidden parent fails by the 60px of the scroller the parent hides", `<div style="height:40px;overflow:hidden"><div style="height:100px;overflow-y:auto">${tall}</div></div>`, [[scroller, "below the bottom", 60, 60]]],
@@ -344,7 +337,6 @@ describe.skipIf(!!process.env.DS_SKIP_BROWSER)("design:score v2 in a browser", (
     });
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("R-align-near-miss: a button grip labelled drag or reorder is a handle; a drag-labelled svg picture is not", async () => {
     // Each grip is 16px tall at 7px down, so its center sits at 15px. The 20px first line centers at 10px: +5px, within half the line.
     const grip = "width:16px;height:16px;margin-top:7px;padding:0;border:0;background:#888";
@@ -357,7 +349,6 @@ describe.skipIf(!!process.env.DS_SKIP_BROWSER)("design:score v2 in a browser", (
     expect(handles.map((f: { measured: string }) => f.measured.replace(/^.*\((.+)\) (".*")$/, "$1 $2"))).toEqual(['+5px "Kitchen camera"', '+5px "Hallway camera"']);
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("R-control-height skips a link that spans a row, and still flags two buttons", async () => {
     await page.setContent(`<style>.row:hover, .row { background: #ddd; } button { border: 1px solid #888; }</style>
       <body style="margin:20px;font:14px sans-serif"><div style="display:flex;gap:8px;align-items:center"><a class="row" href="#r" style="display:block;width:600px;height:32px">Session</a><button style="height:28px">Open</button></div>
@@ -367,7 +358,6 @@ describe.skipIf(!!process.env.DS_SKIP_BROWSER)("design:score v2 in a browser", (
     expect(heights.length).toBeGreaterThan(0);
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("R-concentric-radius: a nested pair both on a base radius passes", async () => {
     await page.setContent(`<body style="margin:0;background:#fff"><div style="margin:20px;padding:8px;width:200px;border:1px solid #888;border-radius:6px"><div style="height:40px;border:1px solid #888;border-radius:6px;background:#eee"></div></div></body>`);
     const radius = (r: { findings: Array<{ check: string }> }) => r.findings.filter((f) => f.check === "R-concentric-radius").length;
@@ -375,7 +365,6 @@ describe.skipIf(!!process.env.DS_SKIP_BROWSER)("design:score v2 in a browser", (
     expect(radius(await probe([6]))).toBe(0);
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("R-state-shift: a hover that adds a border fails; a hover transform does not", async () => {
     await page.setContent(`<style>button { border: 1px solid #888; height: 32px; } .grow:hover { border-width: 4px; } .lift:hover { transform: translateY(-2px); }</style>
       <body style="margin:40px"><div class="row" style="display:flex;gap:8px"><button class="grow">Grow</button><span class="next">Next</span></div>
@@ -392,7 +381,6 @@ describe.skipIf(!!process.env.DS_SKIP_BROWSER)("design:score v2 in a browser", (
     expect(moved.hits.map((h) => h.finding.measured)).toEqual([expect.stringMatching(/^hovering button\.nudge "Nudge": moves or resizes the control/)]);
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("R-state-shift: a centered control that moves only because its menu hides the scrollbar passes", async () => {
     await page.setContent(`<style>body { margin: 0; } .wrap { width: 300px; margin: 40px auto; display: flex; gap: 8px; } button { height: 32px; } .tall { height: 2000px; }</style>
       <body><div class="wrap"><button aria-haspopup="menu" class="menu" onclick="document.documentElement.style.overflow='hidden'">Menu</button><span>Next</span></div><div class="tall"></div></body>`);
@@ -402,7 +390,6 @@ describe.skipIf(!!process.env.DS_SKIP_BROWSER)("design:score v2 in a browser", (
     expect(hits.map((h) => h.finding.measured)).toEqual([]);
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("R-contrast: a faded text does not change the color read for the next text", async () => {
     await page.setContent(`<body style="margin:20px;background:#fff;font:16px sans-serif"><p class="faded" style="color:#000;opacity:.3">Faded</p><p class="solid" style="color:#000">Solid</p></body>`);
     const contrast = (await probe()).findings.filter((f: { check: string }) => f.check === "R-contrast");
@@ -410,7 +397,6 @@ describe.skipIf(!!process.env.DS_SKIP_BROWSER)("design:score v2 in a browser", (
     expect(contrast.length).toBe(1);
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("R-contrast: text and a background in one faded group are skipped; a faded text on the page still fails", async () => {
     await page.setContent(`<body style="margin:20px;background:#fff;font:16px sans-serif">
       <div style="background:#000;color:#fff;opacity:.5;padding:8px"><span class="on-dark">White on a faded black panel</span></div>
@@ -421,7 +407,6 @@ describe.skipIf(!!process.env.DS_SKIP_BROWSER)("design:score v2 in a browser", (
     expect(contrast.map((f: { selector: string }) => f.selector)).toEqual([expect.stringContaining("gray")]);
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("R-focus-visible: a ring on the control or drawn by its own stretched ::after over a tile passes; no change, or a change on a far element, fails", async () => {
     // Each tile draws its ring 20px from the control, outside a clip around the control alone. The button tile is
     // token-gateway's ProviderTile shape, the link tile hue-control's GroupCard shape, and the third holds the same button
@@ -444,7 +429,6 @@ describe.skipIf(!!process.env.DS_SKIP_BROWSER)("design:score v2 in a browser", (
     expect(findings.map((f) => f.selector)).toEqual(["button.bare", "button.stretch.plain", "button.far"].map((s) => expect.stringContaining(s)));
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("R-state-shift: the shift pass runs on the view the page state left, not where the focus pass scrolled", async () => {
     await page.setContent(`<style>html { scroll-behavior: smooth; } body { margin: 20px; } button { display: block; height: 32px; margin: 8px 0; border: 1px solid #888; } .grow:hover { border-width: 4px; }</style>
       <body><button class="grow">Grow</button><div style="height:2000px"></div><button class="far">Far</button></body>`);
@@ -458,7 +442,6 @@ describe.skipIf(!!process.env.DS_SKIP_BROWSER)("design:score v2 in a browser", (
   });
 
   // Forces :active on one button through CDP and returns the M-press-scale findings for its press.
-  // TODO(port:A-CALLBACK): pressFindings: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   const pressFindings = async (activeTransform: string) => {
     await page.setContent(`<style>.press { width: 80px; height: 32px; } .press:active { transform: ${activeTransform}; }</style>
       <body style="margin:20px"><button class="press">Press</button></body>`);
@@ -479,17 +462,14 @@ describe.skipIf(!!process.env.DS_SKIP_BROWSER)("design:score v2 in a browser", (
     }
   };
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("M-press-scale reads a matrix3d press transform: scale(0.9) translateZ(1px) on :active fails", async () => {
     expect((await pressFindings("scale(0.9) translateZ(1px)")).map((f) => f.severity)).toEqual(["fail"]);
   });
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("M-press-scale: a rotateY on :active is not read as a press scale", async () => {
     expect(await pressFindings("rotateY(30deg)")).toEqual([]);
   });
 
-  // TODO(port:A-CALLBACK): test callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test("the read-only guard closes every WebSocket before a message reaches its server", async () => {
     const received: string[] = [];
     const server = Bun.serve({

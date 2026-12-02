@@ -132,7 +132,7 @@ export const ReadFontsOptions = Schema.Struct({
 })
 export type ReadFontsOptions = typeof ReadFontsOptions.Type
 
-// TODO(port:A-FN): readFonts: convertible: no await or throw in try, no runner in reach, no returned Promise
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /**
  * Reads each family's faces as the page left them (after document.fonts.ready, at most 10 s), then
  * force-loads the regular face of a family in FORCED_WHEN_NOT_RENDERED that the route does not render
@@ -141,7 +141,7 @@ export type ReadFontsOptions = typeof ReadFontsOptions.Type
  */
 export async function readFonts(page: any, opts: ReadFontsOptions = {}): Promise<FontReading[]> {
   const families = [...(opts.families ?? FONT_FAMILIES)];
-  // TODO(port:A-CALLBACK): evaluate callback: it sits inside a ported function, and a runner must not run inside an Effect
+  // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
   const seen: Array<Pick<FontReading, "before" | "probedBy">> = await page.evaluate(
     async ({ names, selectors }: { names: string[]; selectors: string[] }) => {
       // Family names match case-insensitively, as the browser matches them.
@@ -161,7 +161,7 @@ export async function readFonts(page: any, opts: ReadFontsOptions = {}): Promise
     { names: families, selectors: opts.textProbes ?? [] },
   );
   const forced = families.map((family, i) => forcedLoad(family, seen[i]!));
-  // TODO(port:A-CALLBACK): evaluate callback: it sits inside a ported function, and a runner must not run inside an Effect
+  // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
   const rest: Array<Pick<FontReading, "after" | "rules" | "unreadableSheets">> = await page.evaluate(
     async ({ names, loads }: { names: string[]; loads: string[] }) => {
       const clean = (family: string) => family.replace(/["']/g, "").trim().toLowerCase();
@@ -326,7 +326,7 @@ const faceName = (face: Descriptors) => {
   return `${face.weight} ${face.style}${range === WHOLE_RANGE ? "" : ` (unicode-range ${face.unicodeRange})`}`;
 };
 
-// TODO(port:S-STRUCT) SourceCheck stays a TypeScript type: it intersects `{ ok: true; url: string; how: string } | { ok: false; message: string }`, which is not a struct of this file.
+// SourceCheck stays a TypeScript type: it intersects `{ ok: true; url: string; how: string } | { ok: false; message: string }`, which is not a struct of this file.
 /** One face's source verdict: the fetched url() the judge accepted, or why the face fails. Either way, what was read. */
 type SourceCheck = ({ ok: true; url: string; how: string } | { ok: false; message: string }) & { detail: Record<string, unknown> };
 

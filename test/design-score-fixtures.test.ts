@@ -28,7 +28,6 @@ describe.skipIf(skipBrowser)("design:score check fixtures", () => {
   });
 
   for (const id of ids) {
-    // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
     test(`${id}: bad gets ${expectedBad(id)}, good passes`, async () => {
       const res = await runFixture(id, { designSystem: DESIGN_SYSTEM_ROOT, root: workspaceRoot(), outRoot, writeShots: false });
       const summary = (v: "good" | "bad") => {

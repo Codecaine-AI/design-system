@@ -14,7 +14,7 @@ import { Schema } from "effect"
 export const PASS_STATUSES = ["todo", "working", "review", "done", "blocked", "n/a"] as const;
 export type PassStatus = (typeof PASS_STATUSES)[number];
 
-// TODO(port:S-STRUCT) LedgerRow stays a TypeScript type: it uses the imported type PassId.
+// LedgerRow stays a TypeScript type: it uses the imported type PassId.
 export interface LedgerRow {
   id: string;
   wave: number | null;
@@ -35,7 +35,7 @@ export interface LedgerRow {
   extra: Record<string, string>;
 }
 
-// TODO(port:S-STRUCT) Ledger stays a TypeScript type: it uses LedgerRow, which stays a TypeScript type.
+// Ledger stays a TypeScript type: it uses LedgerRow, which stays a TypeScript type.
 export interface Ledger {
   rows: LedgerRow[];
   /** Input problems, one message each (missing section, unreadable cells, duplicate ids). */

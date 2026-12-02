@@ -45,7 +45,7 @@ const THEME_NAMESPACES: Array<[RegExp, RegExp]> = [
 /** Where a reader sits: `src/a.css:12`. */
 const Where = Schema.String
 type Where = typeof Where.Type
-// TODO(port:S-ALIAS) Use stays a TypeScript type: it uses the imported type SourceFile.
+// Use stays a TypeScript type: it uses the imported type SourceFile.
 /** A reader: its role, where it sits, and how to find the states it paints in (Tailwind variants, or the source position). */
 type Use = { role: string; at: Where; variants?: string[]; f?: SourceFile; index?: number } | { def: string; at: Where };
 /** A reader inside `color-mix()` derives another color from the variable (`--muted: color-mix(in srgb, var(--fg) 7%, transparent)`): it gives no role. */

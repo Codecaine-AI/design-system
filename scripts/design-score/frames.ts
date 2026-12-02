@@ -22,7 +22,13 @@ import { join } from "node:path";
 import { launch } from "./browser";
 import { fixturesRoot, serveFixtures, VARIANTS } from "./fixture";
 import { DESIGN_SYSTEM_ROOT, workspaceRoot } from "../lib/registry";
-import { Schema } from "effect"
+import { Data, Effect, Schema } from "effect";
+
+/** A frame spec that names no element on the page. */
+class FramesError extends Data.TaggedError("FramesError")<{ readonly message: string }> {}
+
+/** Fails with FramesError (`message`) unless `ok`. */
+const requireFound = (ok: boolean, message: string): void => Effect.runSync(ok ? Effect.void : Effect.fail(new FramesError({ message })));
 
 const FramesSpec = Schema.Struct({
   step: Schema.mutableKey(Schema.Struct({ hover: Schema.mutableKey(Schema.optional(Schema.String)), press: Schema.mutableKey(Schema.optional(Schema.String)), focus: Schema.mutableKey(Schema.optional(Schema.String)), click: Schema.mutableKey(Schema.optional(Schema.String)), js: Schema.mutableKey(Schema.optional(Schema.String)) })),
@@ -70,19 +76,21 @@ try {
           await cdp.send("CSS.enable");
           const { root } = await cdp.send("DOM.getDocument", { depth: 0 });
           const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: (s.hover ?? s.press ?? s.focus)! });
-          if (!nodeId) throw new Error(`no element for ${JSON.stringify(s)}`);
+          requireFound(Boolean(nodeId), `no element for ${JSON.stringify(s)}`);
           await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: pseudo });
         } else if (s.click) await page.click(s.click);
         else if (s.js) await page.evaluate(s.js);
         const pad = spec.pad ?? 12;
         // The union of every element the clip selector matches (".toolbar, .menu" takes in a popup).
-        const box = await page.evaluate((sel: string) => {
+        const found = await page.evaluate((sel: string) => {
           const rs = [...document.querySelectorAll(sel)].map((el) => el.getBoundingClientRect());
-          if (!rs.length) throw new Error(`no element for clip ${sel}`);
+          if (!rs.length) return null;
           const x = Math.min(...rs.map((r) => r.left));
           const y = Math.min(...rs.map((r) => r.top));
           return { x, y, width: Math.max(...rs.map((r) => r.right)) - x, height: Math.max(...rs.map((r) => r.bottom)) - y };
         }, spec.clip ?? "body");
+        requireFound(found !== null, `no element for clip ${spec.clip ?? "body"}`);
+        const box = found!;
         const clip = { x: Math.max(0, box.x - pad), y: Math.max(0, box.y - pad), width: box.width + 2 * pad, height: box.height + 2 * pad };
         const frames: string[] = [];
         let count = 0;

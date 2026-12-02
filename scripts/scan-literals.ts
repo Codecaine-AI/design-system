@@ -50,7 +50,10 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
-import { Schema } from "effect"
+import { Schema, Effect, Data } from "effect"
+
+/** A failure of scan-literals.ts: the message names what went wrong. */
+class ScanLiteralsError extends Data.TaggedError("ScanLiteralsError")<{ readonly message: string }> {}
 
 // ---------------------------------------------------------------------------
 // Categories
@@ -71,7 +74,7 @@ export const SOFT = ["namedColor", "twPalette", "twArbitraryVar", "pxSpacing", "
 
 export type HardCategory = (typeof HARD)[number];
 export type SoftCategory = (typeof SOFT)[number];
-// TODO(port:S-ALIAS) Category stays a TypeScript type: it uses HardCategory, which stays a TypeScript type.
+// Category stays a TypeScript type: it uses HardCategory, which stays a TypeScript type.
 export type Category = HardCategory | SoftCategory;
 
 const COLOR_CATEGORIES = new Set<Category>(["hex", "rgb", "hsl", "oklch", "otherColorFn"]);
@@ -105,7 +108,7 @@ const SHORT: Record<HardCategory, string> = {
   fontFamily: "fam",
 };
 
-// TODO(port:S-STRUCT) Hit stays a TypeScript type: it uses Category, which stays a TypeScript type.
+// Hit stays a TypeScript type: it uses Category, which stays a TypeScript type.
 export interface Hit {
   category: Category;
   value: string;
@@ -184,7 +187,7 @@ export function isGeneratedOrMinified(text: string, sizeBytes: number): boolean 
     || GENERATED_HEADER.test(text.slice(0, 500));
 }
 
-// TODO(port:S-STRUCT) Options stays a TypeScript type: it uses the generic type `Set<string>`.
+// Options stays a TypeScript type: it uses the generic type `Set<string>`.
 export interface Options {
   roots: string[];
   json: boolean;
@@ -1183,7 +1186,7 @@ export function scanText(src: string, kind: FileKind, keepComments = false): Hit
 // ---------------------------------------------------------------------------
 // Aggregation
 
-// TODO(port:S-STRUCT) FileReport stays a TypeScript type: it uses Category, which stays a TypeScript type.
+// FileReport stays a TypeScript type: it uses Category, which stays a TypeScript type.
 export interface FileReport {
   path: string;
   hard: number;
@@ -1194,7 +1197,7 @@ export interface FileReport {
   hits?: Hit[];
 }
 
-// TODO(port:S-STRUCT) Report stays a TypeScript type: it uses Category, which stays a TypeScript type.
+// Report stays a TypeScript type: it uses Category, which stays a TypeScript type.
 export interface Report {
   tool: "scan-literals";
   version: 1;
@@ -1446,66 +1449,67 @@ Options:
 `;
 
 export function parseArgs(argv: string[]): Options {
-  const opts: Options = {
-    roots: [],
-    json: false,
-    top: 15,
-    hits: false,
-    excludes: [],
-    exts: new Set(DEFAULT_EXTS),
-    includeTests: false,
-    includeSubmodules: false,
-    keepComments: false,
-    failAbove: null,
-    verbose: false,
-  };
-  const need = (i: number, flag: string) => {
-    const v = argv[i + 1];
-    if (v === undefined || v.startsWith("--")) throw new Error(`${flag} needs a value`);
-    return v;
-  };
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    switch (a) {
-      case "--json": opts.json = true; break;
-      case "--hits": opts.hits = true; break;
-      case "--include-tests": opts.includeTests = true; break;
-      case "--include-submodules": opts.includeSubmodules = true; break;
-      case "--keep-comments": opts.keepComments = true; break;
-      case "--verbose": opts.verbose = true; break;
-      case "--top": {
-        const n = Number(need(i++, a));
-        if (!Number.isInteger(n) || n < 0) throw new Error("--top needs a whole number");
-        opts.top = n;
-        break;
+  return Effect.runSync(Effect.gen(function* () {
+    const opts: Options = {
+      roots: [],
+      json: false,
+      top: 15,
+      hits: false,
+      excludes: [],
+      exts: new Set(DEFAULT_EXTS),
+      includeTests: false,
+      includeSubmodules: false,
+      keepComments: false,
+      failAbove: null,
+      verbose: false,
+    };
+    const need = (i: number, flag: string): Effect.Effect<string, ScanLiteralsError> => {
+      const v = argv[i + 1];
+      return v === undefined || v.startsWith("--") ? Effect.fail(new ScanLiteralsError({ message: `${flag} needs a value` })) : Effect.succeed(v);
+    };
+    for (let i = 0; i < argv.length; i++) {
+      const a = argv[i];
+      switch (a) {
+        case "--json": opts.json = true; break;
+        case "--hits": opts.hits = true; break;
+        case "--include-tests": opts.includeTests = true; break;
+        case "--include-submodules": opts.includeSubmodules = true; break;
+        case "--keep-comments": opts.keepComments = true; break;
+        case "--verbose": opts.verbose = true; break;
+        case "--top": {
+          const n = Number(yield* need(i++, a));
+          if (!Number.isInteger(n) || n < 0) return yield* new ScanLiteralsError({ message: "--top needs a whole number" });
+          opts.top = n;
+          break;
+        }
+        case "--fail-above": {
+          const n = Number(yield* need(i++, a));
+          if (!Number.isInteger(n) || n < 0) return yield* new ScanLiteralsError({ message: "--fail-above needs a whole number" });
+          opts.failAbove = n;
+          break;
+        }
+        case "--exclude": opts.excludes.push(yield* need(i++, a)); break;
+        case "--ext": {
+          const v = yield* need(i++, a);
+          const list = v.replace(/^\+/, "").split(",").map((e) => e.trim().replace(/^\./, "").toLowerCase()).filter(Boolean);
+          for (const e of list) if (!KIND_BY_EXT[e]) return yield* new ScanLiteralsError({ message: `--ext: unsupported extension "${e}"` });
+          if (!v.startsWith("+")) opts.exts = new Set();
+          for (const e of list) opts.exts.add(e);
+          break;
+        }
+        case "-h":
+        case "--help":
+          process.stdout.write(USAGE);
+          process.exit(0);
+        default:
+          if (a!.startsWith("-")) return yield* new ScanLiteralsError({ message: `unknown option ${a}` });
+          opts.roots.push(a!);
       }
-      case "--fail-above": {
-        const n = Number(need(i++, a));
-        if (!Number.isInteger(n) || n < 0) throw new Error("--fail-above needs a whole number");
-        opts.failAbove = n;
-        break;
-      }
-      case "--exclude": opts.excludes.push(need(i++, a)); break;
-      case "--ext": {
-        const v = need(i++, a);
-        const list = v.replace(/^\+/, "").split(",").map((e) => e.trim().replace(/^\./, "").toLowerCase()).filter(Boolean);
-        for (const e of list) if (!KIND_BY_EXT[e]) throw new Error(`--ext: unsupported extension "${e}"`);
-        if (!v.startsWith("+")) opts.exts = new Set();
-        for (const e of list) opts.exts.add(e);
-        break;
-      }
-      case "-h":
-      case "--help":
-        process.stdout.write(USAGE);
-        process.exit(0);
-      default:
-        if (a!.startsWith("-")) throw new Error(`unknown option ${a}`);
-        opts.roots.push(a!);
     }
-  }
-  if (!opts.roots.length) throw new Error("give at least one path to scan");
-  for (const r of opts.roots) if (!existsSync(r)) throw new Error(`path not found: ${r}`);
-  return opts;
+    if (!opts.roots.length) return yield* new ScanLiteralsError({ message: "give at least one path to scan" });
+    for (const r of opts.roots) if (!existsSync(r)) return yield* new ScanLiteralsError({ message: `path not found: ${r}` });
+    return opts;
+  }));
 }
 
 function main() {

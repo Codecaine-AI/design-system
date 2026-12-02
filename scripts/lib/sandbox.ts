@@ -69,15 +69,18 @@ import { toolPackageDirs } from "./playwright";
 import { SYSTEM_BIN } from "./system-bin";
 import { DESIGN_SYSTEM_ROOT, designSystemIn } from "./registry";
 import { canonicalPath, isOwnerRoot, ownerPrivateDirs, realHome, safeTempBase } from "./safe-paths";
-import { Schema } from "effect"
+import { Schema, Effect, Data } from "effect"
+import { envSetting } from "./env";
+
+/** A failure of sandbox.ts: the message names what went wrong. */
+class SandboxError extends Data.TaggedError("SandboxError")<{ readonly message: string }> {}
 
 export { realHome };
 
 export const SANDBOX_EXEC = SYSTEM_BIN.sandboxExec;
 
-export class SandboxUnavailable extends Error {
-  override name = "SandboxUnavailable";
-}
+/** The OS sandbox (sandbox-exec) cannot run here. */
+export class SandboxUnavailable extends Data.TaggedError("SandboxUnavailable")<{ readonly message: string }> {}
 
 export const SandboxPolicy = Schema.Struct({
   /** The real user's home. Reads and writes under it are denied except as listed below. */
@@ -158,12 +161,16 @@ function filters(kind: "subpath" | "literal", paths: readonly string[]): string 
 
 /** A path as a literal inside a Seatbelt #"..." regex (which ends at a `"`, so a path with one is refused). */
 function regexLiteral(path: string): string {
-  if (path.includes('"')) throw new Error(`sandbox: a path with a double quote cannot go into a profile regex: ${path}`);
-  return path.replace(/[.^$*+?()[\]{}|\\]/g, "\\$&");
+  return Effect.runSync(Effect.gen(function* () {
+    if (path.includes('"')) return yield* new SandboxError({ message: `sandbox: a path with a double quote cannot go into a profile regex: ${path}` });
+    return path.replace(/[.^$*+?()[\]{}|\\]/g, "\\$&");
+  }));
 }
 
 function checkPort(port: number) {
-  if (!Number.isInteger(port) || port <= 0 || port > 65535) throw new Error(`sandbox: invalid port ${port}`);
+  return Effect.runSync(Effect.gen(function* () {
+    if (!Number.isInteger(port) || port <= 0 || port > 65535) return yield* new SandboxError({ message: `sandbox: invalid port ${port}` });
+  }));
 }
 
 /** Every dir from `home` (exclusive) up to `dir`'s parent: stat-able so realpath of `dir` works. */
@@ -313,11 +320,11 @@ function toolDirsUnder(root: string, outDir: string, designSystems: string[]): s
     ...designSystems,
     outDir,
     // The run folder ($DS_RUN), the tooling worktrees, the bun link registry the run.env points at.
-    process.env.DS_RUN,
+    envSetting("DS_RUN"),
     join(root, ".tooling"),
     join(root, ".bun-global"),
-    process.env.BUN_INSTALL_GLOBAL_DIR,
-    process.env.BUN_INSTALL_BIN,
+    envSetting("BUN_INSTALL_GLOBAL_DIR"),
+    envSetting("BUN_INSTALL_BIN"),
     // Playwright and Electron, which the tool loads from Core's node_modules.
     ...toolPackageDirs(root),
   ];
@@ -490,10 +497,12 @@ export function writeProfileFile(profile: string, dir?: string): string {
  * writableParams need theirs). Throws SandboxUnavailable when it cannot be contained.
  */
 export function sandboxCommand(policy: SandboxPolicy, argv: string[], sandboxExec = SANDBOX_EXEC, params: Record<string, string> = {}): string[] {
-  const reason = sandboxUnavailable(sandboxExec);
-  if (reason) throw new SandboxUnavailable(`no OS sandbox for run processes: ${reason}`);
-  for (const name of policy.writableParams ?? []) if (!params[name]) throw new Error(`sandbox: the profile needs the parameter ${name}`);
-  const defines = Object.entries(params).flatMap(([name, value]) => ["-D", `${name}=${canonicalPath(value)}`]);
-  const profile = sandboxProfile(policy);
-  return profile.length > INLINE_PROFILE_MAX ? [sandboxExec, ...defines, "-f", writeProfileFile(profile), ...argv] : [sandboxExec, ...defines, "-p", profile, ...argv];
+  return Effect.runSync(Effect.gen(function* () {
+    const reason = sandboxUnavailable(sandboxExec);
+    if (reason) return yield* new SandboxUnavailable({ message: `no OS sandbox for run processes: ${reason}` });
+    for (const name of policy.writableParams ?? []) if (!params[name]) return yield* new SandboxError({ message: `sandbox: the profile needs the parameter ${name}` });
+    const defines = Object.entries(params).flatMap(([name, value]) => ["-D", `${name}=${canonicalPath(value)}`]);
+    const profile = sandboxProfile(policy);
+    return profile.length > INLINE_PROFILE_MAX ? [sandboxExec, ...defines, "-f", writeProfileFile(profile), ...argv] : [sandboxExec, ...defines, "-p", profile, ...argv];
+  }));
 }

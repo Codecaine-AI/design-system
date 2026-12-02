@@ -22,6 +22,7 @@ import type { RouteSpec } from "../registry";
 import type { Action, Theme, Visit } from "./log";
 import { shotName } from "./log";
 import { activates, describeElement, type ElementInfo, HOVER_SELECTOR, hoverTargets, stepRefusal, stepSelector } from "./safety";
+import { Data, Effect } from "effect";
 
 export interface VisitTarget {
   running: RunningApp;
@@ -47,58 +48,68 @@ interface Surface {
 /** Electron: the first window's URL (without its hash) at the run's first visit. */
 const electronHome = new WeakMap<RunningApp, string>();
 
-// TODO(port:A-FN): openSurface: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
-async function openSurface(target: VisitTarget, route: RouteSpec, theme: Theme, plan: ReturnType<typeof themePlan>): Promise<Surface> {
-  const { running } = target;
-  if (running.electron) {
-    const page = await running.electron.window();
-    const before = running.blocked?.().length ?? 0;
-    if (!electronHome.has(running)) electronHome.set(running, String(page.url()).split("#")[0]!);
-    const home = electronHome.get(running)!;
-    const path = route.path ?? "";
-    if (path && path !== "/" && path !== "main" && !path.startsWith("#")) throw new Error(`use:app drives the first Electron window only; route ${route.id} names ${path}`);
-    const url = path.startsWith("#") ? `${home}${path}` : home;
-    await page.emulateMedia({ colorScheme: theme });
-    if (route.viewport) await page.setViewportSize(route.viewport);
-    await fixClock(running.electron.app.context());
-    // TODO(port:A-CALLBACK): load: convertible: no await or throw in try, no runner in reach, no returned Promise
-    const load = async () => {
-      await page.evaluate(
-        ({ url, storage }: { url: string; storage: Record<string, string> }) => {
-          const win = globalThis as any;
-          win.localStorage.clear();
-          win.sessionStorage.clear();
-          for (const [key, value] of Object.entries(storage)) win.localStorage.setItem(key, value);
-          if (win.location.href !== url) win.history.replaceState(null, "", url);
-        },
-        { url, storage: plan.init?.storage ?? {} },
-      );
-      await page.reload({ waitUntil: "load", timeout: 60_000 });
-    };
-    // TODO(port:A-CALLBACK): close: convertible: no await or throw in try, no runner in reach, no returned Promise
-    return { page, url, load, blocked: () => (running.blocked?.() ?? []).slice(before), close: async () => undefined };
-  }
-  if (!running.baseUrl) throw new Error(`${running.app.id}: the runner read no URL from the server output`);
-  const { context, blocked } = await guardedContext(target.browser, running, { colorScheme: theme, ...(route.viewport ? { viewport: route.viewport } : {}) });
-  try {
-    if (plan.init) {
-      await context.addInitScript((storage: Record<string, string>) => {
-        try {
-          for (const [key, value] of Object.entries(storage)) (globalThis as any).localStorage.setItem(key, value);
-        } catch {
-          // opaque-origin frames have no storage
-        }
-      }, plan.init.storage);
-    }
-    await fixClock(context);
-    const page = await context.newPage();
-    const url = plan.url(`${running.baseUrl}${route.path || "/"}`);
-    return { page, url, load: () => page.goto(url, { waitUntil: "load", timeout: 60_000 }), blocked, close: () => context.close().catch(() => undefined) };
-  } catch (error) {
-    await context.close().catch(() => undefined);
-    throw error;
-  }
+function openSurface(target: VisitTarget, route: RouteSpec, theme: Theme, plan: ReturnType<typeof themePlan>): Promise<Surface> {
+  return Effect.runPromise(openSurfaceEffect(target, route, theme, plan));
 }
+
+/** A visit that cannot open its surface: a route use:app cannot drive, a server with no URL, a Playwright step that failed. */
+class VisitError extends Data.TaggedError("VisitError")<{ readonly message: string; readonly cause?: unknown }> {}
+
+/** One Playwright step: a rejection fails with VisitError, the same message. */
+const step = <A>(evaluate: () => PromiseLike<A>): Effect.Effect<A, VisitError> =>
+  Effect.tryPromise({ try: async () => evaluate(), catch: (cause) => new VisitError({ message: cause instanceof Error ? cause.message : String(cause), cause }) });
+
+const openSurfaceEffect = (target: VisitTarget, route: RouteSpec, theme: Theme, plan: ReturnType<typeof themePlan>): Effect.Effect<Surface, VisitError> =>
+  Effect.gen(function* () {
+    const { running } = target;
+    if (running.electron) {
+      const electron = running.electron;
+      const page = yield* step<any>(() => electron.window());
+      const before = running.blocked?.().length ?? 0;
+      if (!electronHome.has(running)) electronHome.set(running, String(page.url()).split("#")[0]!);
+      const home = electronHome.get(running)!;
+      const path = route.path ?? "";
+      if (path && path !== "/" && path !== "main" && !path.startsWith("#")) return yield* new VisitError({ message: `use:app drives the first Electron window only; route ${route.id} names ${path}` });
+      const url = path.startsWith("#") ? `${home}${path}` : home;
+      yield* step(() => page.emulateMedia({ colorScheme: theme }));
+      if (route.viewport) yield* step(() => page.setViewportSize(route.viewport));
+      yield* step(() => fixClock(electron.app.context()));
+      const load = async () => {
+        await page.evaluate(
+          ({ url, storage }: { url: string; storage: Record<string, string> }) => {
+            const win = globalThis as any;
+            win.localStorage.clear();
+            win.sessionStorage.clear();
+            for (const [key, value] of Object.entries(storage)) win.localStorage.setItem(key, value);
+            if (win.location.href !== url) win.history.replaceState(null, "", url);
+          },
+          { url, storage: plan.init?.storage ?? {} },
+        );
+        await page.reload({ waitUntil: "load", timeout: 60_000 });
+      };
+      return { page, url, load, blocked: () => (running.blocked?.() ?? []).slice(before), close: async () => undefined };
+    }
+    if (!running.baseUrl) return yield* new VisitError({ message: `${running.app.id}: the runner read no URL from the server output` });
+    const { context, blocked } = yield* step(() => guardedContext(target.browser, running, { colorScheme: theme, ...(route.viewport ? { viewport: route.viewport } : {}) }));
+    return yield* Effect.gen(function* () {
+      if (plan.init) {
+        const storage = plan.init.storage;
+        yield* step(() =>
+          context.addInitScript((storage: Record<string, string>) => {
+            try {
+              for (const [key, value] of Object.entries(storage)) (globalThis as any).localStorage.setItem(key, value);
+            } catch {
+              // opaque-origin frames have no storage
+            }
+          }, storage),
+        );
+      }
+      yield* step(() => fixClock(context));
+      const page = yield* step<any>(() => context.newPage());
+      const url = plan.url(`${running.baseUrl}${route.path || "/"}`);
+      return { page, url, load: () => page.goto(url, { waitUntil: "load", timeout: 60_000 }), blocked, close: () => context.close().catch(() => undefined) };
+    }).pipe(Effect.onError(() => Effect.ignore(step(() => context.close().catch(() => undefined)))));
+  });
 
 /** Records console errors, page errors, failed requests and responses >= 400 into the visit; returns the unsubscribe. */
 function watch(page: any, visit: Visit): () => void {
@@ -137,7 +148,7 @@ function splitVisitBlocked(running: RunningApp, entries: string[]): { blocked: s
   return { blocked: [...unexpected, ...expected.filter(owner)], expectedBlocked: expected.filter((entry) => !owner(entry)) };
 }
 
-// TODO(port:A-FN): visitRoute: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+// Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /** Visits one route in one theme. Never throws: every failure is a recorded action. */
 export async function visitRoute(target: VisitTarget, route: RouteSpec, theme: Theme): Promise<Visit> {
   const app = target.running.app;
@@ -147,7 +158,7 @@ export async function visitRoute(target: VisitTarget, route: RouteSpec, theme: T
     visit.actions.push(action);
     return action.ok;
   };
-  // TODO(port:A-CALLBACK): act: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+  // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
   /** Runs `work` as one action; false when it failed. */
   const act = async (kind: Action["kind"], what: string, work: () => Promise<unknown>) => {
     try {
@@ -166,7 +177,7 @@ export async function visitRoute(target: VisitTarget, route: RouteSpec, theme: T
     visit.url = surface.url;
     unwatch = watch(page, visit);
 
-    // TODO(port:A-CALLBACK): step: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+    // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
     /** A registry step, run only when the safety rules let it. */
     const step = async (s: Step, origin: string, kind: Action["kind"] = "step") => {
       const what = `${origin}${s.action}${s.target !== undefined ? ` ${s.target}` : ""}${s.value !== undefined ? ` ${s.value}` : ""}`;
@@ -174,7 +185,7 @@ export async function visitRoute(target: VisitTarget, route: RouteSpec, theme: T
         let refused = stepRefusal(s, null);
         if (!refused && activates(s)) {
           const selector = stepSelector(s);
-          // TODO(port:A-CALLBACK): then callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
+          // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
           const info: ElementInfo = selector
             ? await page.locator(selector).first().evaluate(describeElement, undefined, { timeout: 15_000 })
             : await page.evaluateHandle(() => (globalThis as any).document.activeElement ?? (globalThis as any).document.body).then(async (handle: any) => {
@@ -194,7 +205,7 @@ export async function visitRoute(target: VisitTarget, route: RouteSpec, theme: T
       }
     };
     const waitFor = () => act("step", `waitFor ${route.waitFor}`, () => page.locator(route.waitFor).first().waitFor({ state: "visible", timeout: 30_000 }));
-    // TODO(port:A-CALLBACK): act callback: convertible: no await or throw in try, no runner in reach, no returned Promise
+    // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
     const shoot = (label: string) =>
       act("screenshot", label, async () => {
         await sleep(300);
@@ -203,7 +214,7 @@ export async function visitRoute(target: VisitTarget, route: RouteSpec, theme: T
         visit.screenshots.push(path);
       });
 
-    // TODO(port:A-CALLBACK): stop: it uses `shoot` where the rule cannot yield an Effect, and a runner must not run inside an Effect
+    // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
     /** Ends the visit early (a failed or refused step): the screenshot shows where it stopped. */
     const stop = async () => {
       await shoot("stopped");

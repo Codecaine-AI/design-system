@@ -22,7 +22,9 @@ import { cpSync, existsSync } from "node:fs";
 import { join, sep } from "node:path";
 
 import { canonicalPath } from "../../../scripts/lib/safe-paths";
-import { ensureTmpDir, parseFixtureArgs, runFixture } from "../lib/fixture-server";
+import { ensureTmpDir, parseFixtureArgs, FixtureServerError, fixtureStep, runFixture } from "../lib/fixture-server";
+import { Console, Effect } from "effect";
+import { envSettingEffect } from "../../../scripts/lib/env";
 
 const DOCS_SYSTEM = "codecaine/core/docs-system";
 export const STATE_VARS = ["CODECAINE_DOCS_STATE_DIR", "CODECAINE_DOCS_GLOBAL_THEMES", "CODECAINE_DOCS_CODE_THEMES"] as const;
@@ -45,24 +47,23 @@ export function isolationProblems(env: Record<string, string | undefined>, tmp: 
   return problems;
 }
 
-// TODO(port:A-FN): main: convertible: no await or throw in try, no runner in reach, no returned Promise
-async function main() {
+const main = Effect.gen(function* () {
   const args = parseFixtureArgs(process.argv.slice(2));
   const { api, ui } = args.ports;
   const deadKernel = args.ports["dead-kernel"];
-  if (!api || !ui || !deadKernel) throw new Error("--api-port, --ui-port and --dead-kernel-port are required");
+  if (!api || !ui || !deadKernel) return yield* new FixtureServerError({ message: "--api-port, --ui-port and --dead-kernel-port are required" });
   const problems = isolationProblems(process.env, args.tmp);
-  if (problems.length) throw new Error(`not isolated:\n  ${problems.join("\n  ")}`);
+  if (problems.length) return yield* new FixtureServerError({ message: `not isolated:\n  ${problems.join("\n  ")}` });
 
   const repo = join(args.root, DOCS_SYSTEM);
-  if (!existsSync(join(repo, "packages/docs-cli/src/index.ts"))) throw new Error(`no docs-system checkout at ${repo}`);
+  if (!existsSync(join(repo, "packages/docs-cli/src/index.ts"))) return yield* new FixtureServerError({ message: `no docs-system checkout at ${repo}` });
   const base = ensureTmpDir(args.tmp, join(args.tmp, "docs-workbench"));
   const corpus = join(base, "corpus", "docs");
   const themes = join(base, "repo-themes");
   ensureTmpDir(args.tmp, join(base, "corpus"));
   cpSync(join(repo, "docs"), corpus, { recursive: true });
   cpSync(join(repo, "themes"), themes, { recursive: true });
-  for (const name of STATE_VARS) ensureTmpDir(args.tmp, process.env[name]!);
+  for (const name of STATE_VARS) ensureTmpDir(args.tmp, (yield* envSettingEffect(name))!);
 
   const cmd = [
     "bun", "--no-env-file", "packages/docs-cli/src/index.ts", "serve", "--standalone",
@@ -70,12 +71,12 @@ async function main() {
     "--port", String(api), "--ui-port", String(ui),
     "--kernel-url", `http://127.0.0.1:${deadKernel}`,
   ];
-  console.log(`docs-workbench fixture: ${cmd.join(" ")}`);
+  yield* Console.log(`docs-workbench fixture: ${cmd.join(" ")}`);
   const child = Bun.spawn(cmd, { cwd: repo, env: process.env, stdio: ["ignore", "inherit", "inherit"] });
   const forward = (signal: NodeJS.Signals) => () => child.kill(signal);
   process.on("SIGTERM", forward("SIGTERM"));
   process.on("SIGINT", forward("SIGINT"));
-  process.exit(await child.exited);
-}
+  process.exit(yield* fixtureStep(() => child.exited));
+});
 
 if (import.meta.main) await runFixture("docs-workbench fixture", main);

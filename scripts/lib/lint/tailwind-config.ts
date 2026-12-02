@@ -38,7 +38,7 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 const PRESET_SPEC = `(?<q>["'])${esc(PRESET)}\\k<q>`;
 const IDENT = /^[A-Za-z_$][\w$]*/;
 
-// TODO(port:S-STRUCT) Lexed stays a TypeScript type: it uses the type Uint8Array, which has no Schema here.
+// Lexed stays a TypeScript type: it uses the type Uint8Array, which has no Schema here.
 /** A config's source, lexed: comments blanked, string contents marked. */
 interface Lexed {
   text: string;
@@ -218,7 +218,7 @@ function propOf(lx: Lexed, obj: { open: number; close: number }, key: string, se
   return { ...result, count };
 }
 
-// TODO(port:S-STRUCT) Exported stays a TypeScript type: it uses the generic type `Set<string>`.
+// Exported stays a TypeScript type: it uses the generic type `Set<string>`.
 /** The exported config: the last `module.exports =` / `export default` in code. */
 interface Exported {
   /** Offset of the statement. */

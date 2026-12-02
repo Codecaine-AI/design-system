@@ -21,18 +21,15 @@ describe.skipIf(Boolean(browserSkip))("checkPage", () => {
   let server: ReturnType<typeof Bun.serve>;
   let browser: any;
 
-  // TODO(port:A-CALLBACK): beforeAll callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   beforeAll(async () => {
     server = Bun.serve({ hostname: "127.0.0.1", port: PORT, fetch: (request) => fixtureResponse(new URL(request.url).pathname) });
     browser = await loadPlaywright(MIRROR).chromium.launch(LAUNCH_OPTIONS);
   });
-  // TODO(port:A-CALLBACK): afterAll callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   afterAll(async () => {
     await browser?.close();
     server?.stop(true);
   });
 
-  // TODO(port:A-CALLBACK): check: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   async function check(page: string, app: AppEntry, pass?: PassId): Promise<Assertion[]> {
     const context = await browser.newContext(CONTEXT_OPTIONS);
     try {
@@ -47,7 +44,6 @@ describe.skipIf(Boolean(browserSkip))("checkPage", () => {
 
   const byId = (assertions: Assertion[]) => Object.fromEntries(assertions.map((a) => [a.id, a]));
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("a page wired to tokens.css, web fonts and a persisted shell passes every assertion", async () => {
     const assertions = await check("good", fixtureApp());
     const probeIds = PROBES.flatMap((p) => ["light", "dark"].map((theme) => `token.${theme}: ${p.selector} ${p.property}`));
@@ -57,7 +53,6 @@ describe.skipIf(Boolean(browserSkip))("checkPage", () => {
     expect(assertions.filter((a) => a.status !== "pass").map((a) => `${a.id}: ${a.message}`)).toEqual([]);
   }, 30_000);
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("an unconnected page fails each check for its own reason", async () => {
     const found = byId(await check("bad", fixtureApp()));
     const expected: Array<[string, RegExp]> = [
@@ -79,7 +74,6 @@ describe.skipIf(Boolean(browserSkip))("checkPage", () => {
     }
   }, 30_000);
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("a dark-first surface is judged in dark without a switch; a missing shell is n/a only at --pass 1", async () => {
     const app = fixtureApp({ theme: { rule: "dark-first" } });
     const pass1 = byId(await check("dark-first", app, "1"));
@@ -92,7 +86,6 @@ describe.skipIf(Boolean(browserSkip))("checkPage", () => {
     expect(final.sidebar).toMatchObject({ status: "fail", message: expect.stringMatching(/no \.ds-shell/) });
   }, 30_000);
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("a probe limited to light is read only in light; theme.switch needs a probe checked in both themes", async () => {
     const lightOnly = { selector: ".panel", property: "color", token: "color.text.body", themes: ["light" as const] };
     const found = byId(await check("good", fixtureApp({ verify: { ...FIXTURE_VERIFY, probes: [...PROBES, lightOnly] } })));
@@ -107,7 +100,6 @@ describe.skipIf(Boolean(browserSkip))("checkPage", () => {
     expect(onlySplit["theme.switch"]).toMatchObject({ status: "fail", message: "no page, panel, text, border probe is checked in both themes: nothing shows the dark switch works" });
   }, 30_000);
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("an app that boots dark is read in light through its lightSwitch, and in dark through its darkSwitch", async () => {
     const darkSwitch = { kind: "storage" as const, key: "fixture.theme", value: "dark" };
     const lightSwitch = { kind: "storage" as const, key: "fixture.theme", value: "light" };
@@ -120,7 +112,6 @@ describe.skipIf(Boolean(browserSkip))("checkPage", () => {
     expect(unseeded["token.light: body background-color"]).toMatchObject({ status: "fail", message: expect.stringContaining("color.surface.page") });
   }, 30_000);
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("a spec without probes, or without a role, fails verify-spec", async () => {
     const empty = byId(await check("good", fixtureApp({ verify: { ...FIXTURE_VERIFY, probes: [] } })));
     expect(empty["verify-spec"]).toMatchObject({ status: "fail", message: expect.stringContaining("verify.probes is empty") });
@@ -129,7 +120,6 @@ describe.skipIf(Boolean(browserSkip))("checkPage", () => {
     expect(noBorder["verify-spec"]).toMatchObject({ status: "fail", message: expect.stringContaining("verify.probes has no border probe") });
   }, 30_000);
 
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("a sidebar toggle that writes and restores \"undefined\" fails", async () => {
     const found = byId(await check("sidebar-undefined", fixtureApp()));
     expect(found.sidebar).toMatchObject({ status: "fail", message: "clicking .ds-sidebar-toggle moved data-sidebar from expanded to undefined, not collapsed" });

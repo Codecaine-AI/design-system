@@ -40,7 +40,6 @@ describe("egressConnections", () => {
 });
 
 describe("lsofConnections", () => {
-  // TODO(port:A-CALLBACK): test callback: convertible: no await or throw in try, no runner in reach, no returned Promise
   test("a sample that runs past its timeout is killed and counts as failed, never as no connections", async () => {
     const result = await lsofConnections([process.pid], "-iTCP", 1);
     expect(result).toEqual({ ok: false, reason: "lsof timed out after 1 ms" });

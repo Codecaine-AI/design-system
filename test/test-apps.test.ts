@@ -239,7 +239,6 @@ let registry: string;
 let out: string;
 const noSandbox = sandboxUnavailable();
 
-// TODO(port:A-CALLBACK): beforeAll callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 beforeAll(async () => {
   scratch = realpathSync(mkdtempSync(join(tmpdir(), "ds-test-apps-")));
   writeFileSync(
@@ -269,7 +268,6 @@ beforeAll(async () => {
   writeFileSync(registry, `${JSON.stringify({ version: 1, apps: APPS }, null, 2)}\n`);
 });
 
-// TODO(port:A-CALLBACK): afterAll callback: convertible: no await or throw in try, no runner in reach, no returned Promise
 afterAll(async () => {
   preExisting?.kill("SIGKILL");
   await preExisting?.exited;
@@ -389,7 +387,6 @@ describe.skipIf(!!noSandbox)("bun run test:apps", () => {
     expect(preExistingHits()).toBe(0);
   });
 
-  // TODO(port:A-CALLBACK): test callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test("a test command cannot reach a port that starts listening after it began, outside its block and the ephemeral range", async () => {
     const started = join(root, "core/member/app/node_modules/.cache/connect-late.started");
     rmSync(started, { force: true });
@@ -408,7 +405,6 @@ describe.skipIf(!!noSandbox)("bun run test:apps", () => {
     }
   }, 60_000);
 
-  // TODO(port:A-CALLBACK): test callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test("another process writing elsewhere in the tree (the enclosing checkout) during a run does not fail the app", async () => {
     // A concurrent worker's edit outside the app's own checkout: test:apps does not watch what the run may not write.
     const writer = Bun.spawn([process.execPath, "--no-env-file", "-e", `setInterval(() => require("node:fs").appendFileSync(${JSON.stringify(join(root, "core/concurrent.txt"))}, "x"), 50)`], { stdio: ["ignore", "ignore", "inherit"] });
@@ -457,7 +453,6 @@ describe.skipIf(!!noSandbox)("bun run test:apps", () => {
     expect(() => process.kill(pid, 0)).toThrow();
   }, 60_000);
 
-  // TODO(port:A-CALLBACK): test callback: it awaits or throws inside `try`, and a failed `yield*` never reaches `catch` or `finally`
   test("when the tool dies, its watchdog kills the command", async () => {
     const pidFile = join(root, "core/member/app/node_modules/.cache/hang.pid");
     rmSync(pidFile, { force: true });

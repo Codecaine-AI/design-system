@@ -18,7 +18,8 @@ import { isAbsolute, join, relative } from "node:path";
 import { gitEntryState, GitPinError, pinFor, pinnedGit } from "./git";
 import { type AppEntry, resolvePath, designSystemIn } from "./registry";
 import { canonicalPath } from "./safe-paths";
-import { Schema } from "effect"
+import { Effect, Schema } from "effect";
+import { thrown } from "./thrown";
 
 /** Everything a shot's provenance records except the capture time. */
 export const TreeState = Schema.Struct({
@@ -61,12 +62,12 @@ const sha256Hex = (data: string | Uint8Array) => createHash("sha256").update(dat
  * that changed, or a repository first seen after an app started, throws: the caller must not trust it.
  */
 function pinOf(repo: string): ReturnType<typeof pinFor> | string {
-  try {
-    return pinFor(repo);
-  } catch (error) {
-    if (error instanceof GitPinError && /is in no git checkout/.test(error.message)) return error.message;
-    throw error;
-  }
+  return Effect.runSync(
+    Effect.try({ try: () => pinFor(repo), catch: thrown }).pipe(
+      // Any other pin failure: the caller must not trust the repository, so it stays a defect, as thrown.
+      Effect.catch(({ cause: error }) => (error instanceof GitPinError && /is in no git checkout/.test(error.message) ? Effect.succeed(error.message) : Effect.die(error))),
+    ),
+  );
 }
 
 /** git's trimmed stdout through the repo's pin, or "ERROR: ..." when git fails or `repo` is in no checkout. */
