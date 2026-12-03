@@ -8,7 +8,6 @@
  *     (`sidebarClassName=`): a string, or every string in the `{…}` expression;
  *   - `className:` / `class:` property values (`createElement("div", { className: … })`);
  *   - the arguments of clsx, cn, classNames, cx, twMerge, twJoin, cva and tv calls;
- *   - Effect UI `h` element chains with `.class(…)` in the shell conformance check;
  *   - `classList.add/toggle/replace(…)`, `setAttribute("class", …)` and `.className = …`;
  *   - `class="…"` / `className="…"` written inside a string or template literal (markup built as text).
  * - HTML, Vue, Svelte, Astro, Markdown: class attribute values (`class`, `className`,
@@ -19,7 +18,6 @@
 
 import { lexJs, stripCss, stripHtml, type FileKind } from "../../scan-literals";
 import { Schema } from "effect"
-import { effectViews } from "./effect-shell";
 
 /** A half-open source span [start, end). */
 export const Span = Schema.mutable(Schema.Tuple([Schema.Number, Schema.Number]))
@@ -133,7 +131,7 @@ const CLASS_KEY = new RegExp(String.raw`(?<![\w$.:-])(?:${CLASS_PROP}|(["'])clas
 const MARKUP_CLASS_ATTR = /(?<![\w$.:-])(?:className|class)\s*=\s*(\\?["'])/g;
 
 /** Class-context spans of a JS/TS source. */
-export function jsClassSpans(src: string, lexed: { text: string; inStr: Uint8Array } = lexJs(src), offset = 0, fluent = false): Span[] {
+export function jsClassSpans(src: string, lexed: { text: string; inStr: Uint8Array } = lexJs(src), offset = 0): Span[] {
   const { text, inStr } = lexed;
   const spans: Span[] = [];
   const code = (i: number) => !inStr[i];
@@ -157,11 +155,6 @@ export function jsClassSpans(src: string, lexed: { text: string; inStr: Uint8Arr
       const open = re === SET_CLASS_ATTR ? text.lastIndexOf("(", m.index! + m[0].length) : m.index! + m[0].length - 1;
       const end = closeOf(text, inStr, open);
       if (end !== -1) stringRuns(inStr, re === SET_CLASS_ATTR ? m.index! + m[0].length : open, end, spans);
-    }
-  }
-  if (fluent) {
-    for (const view of effectViews(src)) {
-      for (const [start, end] of view.classArguments) stringRuns(inStr, start, end, spans);
     }
   }
   for (const re of [CLASS_NAME_ASSIGN, CLASS_KEY]) for (const m of text.matchAll(re)) {
@@ -220,9 +213,9 @@ export function htmlClassAttrSpans(text: string): Span[] {
 }
 
 /** Class contexts of one file. */
-export function classContexts(src: string, kind: FileKind, { fluent = false } = {}): ClassContexts {
+export function classContexts(src: string, kind: FileKind): ClassContexts {
   const spans: Span[] = [];
-  if (kind === "js") spans.push(...jsClassSpans(src, lexJs(src), 0, fluent));
+  if (kind === "js") spans.push(...jsClassSpans(src, lexJs(src)));
   else if (kind === "css" || kind === "scss") {
     const text = stripCss(src, kind === "scss");
     for (const m of text.matchAll(/@apply\s+([^;{}]+)/g)) {
@@ -233,7 +226,7 @@ export function classContexts(src: string, kind: FileKind, { fluent = false } = 
     const text = stripHtml(src);
     spans.push(...htmlClassAttrSpans(text));
     for (const m of text.matchAll(/(<script\b[^>]*>)([\s\S]*?)<\/script>/gi)) {
-      spans.push(...jsClassSpans(m[2]!, lexJs(m[2]!), m.index! + m[1]!.length, fluent));
+      spans.push(...jsClassSpans(m[2]!, lexJs(m[2]!), m.index! + m[1]!.length));
     }
     for (const m of text.matchAll(/(<style\b[^>]*>)([\s\S]*?)<\/style>/gi)) {
       const body = m[2];

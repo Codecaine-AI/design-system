@@ -188,6 +188,29 @@ describe("shell: composition and rendering (N11)", () => {
     ));
   });
 
+  test.each(["unreferenced", "imported"])("an %s Effect preview cannot supply a React sidebar toggle", (previewMode) => {
+    const root = `apps/r2h-react-with-${previewMode}-effect-preview`;
+    cpSync(join(ws.root, "apps/templated"), join(ws.root, root), { recursive: true });
+    const src = join(ws.root, root, "src");
+    const toggle = join(src, "_components/AppShell/_components/Sidebar/_components/SidebarToggle/index.tsx");
+    write(toggle, readFileSync(toggle, "utf8").replace('"ds-shell-icon-button ds-sidebar-toggle"', '"ds-shell-icon-button"'));
+    write(join(src, "_components/AppShell/Preview.ts"), [
+      'import { Html } from "@effect/ui/html";',
+      'export const Preview = Html.component({ name: "Preview" }).make({',
+      '  view: (html) => html.button.class("ds-sidebar-toggle").children("Preview"),',
+      '});',
+    ].join("\n"));
+    if (previewMode === "imported") {
+      const index = join(src, "_components/AppShell/index.tsx");
+      write(index, 'import "./Preview";\n' + readFileSync(index, "utf8"));
+    }
+    const result = checkEntry(ws, ds, appEntry({ id: `r2h-react-${previewMode}-preview`, root }), "shell");
+    expect(result.status).toBe("fail");
+    expect(result.violations).toContainEqual(at(
+      `${root}/src/_components/AppShell/index.tsx`, 0, "no longer renders .ds-sidebar-toggle",
+    ));
+  });
+
   test.each([
     { variant: "direct", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "pass" },
     { variant: "renamed", parameter: "html", mounted: "App", launch: true, detached: false, status: "pass" },
@@ -196,31 +219,57 @@ describe("shell: composition and rendering (N11)", () => {
     { variant: "assigned-mount", parameter: "h", mounted: "AppShell", launch: false, detached: false, status: "fail" },
     { variant: "provided-mount", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "pass" },
     { variant: "detached-shell", parameter: "h", mounted: "App", launch: true, detached: true, status: "fail" },
+    { variant: "uncalled-start", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "fail" },
+    { variant: "called-start", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "pass" },
+    { variant: "called-import", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "pass" },
+    { variant: "immediate-start", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "pass" },
+    { variant: "unrun-effect", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "fail" },
+    { variant: "run-effect", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "pass" },
+    { variant: "imported-react-toggle", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "fail" },
+    { variant: "unmounted-react-shell", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "fail" },
   ])("Effect shell rendering through BrowserHost: $variant", ({ variant, parameter, mounted, launch, detached, status }) => {
     const root = `apps/r2h-effect-${variant}`;
     const src = join(ws.root, root, "src");
     const mount = `Host.mount(${mounted}, {}, document.body)`;
-    write(join(src, "main.ts"), [
+    const reactPreview = variant === "imported-react-toggle" || variant === "unmounted-react-shell";
+    const launched = `const app = ${mount}.pipe(Layer.provide(Layer.empty));\nLayer.launch(app).pipe(Effect.runFork);`;
+    const entry = {
+      "uncalled-start": `function start() { ${launched} }`,
+      "called-start": `function start() { ${launched} }\nstart();`,
+      "immediate-start": `(function () { ${launched} })();`,
+      "called-import": `export function start() { ${launched} }`,
+      "unrun-effect": `const program = Effect.gen(function* () { yield* Layer.launch(${mount}); });`,
+      "run-effect": `const program = Effect.gen(function* () { yield* Layer.launch(${mount}); });\nEffect.runFork(program);`,
+      "provided-mount": `const app = ${mount};\nLayer.launch(Layer.empty.pipe(Layer.provide(app))).pipe(Effect.runFork);`,
+      "assigned-mount": `const app = ${mount};`,
+    }[variant] ?? (launch ? launched : mount);
+    const hostFile = variant === "called-import" ? "start.ts" : "main.ts";
+    write(join(src, hostFile), [
       'import { BrowserHost as Host } from "@effect/ui/html";',
       'import { Effect, Layer } from "effect";',
       mounted === "App" ? 'import { App } from "./App";' : `import { ${mounted} } from "./AppShell";`,
-      variant === "provided-mount"
-        ? `const app = ${mount};\nLayer.launch(Layer.empty.pipe(Layer.provide(app))).pipe(Effect.runFork);`
-        : launch
-          ? `const app = ${mount}.pipe(Layer.provide(Layer.empty));\nLayer.launch(app).pipe(Effect.runFork);`
-          : variant === "assigned-mount" ? `const app = ${mount};` : mount,
+      entry,
     ].join("\n"));
+    if (hostFile === "start.ts") write(join(src, "main.ts"), 'import { start as boot } from "./start";\nboot();');
     write(join(src, "AppShell.ts"), [
       'import { Html } from "@effect/ui/html";',
+      reactPreview ? 'import "./Preview";' : '',
       'export const Empty = {};',
       'const Definition = Html.component({ name: "Shell" });',
       'export const AppShell = Definition.make({',
       `  view: (${parameter}) => ${parameter}.div(`,
-      `    ${parameter}.aside(${parameter}.button("Toggle").class("ds-sidebar-toggle")).class("ds-sidebar"),`,
+      reactPreview
+        ? `    ${parameter}.aside(${parameter}.button("Toggle")).class("ds-sidebar"),`
+        : `    ${parameter}.aside(${parameter}.button("Toggle").class("ds-sidebar-toggle")).class("ds-sidebar"),`,
       `    ${parameter}.div(${parameter}.header("Title").class("ds-topbar"), ${parameter}.main("Page").class("ds-main")).class("ds-workspace"),`,
       '  ).class("ds-shell"),',
       '});',
     ].join("\n"));
+    if (reactPreview) {
+      const classes = variant === "unmounted-react-shell"
+        ? "ds-shell ds-sidebar ds-sidebar-toggle ds-workspace ds-topbar ds-main" : "ds-sidebar-toggle";
+      write(join(src, "Preview.tsx"), `export const Preview = () => <button className="${classes}">Preview</button>;`);
+    }
     if (mounted === "App") write(join(src, "App.ts"), [
       'import { Html } from "@effect/ui/html";',
       'import { AppShell } from "./AppShell";',
@@ -229,9 +278,14 @@ describe("shell: composition and rendering (N11)", () => {
       detached ? '  view: (h) => h.div("Empty"),' : `  view: (${parameter}) => ${parameter}.div.children(AppShell(${parameter}, {})),`,
       '});',
     ].join("\n"));
-    const result = checkEntry(ws, ds, appEntry({ id: `r2h-effect-${variant}`, root, entryStylesheet: `${root}/src/main.ts` }), "shell");
+    const config = variant === "unmounted-react-shell" ? { run: RUNNABLE } : {};
+    const result = checkEntry(ws, ds, appEntry({ id: `r2h-effect-${variant}`, root, entryStylesheet: `${root}/src/main.ts`, ...config }), "shell");
     expect(result.status).toBe(status);
-    if (status === "fail") {
+    if (variant === "unmounted-react-shell") {
+      expect(result.violations).toContainEqual(at(`${root}/src/AppShell.ts`, 2, "but never renders it"));
+    } else if (reactPreview) {
+      expect(result.violations).toContainEqual(at(`${root}/src/AppShell.ts`, 9, "no .ds-sidebar-toggle"));
+    } else if (status === "fail") {
       expect(result.violations).toContainEqual(at(
         `${root}/src/${detached ? "App.ts" : "main.ts"}`, detached ? 2 : 3, "but never renders it",
       ));

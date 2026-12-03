@@ -14,8 +14,9 @@ import { join, relative } from "node:path";
 import { SYSTEM_BIN, SYSTEM_PATH } from "../system-bin";
 import { staleFiles } from "../../build";
 import { DESIGN_SYSTEM_ROOT } from "../registry";
-import type { FileKind } from "../../scan-literals";
-import { classContexts } from "./class-context";
+import { lexJs, type FileKind } from "../../scan-literals";
+import { classContexts, ClassContexts } from "./class-context";
+import { effectViews, type EffectView } from "./effect-shell";
 import { isDir, isFile, toPosix } from "./workspace";
 import { Schema, Effect, Data } from "effect"
 
@@ -85,11 +86,18 @@ const TEST_FILE = /\.(test|spec)\.[a-z0-9]+$/i;
 /** A ds-* class token: not a CSS selector (.ds-x), a custom property (--ds-x) or a fragment (#ds-x). */
 export const DS_CLASS = /(?<![\w.#-])ds-[a-z0-9]+(?:-[a-z0-9]+)*(?![\w-])/g;
 
-/** The ds-* classes a source renders: tokens in its class contexts (class-context.ts), each at its first offset. */
-export function dsClassesIn(src: string, kind: FileKind): Map<string, number> {
-  const contexts = classContexts(src, kind, { fluent: true });
+/** The ds-* classes in one framework's rendered class contexts. */
+export function dsClassesIn(src: string, kind: FileKind, views?: Iterable<EffectView>): Map<string, number> {
+  const effect = kind === "js" ? (views ?? effectViews(src)) : [];
+  const builderClasses = new ClassContexts([...effect].flatMap((view) => views === undefined ? view.builderArguments : view.classArguments));
+  const legacy = views === undefined ? classContexts(src, kind) : undefined;
+  const quoted = legacy ? undefined : lexJs(src).inStr;
   const found = new Map<string, number>();
-  for (const m of src.matchAll(DS_CLASS)) if (contexts.has(m.index!) && !found.has(m[0])) found.set(m[0], m.index!);
+  for (const m of src.matchAll(DS_CLASS)) {
+    const builder = builderClasses.has(m.index);
+    const rendered = legacy ? legacy.has(m.index) && !builder : builder && quoted?.[m.index];
+    if (rendered && !found.has(m[0])) found.set(m[0], m.index);
+  }
   return found;
 }
 
@@ -102,7 +110,11 @@ function loadShellTemplate(dir: string, path: string, index: string): ShellTempl
     const rel = toPosix(relative(templateDir, f));
     if (TEST_FILE.test(rel)) continue;
     files.push(rel);
-    if (/\.[jt]sx?$/.test(f)) for (const c of dsClassesIn(readFileSync(f, "utf8"), "js").keys()) classes.add(c);
+    if (/\.[jt]sx?$/.test(f)) {
+      const source = readFileSync(f, "utf8");
+      const views = path === EFFECT_APPSHELL ? effectViews(source) : undefined;
+      for (const c of dsClassesIn(source, "js", views).keys()) classes.add(c);
+    }
   }
   files.sort();
   return { path, index, files, classes };

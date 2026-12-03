@@ -1,10 +1,9 @@
 /**
  * Check 5, shell: a shell app renders the design-system app shell.
  *
- * Only rendered markup counts: a ds-* class in a class context (class-context.ts:
- * className/class values, clsx/cn arguments, fluent .class() calls, classList calls) in a
- * scan-dir file the app's entry reaches through imports (modules.ts). A dead constant
- * that lists the class names, or a file nothing imports, renders nothing.
+ * Shell evidence comes from reachable scan-dir files. Legacy markup uses the
+ * class contexts in class-context.ts. Effect UI uses the builder classes in
+ * each consumed BrowserHost mount's own view tree.
  *
  * Either of these passes (a hand-written AppShell folder passes through the markup):
  * - an `AppShell` copied from the Effect UI or React template: a `_components/AppShell/`
@@ -29,8 +28,9 @@
  * F is followed two levels. A side-effect import renders F only when F has no exports
  * (a script that runs on import). Markup in a function F exports but never calls still
  * counts (a known limit; verify:apps checks rendered shells at runtime).
- * Effect views must be reached through a consumed BrowserHost mount of the
- * actual exported component, or through a child call in a mounted view.
+ * An Effect shell always needs an entry-triggered mount of the actual exported
+ * component, or a child call in that mounted view. Effect builder classes and
+ * legacy markup stay separate even when both frameworks share an import graph.
  *
  * An app with `shell: false` has no shell to check (n/a).
  */
@@ -39,7 +39,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { lexJs } from "../../scan-literals";
 import { dsClassesIn } from "./design-system";
-import { effectViews, renderedEffectViews } from "./effect-shell";
+import { effectMounts, effectViews } from "./effect-shell";
 import { importersOf, isPageFile, moduleBindings, subtreeOf, type ModuleGraph } from "./modules";
 import type { AppContext, CheckOutput, Finding } from "./types";
 import { lineAt, lineFinder, readText, realpathOrNull, type SourceFile } from "./workspace";
@@ -59,17 +59,32 @@ interface Rendered {
   classes: Map<string, number>;
 }
 
-/** Reachable scan-dir sources by real path, with the ds-* classes each renders. */
-function renderedSources(ctx: AppContext): Map<string, Rendered> {
-  const { reachable } = ctx.modules();
-  const out = new Map<string, Rendered>();
-  for (const s of ctx.sources()) {
-    if (s.kind !== "js" && s.kind !== "html") continue;
-    const real = realpathOrNull(s.abs) ?? s.abs;
-    if (!reachable.has(real)) continue;
-    out.set(real, { source: s, classes: dsClassesIn(s.text, s.kind) });
+type RenderedSources = Map<string, Rendered>;
+
+function renderedSources(ctx: AppContext) {
+  const graph = ctx.modules();
+  const legacy: RenderedSources = new Map();
+  const potentialEffect: RenderedSources = new Map();
+  let mounts: ReturnType<typeof effectMounts> | undefined;
+  const effects: RenderedSources[] = [];
+  for (const source of ctx.sources()) {
+    if (source.kind !== "js" && source.kind !== "html") continue;
+    const real = realpathOrNull(source.abs) ?? source.abs;
+    if (!graph.reachable.has(real)) continue;
+    legacy.set(real, { source, classes: dsClassesIn(source.text, source.kind) });
+    if (source.kind !== "js") continue;
+    const views = effectViews(source.text);
+    if (!views.length) continue;
+    potentialEffect.set(real, { source, classes: dsClassesIn(source.text, source.kind, views) });
+    mounts ??= effectMounts(graph);
+    mounts.forEach((mount, i) => {
+      const live = mount.get(real);
+      if (!live) return;
+      const sources = effects[i] ??= new Map();
+      sources.set(real, { source, classes: dsClassesIn(source.text, source.kind, live) });
+    });
   }
-  return out;
+  return { legacy, potentialEffect, effects };
 }
 
 // ---------------------------------------------------------------------------
@@ -125,7 +140,7 @@ function hasExports(src: string): boolean {
   return false;
 }
 
-function renderInfo(graph: ModuleGraph, file: string): RenderInfo {
+function renderInfo(graph: ModuleGraph, file: string, active: (file: string) => boolean = () => true): RenderInfo {
   const info: RenderInfo = { rendered: false, composers: [], unrendered: null };
   if (graph.roots.includes(file)) {
     info.rendered = true;
@@ -140,19 +155,19 @@ function renderInfo(graph: ModuleGraph, file: string): RenderInfo {
       if (seen.has(key) || !graph.reachable.has(importer)) continue;
       seen.add(key);
       if (HTML_FILE.test(importer)) {
-        info.rendered = true; // a page runs the scripts it loads
+        if (active(importer)) info.rendered = true; // a page runs the scripts it loads
         continue;
       }
       const src = readText(importer) ?? "";
       const specs = graph.resolved.get(importer);
       const bindings = moduleBindings(importer, src).filter((b) => specs?.get(b.spec) === target);
       if (!bindings.length) {
-        info.rendered = true; // an import form this check does not read (require, a bare dynamic import): not judged
+        if (active(importer)) info.rendered = true; // a module form this check does not read (require, bare dynamic import)
         continue;
       }
       for (const b of bindings) {
         if (b.routed) {
-          info.rendered = true;
+          if (active(importer)) info.rendered = true;
           continue;
         }
         if (b.reexports) {
@@ -161,15 +176,16 @@ function renderInfo(graph: ModuleGraph, file: string): RenderInfo {
               ? wanted
               : new Set(b.reexports.filter((p) => wanted === "*" || p.imported === "*" || wanted.has(p.imported)).map((p) => p.exported));
           if (passed === "*" || passed.size) {
-            if (depth >= MAX_BARRELS) info.rendered = true; // deeper barrels are not followed: not judged
-            else visit(importer, passed, depth + 1);
+            if (depth >= MAX_BARRELS) {
+              if (active(importer)) info.rendered = true;
+            } else visit(importer, passed, depth + 1);
           }
           if (!b.names.length) continue; // `export … from`: binds nothing locally
         }
         const names = b.names.filter((n) => wanted === "*" || n.imported === "*" || wanted.has(n.imported));
         if (b.names.length && !names.length) continue; // binds other exports of a barrel
         const use = names.length ? usesOf(importer, src, names.map((n) => n.local)) : { rendered: depth === 0 && runsOnImport, composes: false };
-        if (use.rendered) {
+        if (use.rendered && active(importer)) {
           info.rendered = true;
           if (use.composes && !info.composers.includes(importer)) info.composers.push(importer);
         } else if (!b.reexports && !info.unrendered) {
@@ -187,8 +203,7 @@ function componentName(src: string): string {
   return src.match(/export\s+(?:default\s+)?(?:function|class|const|let)\s+([A-Z][\w$]*)/)?.[1] ?? "Shell";
 }
 
-function renderViolation(ctx: AppContext, file: string, info: RenderInfo): Finding {
-  const why = "run.mode is none, so nothing checks the shell at runtime";
+function renderViolation(ctx: AppContext, file: string, info: RenderInfo, why = "run.mode is none, so nothing checks the shell at runtime"): Finding {
   const u = info.unrendered;
   if (!u) {
     const name = componentName(readText(file) ?? "");
@@ -206,7 +221,16 @@ function renderViolation(ctx: AppContext, file: string, info: RenderInfo): Findi
 
 // ---------------------------------------------------------------------------
 
-function checkCopy(ctx: AppContext, dir: string, entryRel: string, renderOf: ((f: string) => RenderInfo) | null): Finding[] {
+function classesFrom(sources: RenderedSources, files: Iterable<string>): Set<string> {
+  const classes = new Set<string>();
+  for (const file of files) for (const c of sources.get(file)?.classes.keys() ?? []) classes.add(c);
+  return classes;
+}
+
+function checkCopy(
+  ctx: AppContext, dir: string, entryRel: string,
+  sources: ReturnType<typeof renderedSources>, renderOf: (f: string) => RenderInfo,
+): Finding[] {
   const index = INDEX_FILES.map((f) => realpathOrNull(join(dir, f))).find((p) => p !== null);
   const effect = index?.endsWith("/index.ts") && effectViews(readText(index) ?? "").length > 0;
   const template = effect ? ctx.ds.templates.effect : ctx.ds.templates.react;
@@ -215,19 +239,31 @@ function checkCopy(ctx: AppContext, dir: string, entryRel: string, renderOf: ((f
   for (const f of template.files) {
     if (!existsSync(join(dir, f))) violations.push({ file: dirRel, line: 0, message: `AppShell copy is missing ${f} from ${template.path}` });
   }
-  // What the copy's own files render (whether the entry reaches it is checked below).
-  const inCopy = new Set<string>();
-  for (const s of ctx.sources()) {
-    if (s.abs.startsWith(dir + "/") && s.kind === "js") for (const c of dsClassesIn(s.text, s.kind).keys()) inCopy.add(c);
-  }
-  for (const c of [...template.classes].sort()) {
-    if (!inCopy.has(c)) violations.push({ file: `${dirRel}/${template.index}`, line: 0, message: `AppShell copy no longer renders .${c} (the template does)` });
-  }
   if (!index || !ctx.modules().reachable.has(index)) {
     violations.push({ file: dirRel, line: 0, message: `AppShell copy is not imported by any file reachable from the entry (${entryRel}); render it from App.tsx or a RouterShell` });
-  } else if (renderOf) {
+    return violations;
+  }
+
+  const candidates = effect
+    ? sources.effects.filter((mount) => mount.get(index)?.classes.has("ds-shell"))
+    : [sources.legacy];
+  if (!candidates.length) {
+    return [...violations, renderViolation(ctx, index, renderOf(index), "No entry code runs a BrowserHost mount for this shell.")];
+  }
+
+  const expected = [...template.classes].sort();
+  const realDir = realpathOrNull(dir) ?? dir;
+  const missing = candidates.map((candidate) => {
+    const classes = classesFrom(candidate, [...candidate.keys()].filter((f) => f.startsWith(realDir + "/")));
+    return expected.filter((c) => !classes.has(c));
+  }).sort((a, b) => a.length - b.length)[0]!;
+  for (const c of missing) {
+    violations.push({ file: `${dirRel}/${template.index}`, line: 0, message: `AppShell copy no longer renders .${c} (the template does)` });
+  }
+  if (!effect && (ctx.app.run?.mode === "none" || sources.effects.length)) {
     const info = renderOf(index);
-    if (!info.rendered) violations.push(renderViolation(ctx, index, info));
+    const why = sources.effects.length ? "The legacy shell must be rendered from the entry." : undefined;
+    if (!info.rendered) violations.push(renderViolation(ctx, index, info, why));
   }
   return violations;
 }
@@ -242,23 +278,19 @@ export function checkShell(ctx: AppContext): CheckOutput {
     return { violations: [{ file: entryRel, line: 0, message: "entry not found: cannot tell which files the app renders" }], warnings: [] };
   }
   const rendered = renderedSources(ctx);
-  const staticOnly = app.run?.mode === "none";
+  const mixedMounts = rendered.effects.length > 0;
+  const legacyNeedsRender = app.run?.mode === "none" || mixedMounts;
   const infos = new Map<string, RenderInfo>();
-  let effectRendered: ReturnType<typeof renderedEffectViews> | undefined;
-  const renderOf = (f: string) => {
-    if (!infos.has(f)) {
-      const info = renderInfo(graph, f);
-      const shell = rendered.get(f);
-      const at = shell?.classes.get("ds-shell");
-      if (at !== undefined && effectViews(shell?.source.text ?? "").some((view) => view.usesParameter(at))) {
-        effectRendered ??= renderedEffectViews(graph);
-        const live = effectRendered.get(f)?.filter(({ view }) => view.returnsAt(at) && view.usesParameter(at)) ?? [];
-        info.rendered = live.length > 0;
-        info.composers = [...new Set(live.flatMap(({ composers }) => [...composers]))];
-      }
-      infos.set(f, info);
-    }
-    return infos.get(f)!;
+  const visiting = new Set<string>();
+  const renderOf = (file: string): RenderInfo => {
+    const known = infos.get(file);
+    if (known) return known;
+    visiting.add(file);
+    const active = mixedMounts ? (importer: string) => !visiting.has(importer) && renderOf(importer).rendered : undefined;
+    const info = renderInfo(graph, file, active);
+    visiting.delete(file);
+    infos.set(file, info);
+    return info;
   };
 
   // Route 1: an AppShell copied from the template.
@@ -267,28 +299,38 @@ export function checkShell(ctx: AppContext): CheckOutput {
     const m = s.abs.match(/^(.*\/_components\/AppShell)\//);
     if (m) copyDirs.add(m[1]!);
   }
-  const copies = [...copyDirs].map((d) => checkCopy(ctx, d, entryRel, staticOnly ? renderOf : null)).sort((a, b) => a.length - b.length);
+  const copies = [...copyDirs].map((d) => checkCopy(ctx, d, entryRel, rendered, renderOf)).sort((a, b) => a.length - b.length);
   if (copies.length && !copies[0]!.length) return { violations: [], warnings: [] };
 
   // Route 2: .ds-shell markup with its parts in its subtree or in that of a module that fills its slots.
   let best: { root: Rendered; missing: string[] } | null = null;
   let unrendered: Finding | null = null;
-  for (const [real, r] of rendered) {
+  for (const [real, r] of rendered.legacy) {
     if (!r.classes.has("ds-shell")) continue;
     const info = renderOf(real);
-    let missing: string[] | null = null;
-    for (const start of [real, ...info.composers]) {
-      const have = new Set<string>();
-      for (const f of subtreeOf(graph, start)) for (const c of rendered.get(f)?.classes.keys() ?? []) have.add(c);
-      const m = SHELL_CLASSES.slice(1).filter((c) => !have.has(c));
-      if (!missing || m.length < missing.length) missing = m;
-    }
-    if (!missing!.length) {
-      if (!staticOnly || info.rendered) return { violations: [], warnings: [] };
-      unrendered ??= renderViolation(ctx, real, info);
+    const missing = [real, ...info.composers].map((start) => {
+      const have = classesFrom(rendered.legacy, subtreeOf(graph, start));
+      return SHELL_CLASSES.slice(1).filter((c) => !have.has(c));
+    }).sort((a, b) => a.length - b.length)[0]!;
+    if (!missing.length) {
+      if (!legacyNeedsRender || info.rendered) return { violations: [], warnings: [] };
+      unrendered ??= renderViolation(ctx, real, info, mixedMounts ? "The legacy shell must be rendered from the entry." : undefined);
+    } else if (!best || missing.length < best.missing.length) best = { root: r, missing };
+  }
+
+  for (const [real, r] of rendered.potentialEffect) {
+    if (!r.classes.has("ds-shell")) continue;
+    const mounts = rendered.effects.filter((mount) => mount.get(real)?.classes.has("ds-shell"));
+    if (!mounts.length) {
+      unrendered ??= renderViolation(ctx, real, renderOf(real), "No entry code runs a BrowserHost mount for this shell.");
       continue;
     }
-    if (!best || missing!.length < best.missing.length) best = { root: r, missing: missing! };
+    for (const mount of mounts) {
+      const have = classesFrom(mount, mount.keys());
+      const missing = SHELL_CLASSES.slice(1).filter((c) => !have.has(c));
+      if (!missing.length) return { violations: [], warnings: [] };
+      if (!best || missing.length < best.missing.length) best = { root: r, missing };
+    }
   }
 
   // Neither route passes: an AppShell folder is judged as a template copy, else the markup.
