@@ -1607,17 +1607,26 @@
           "insert": "Adopt "
         },
         {
-          "insert": "templates/react-app-shell/",
+          "insert": "templates/effect-app-shell/",
           "attributes": {
             "code": true,
             "reference": {
               "kind": "source",
-              "path": "templates/react-app-shell"
+              "path": "templates/effect-app-shell"
             }
           }
         },
         {
-          "insert": " or the markup in the Markup section of App Layout."
+          "insert": " or the markup in the Markup section of App Layout. "
+        },
+        {
+          "insert": "templates/react-app-shell/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " is the legacy React reference."
         }
       ],
       "children": []

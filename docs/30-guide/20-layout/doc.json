@@ -13,6 +13,7 @@
         "src-lead",
         "src-1",
         "src-2",
+        "src-2-legacy",
         "src-3",
         "src-4",
         "hero",
@@ -166,7 +167,7 @@
           }
         },
         {
-          "insert": ". A demo, a React reference and two guide pages go with it."
+          "insert": ". A demo, an Effect UI reference, a legacy React reference and two guide pages go with it."
         }
       ],
       "children": []
@@ -198,6 +199,27 @@
       "props": {},
       "text": [
         {
+          "insert": "templates/effect-app-shell/",
+          "attributes": {
+            "code": true,
+            "reference": {
+              "kind": "source",
+              "path": "templates/effect-app-shell"
+            }
+          }
+        },
+        {
+          "insert": " is the Effect UI reference. New apps start from it."
+        }
+      ],
+      "children": []
+    },
+    "src-2-legacy": {
+      "id": "src-2-legacy",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
           "insert": "templates/react-app-shell/",
           "attributes": {
             "code": true,
@@ -208,7 +230,7 @@
           }
         },
         {
-          "insert": " is the React reference."
+          "insert": " is the legacy React reference."
         }
       ],
       "children": []
@@ -4421,17 +4443,26 @@
           "insert": "Copy "
         },
         {
-          "insert": "templates/react-app-shell/src/_components/AppShell/",
+          "insert": "templates/effect-app-shell/src/_components/AppShell/",
           "attributes": {
             "code": true,
             "reference": {
               "kind": "source",
-              "path": "templates/react-app-shell/src/_components/AppShell"
+              "path": "templates/effect-app-shell/src/_components/AppShell"
             }
           }
         },
         {
-          "insert": " for React, or the markup in Anatomy for anything else."
+          "insert": ", or the markup in Anatomy for an app that does not use Effect UI. "
+        },
+        {
+          "insert": "templates/react-app-shell/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " is legacy, React."
         }
       ],
       "children": []
