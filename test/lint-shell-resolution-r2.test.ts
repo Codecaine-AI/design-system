@@ -15,7 +15,7 @@ import { createHash } from "node:crypto";
 import { loadDesignSystem, type DesignSystemBuild } from "../scripts/lib/lint/design-system";
 import type { Finding } from "../scripts/lib/lint/types";
 import type { AppEntry } from "../scripts/lib/registry";
-import { appEntry, checkEntry, materialize, STALE_SUFFIX, type Workspace } from "./lint-support";
+import { appEntry, checkEntry, copyEffectAppShell, materialize, STALE_SUFFIX, type Workspace } from "./lint-support";
 import { PKG } from "./support";
 
 let ws: Workspace;
@@ -81,14 +81,20 @@ beforeAll(() => {
   ws = materialize();
   ds = loadDesignSystem();
 
-  // A template copy that App.tsx imports but never renders.
-  const unrendered = join(ws.root, "apps/r2h-template-unrendered/src");
-  cpSync(join(PKG, "templates/react-app-shell/src/_components/AppShell"), join(unrendered, "_components/AppShell"), {
-    recursive: true,
-    filter: (src) => !/\.(test|spec)\.[jt]sx?$/.test(src),
-  });
-  write(join(unrendered, "App.tsx"), 'import { AppShell } from "./_components/AppShell";\n\nvoid AppShell;\n\nexport function App() {\n  return <main>no shell</main>;\n}\n');
-  write(join(unrendered, "main.tsx"), 'import { createRoot } from "react-dom/client";\nimport { App } from "./App";\n\ncreateRoot(document.getElementById("root")!).render(<App />);\n');
+  // An Effect UI template copy that App.ts imports but whose view never renders it.
+  const unrendered = join(ws.root, "apps/r2h-template-unrendered");
+  copyEffectAppShell(unrendered);
+  write(join(unrendered, "src/App.ts"), [
+    'import { Html } from "@effect/ui/html";',
+    'import { AppShell } from "./_components/AppShell";',
+    '',
+    'void AppShell;',
+    '',
+    'export const App = Html.component({ name: "App" }).make({',
+    '  view: (h) => h.main("no shell"),',
+    '});',
+    '',
+  ].join("\n"));
 
   vendoredApp("r2r-vendored");
   vendoredApp("r2r-tgz-stale-layout", { tgz: { "css/layout.css": stale("css/layout.css") } });
@@ -127,7 +133,6 @@ describe("shell: composition and rendering (N11)", () => {
     checkEntry(ws, ds, appEntry({ id: `forms-${entry}`, root: FORMS, entryStylesheet: `${FORMS}/src/${entry}.tsx`, ...extra }), "shell");
 
   test.each([
-    { fixture: "templated", ext: "tsx", classes: '"ds-shell-icon-button ds-sidebar-toggle"', replacement: '"ds-shell-icon-button"' },
     { fixture: "templated-effect", ext: "ts", classes: "ds-shell-icon-button ds-sidebar-toggle", replacement: "ds-shell-icon-button" },
   ])("a logging call cannot replace the sidebar toggle class in $fixture", ({ fixture, ext, classes, replacement }) => {
     const root = `apps/${fixture}-logged-toggle`;
@@ -144,73 +149,16 @@ describe("shell: composition and rendering (N11)", () => {
 
   test("a local BrowserHost.mount that logs an imported shell does not render it", () => {
     const root = "apps/r2h-logged-mount";
-    cpSync(join(ws.root, "apps/templated"), join(ws.root, root), { recursive: true });
-    write(join(ws.root, root, "src/main.tsx"), [
+    cpSync(join(ws.root, "apps/templated-effect"), join(ws.root, root), { recursive: true });
+    write(join(ws.root, root, "src/main.ts"), [
       'import { AppShell } from "./_components/AppShell";',
       'const BrowserHost = { mount: (component: unknown, _props: object) => console.log(component) };',
       'BrowserHost.mount(AppShell, {});',
       'export function App() { return null; }',
     ].join("\n"));
-    const result = checkEntry(ws, ds, appEntry({ id: "r2h-logged-mount", root }), "shell");
+    const result = checkEntry(ws, ds, appEntry({ id: "r2h-logged-mount", root, entryStylesheet: `${root}/src/main.ts` }), "shell");
     expect(result.status).toBe("fail");
-    expect(result.violations).toContainEqual(at(`${root}/src/main.tsx`, 1, "imports AppShell"));
-  });
-
-  test.each([
-    {
-      variant: "type-only-logger",
-      source: [
-        'import type { Html } from "@effect/ui/html";',
-        'const h = { div: () => ({ class: (name: string) => console.log(name) }) };',
-        'h.div().class("ds-sidebar-toggle");',
-      ],
-    },
-    {
-      variant: "shadowed-view-builder",
-      source: [
-        'import { Html } from "@effect/ui/html";',
-        'const logger = () => ({ div: () => ({ class: (name: string) => console.log(name) }) });',
-        'export const Report = Html.component({ name: "Report" }).make({',
-        '  view: (h) => h.div([logger()].map((h = logger()) => h.div().class("ds-sidebar-toggle"))),',
-        '});',
-      ],
-    },
-  ])("a logger cannot replace the React sidebar toggle: $variant", ({ variant, source }) => {
-    const root = `apps/r2h-${variant}`;
-    cpSync(join(ws.root, "apps/templated"), join(ws.root, root), { recursive: true });
-    const toggle = join(ws.root, root, "src/_components/AppShell/_components/Sidebar/_components/SidebarToggle/index.tsx");
-    const markup = readFileSync(toggle, "utf8").replace('"ds-shell-icon-button ds-sidebar-toggle"', '"ds-shell-icon-button"');
-    write(toggle, [markup, ...source].join("\n"));
-    const result = checkEntry(ws, ds, appEntry({ id: `r2h-${variant}`, root }), "shell");
-    expect(result.status).toBe("fail");
-    expect(result.violations).toContainEqual(at(
-      `${root}/src/_components/AppShell/index.tsx`, 0, "no longer renders .ds-sidebar-toggle",
-    ));
-  });
-
-  test.each(["unreferenced", "imported"])("an %s Effect preview cannot supply a React sidebar toggle", (previewMode) => {
-    const root = `apps/r2h-react-with-${previewMode}-effect-preview`;
-    cpSync(join(ws.root, "apps/templated"), join(ws.root, root), { recursive: true });
-    const src = join(ws.root, root, "src");
-    const toggle = join(src, "_components/AppShell/_components/Sidebar/_components/SidebarToggle/index.tsx");
-    write(toggle, readFileSync(toggle, "utf8").replace('"ds-shell-icon-button ds-sidebar-toggle"', '"ds-shell-icon-button"'));
-    write(join(src, "_components/AppShell/Preview.ts"), [
-      'import { Html } from "@effect/ui/html";',
-      'export const Preview = Html.component({ name: "Preview" }).make({',
-      previewMode === "imported"
-        ? '  view: (html) => html.button.attrs({ class: "ds-sidebar-toggle" }).children("Preview"),'
-        : '  view: (html) => html.button.class("ds-sidebar-toggle").children("Preview"),',
-      '});',
-    ].join("\n"));
-    if (previewMode === "imported") {
-      const index = join(src, "_components/AppShell/index.tsx");
-      write(index, 'import "./Preview";\n' + readFileSync(index, "utf8"));
-    }
-    const result = checkEntry(ws, ds, appEntry({ id: `r2h-react-${previewMode}-preview`, root }), "shell");
-    expect(result.status).toBe("fail");
-    expect(result.violations).toContainEqual(at(
-      `${root}/src/_components/AppShell/index.tsx`, 0, "no longer renders .ds-sidebar-toggle",
-    ));
+    expect(result.violations).toContainEqual(at(`${root}/src/main.ts`, 1, "imports AppShell"));
   });
 
   test("the Effect template README mounts its shell behind a null guard", () => {
@@ -341,12 +289,13 @@ describe("shell: composition and rendering (N11)", () => {
     expect(forms("type-only").violations).toEqual([at(`${FORMS}/src`, 0, "renders no .ds-shell markup")]);
   });
 
-  test("a template copy that App.tsx imports but never renders fails when nothing runs the app", () => {
-    const entry = appEntry({ id: "r2h-template-unrendered", root: "apps/r2h-template-unrendered" });
-    expect(checkEntry(ws, ds, entry, "shell").violations).toEqual([
-      at("apps/r2h-template-unrendered/src/App.tsx", 1, "imports AppShell from apps/r2h-template-unrendered/src/_components/AppShell/index.tsx but never renders it"),
-    ]);
-    expect(checkEntry(ws, ds, { ...entry, run: RUNNABLE }, "shell")).toMatchObject({ status: "pass", violations: [] });
+  test("a template copy that App.ts imports but never renders fails, also when the app runs", () => {
+    const entry = appEntry({ id: "r2h-template-unrendered", root: "apps/r2h-template-unrendered", entryStylesheet: "apps/r2h-template-unrendered/src/main.ts" });
+    const unrendered = [
+      at("apps/r2h-template-unrendered/src/App.ts", 2, "imports AppShell from apps/r2h-template-unrendered/src/_components/AppShell/index.ts but never renders it"),
+    ];
+    expect(checkEntry(ws, ds, entry, "shell").violations).toEqual(unrendered);
+    expect(checkEntry(ws, ds, { ...entry, run: RUNNABLE }, "shell").violations).toEqual(unrendered);
   });
 });
 
@@ -393,9 +342,9 @@ describe("resolution: every shipped file the app loads (N14, N1)", () => {
     const id = "r2r-react-copied-layout";
     const root = `apps/${id}`;
     const app = join(ws.root, root);
-    cpSync(join(ws.root, "apps/templated"), app, { recursive: true });
-    // Preserve the published stylesheet bytes from 0f6fe2e independently of the build under test.
-    const layout = Bun.gunzipSync(readFileSync(join(PKG, "test/fixtures/lint/layout-0f6fe2e.css.gz")));
+    cpSync(join(ws.root, "apps/templated-react"), app, { recursive: true });
+    // A byte copy of css/layout.css, kept apart from the build under test. Refresh it when css/layout.css changes.
+    const layout = Bun.gunzipSync(readFileSync(join(PKG, "test/fixtures/lint/layout-copy.css.gz")));
     copiedApp(id, { "tokens.css": build("dist/css/tokens.css"), "layout.css": Buffer.from(layout) });
     const entryStylesheet = `${root}/src/main.tsx`;
     const main = join(ws.root, entryStylesheet);

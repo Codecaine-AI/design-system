@@ -1617,16 +1617,7 @@
           }
         },
         {
-          "insert": " or the markup in the Markup section of App Layout. "
-        },
-        {
-          "insert": "templates/react-app-shell/",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " is the legacy React reference."
+          "insert": " or the markup in the Markup section of App Layout."
         }
       ],
       "children": []

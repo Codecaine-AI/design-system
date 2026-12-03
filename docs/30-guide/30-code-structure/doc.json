@@ -281,19 +281,6 @@
           "insert": ", built with Effect UI. "
         },
         {
-          "insert": "templates/react-app-shell/",
-          "attributes": {
-            "code": true,
-            "reference": {
-              "kind": "source",
-              "path": "templates/react-app-shell/"
-            }
-          }
-        },
-        {
-          "insert": " is the legacy React reference. "
-        },
-        {
           "insert": "Layout",
           "attributes": {
             "reference": {
@@ -3368,28 +3355,7 @@
           }
         },
         {
-          "insert": ". The "
-        },
-        {
-          "insert": "template README",
-          "attributes": {
-            "reference": {
-              "kind": "source",
-              "path": "templates/react-app-shell/README.md"
-            }
-          }
-        },
-        {
-          "insert": " shows "
-        },
-        {
-          "insert": "RouterShell",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " and its link adapter."
+          "insert": ", and wires the nav links to react-router."
         }
       ],
       "children": []
@@ -3491,7 +3457,7 @@
           },
           {
             "path": "app/_components/AppShell/",
-            "note": "Copied from the template"
+            "note": "The shell, built from the .ds-shell markup in App Layout"
           },
           {
             "path": "app/_components/RouterShell/index.tsx",
@@ -3613,19 +3579,16 @@
           }
         },
         {
-          "insert": " and the "
+          "insert": " gives the shell markup that "
         },
         {
-          "insert": "template README",
+          "insert": "AppShell",
           "attributes": {
-            "reference": {
-              "kind": "source",
-              "path": "templates/react-app-shell/README.md"
-            }
+            "code": true
           }
         },
         {
-          "insert": " describe it."
+          "insert": " renders."
         }
       ],
       "children": []
