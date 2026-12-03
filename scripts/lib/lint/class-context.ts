@@ -8,7 +8,7 @@
  *     (`sidebarClassName=`): a string, or every string in the `{…}` expression;
  *   - `className:` / `class:` property values (`createElement("div", { className: … })`);
  *   - the arguments of clsx, cn, classNames, cx, twMerge, twJoin, cva and tv calls;
- *   - Effect UI fluent `.class(…)` arguments for shell conformance;
+ *   - Effect UI `h` element chains with `.class(…)` in the shell conformance check;
  *   - `classList.add/toggle/replace(…)`, `setAttribute("class", …)` and `.className = …`;
  *   - `class="…"` / `className="…"` written inside a string or template literal (markup built as text).
  * - HTML, Vue, Svelte, Astro, Markdown: class attribute values (`class`, `className`,
@@ -125,7 +125,37 @@ function stringRuns(inStr: Uint8Array, start: number, end: number, out: Span[]):
 const CLASS_PROP = String.raw`(?:[A-Za-z]\w*ClassName|className|class)`;
 const JSX_CLASS_ATTR = new RegExp(String.raw`(?<![\w$.:-])${CLASS_PROP}\s*=\s*`, "g");
 const CLASS_CALL = /(?<![\w$.])(?:clsx|cn|classNames|classnames|cx|twMerge|twJoin|cva|tv)\s*\(/g;
-const EFFECT_CLASS_CALL = /\.\s*class\s*\(/g;
+const EFFECT_HTML_IMPORT =
+  /(?<![\w$.])import\s+(?:type\s+)?[\w$*{}\s,]+?\bfrom\s*(["'])@effect\/ui\/html\1/g;
+// The element shorthands and fluent calls used by the shell template.
+const SHELL_ELEMENT = /(?<![\w$.])h\s*\.\s*(?:a|aside|button|div|h[1-6]|header|hr|main|nav|p|path|section|span|svg)(?![\w$])/g;
+const ELEMENT_CALL = /\s*\(/y;
+const BUILDER_CALL = /\s*\.\s*(attrs?|children|class|id|key|on|onMount)\s*\(/y;
+
+/** Read class arguments only while following a shell element builder. */
+function effectClassSpans(text: string, inStr: Uint8Array, spans: Span[]): void {
+  if (!Array.from(text.matchAll(EFFECT_HTML_IMPORT)).some((m) => !inStr[m.index!])) return;
+  for (const element of text.matchAll(SHELL_ELEMENT)) {
+    if (inStr[element.index!]) continue;
+    let at = element.index! + element[0].length;
+    ELEMENT_CALL.lastIndex = at;
+    if (ELEMENT_CALL.test(text)) {
+      const end = closeOf(text, inStr, ELEMENT_CALL.lastIndex - 1);
+      if (end === -1) continue;
+      at = end + 1;
+    }
+    for (;;) {
+      BUILDER_CALL.lastIndex = at;
+      const call = BUILDER_CALL.exec(text);
+      if (!call) break;
+      const start = BUILDER_CALL.lastIndex;
+      const end = closeOf(text, inStr, start - 1);
+      if (end === -1) break;
+      if (call[1] === "class") stringRuns(inStr, start, end, spans);
+      at = end + 1;
+    }
+  }
+}
 const CLASS_LIST_CALL = /\.\s*classList\s*\.\s*(?:add|toggle|replace)\s*\(/g;
 const SET_CLASS_ATTR = /\.\s*setAttribute\s*\(\s*(["'])class\1\s*,/g;
 const CLASS_NAME_ASSIGN = /\.\s*className\s*(?:\+=|=(?!=))/g;
@@ -151,9 +181,7 @@ export function jsClassSpans(src: string, lexed: { text: string; inStr: Uint8Arr
       if (end !== -1) stringRuns(inStr, v, end, spans);
     }
   }
-  const calls = [CLASS_CALL, CLASS_LIST_CALL, SET_CLASS_ATTR];
-  if (fluent) calls.push(EFFECT_CLASS_CALL);
-  for (const re of calls) {
+  for (const re of [CLASS_CALL, CLASS_LIST_CALL, SET_CLASS_ATTR]) {
     for (const m of text.matchAll(re)) {
       if (!code(m.index!)) continue;
       const open = re === SET_CLASS_ATTR ? text.lastIndexOf("(", m.index! + m[0].length) : m.index! + m[0].length - 1;
@@ -161,6 +189,7 @@ export function jsClassSpans(src: string, lexed: { text: string; inStr: Uint8Arr
       if (end !== -1) stringRuns(inStr, re === SET_CLASS_ATTR ? m.index! + m[0].length : open, end, spans);
     }
   }
+  if (fluent) effectClassSpans(text, inStr, spans);
   for (const re of [CLASS_NAME_ASSIGN, CLASS_KEY]) for (const m of text.matchAll(re)) {
     if (!code(m.index!)) continue;
     const from = m.index! + m[0].length;

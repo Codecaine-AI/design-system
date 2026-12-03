@@ -126,6 +126,57 @@ describe("shell: composition and rendering (N11)", () => {
   const forms = (entry: string, extra: Partial<AppEntry> = {}) =>
     checkEntry(ws, ds, appEntry({ id: `forms-${entry}`, root: FORMS, entryStylesheet: `${FORMS}/src/${entry}.tsx`, ...extra }), "shell");
 
+  test.each([
+    { fixture: "templated", ext: "tsx", classes: '"ds-shell-icon-button ds-sidebar-toggle"', replacement: '"ds-shell-icon-button"' },
+    { fixture: "templated-effect", ext: "ts", classes: ", 'ds-sidebar-toggle'", replacement: "" },
+  ])("a logging call cannot replace the sidebar toggle class in $fixture", ({ fixture, ext, classes, replacement }) => {
+    const root = `apps/${fixture}-logged-toggle`;
+    cpSync(join(ws.root, "apps", fixture), join(ws.root, root), { recursive: true });
+    const toggle = join(ws.root, root, `src/_components/AppShell/_components/Sidebar/_components/SidebarToggle/index.${ext}`);
+    const source = readFileSync(toggle, "utf8").replace(classes, replacement);
+    write(toggle, source + '\nconst logger = { class: (name: string) => console.log(name) };\nlogger.class("ds-sidebar-toggle");\n');
+    const result = checkEntry(ws, ds, appEntry({ id: `${fixture}-logged-toggle`, root, entryStylesheet: `${root}/src/main.${ext}` }), "shell");
+    expect(result.status).toBe("fail");
+    expect(result.violations).toContainEqual(at(
+      `${root}/src/_components/AppShell/index.${ext}`, 0, "no longer renders .ds-sidebar-toggle",
+    ));
+  });
+
+  test("a local BrowserHost.mount that logs an imported shell does not render it", () => {
+    const root = "apps/r2h-logged-mount";
+    cpSync(join(ws.root, "apps/templated"), join(ws.root, root), { recursive: true });
+    write(join(ws.root, root, "src/main.tsx"), [
+      'import { AppShell } from "./_components/AppShell";',
+      'const BrowserHost = { mount: (component: unknown, _props: object) => console.log(component) };',
+      'BrowserHost.mount(AppShell, {});',
+      'export function App() { return null; }',
+    ].join("\n"));
+    const result = checkEntry(ws, ds, appEntry({ id: "r2h-logged-mount", root }), "shell");
+    expect(result.status).toBe("fail");
+    expect(result.violations).toContainEqual(at(`${root}/src/main.tsx`, 1, "imports AppShell"));
+  });
+
+  test("the imported BrowserHost mounts an Effect shell built with a fluent class after children", () => {
+    const root = "apps/r2h-effect-mount";
+    const src = join(ws.root, root, "src");
+    write(join(src, "main.ts"), [
+      'import { BrowserHost as Host } from "@effect/ui/html";',
+      'import { AppShell } from "./AppShell";',
+      'Host.mount(AppShell, {}, document.body);',
+    ].join("\n"));
+    write(join(src, "AppShell.ts"), [
+      'import { Html } from "@effect/ui/html";',
+      'export const AppShell = Html.component({ name: "Shell" }).make({',
+      '  view: (h) => h.div(',
+      '    h.aside(h.button("Toggle").class("ds-sidebar-toggle")).class("ds-sidebar"),',
+      '    h.div(h.header("Title").class("ds-topbar"), h.main("Page").class("ds-main")).class("ds-workspace"),',
+      '  ).class("ds-shell"),',
+      '});',
+    ].join("\n"));
+    expect(checkEntry(ws, ds, appEntry({ id: "r2h-effect-mount", root, entryStylesheet: `${root}/src/main.ts` }), "shell"))
+      .toMatchObject({ status: "pass", violations: [] });
+  });
+
   test("parts a module passes into the shell's slots count: App renders <Shell sidebar={<Sidebar />}>", () => {
     expect(checkEntry(ws, ds, appEntry({ id: "r2h-slot", root: "apps/r2h-slot" }), "shell")).toMatchObject({ status: "pass", violations: [] });
   });

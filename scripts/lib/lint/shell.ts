@@ -89,6 +89,11 @@ function usesOf(file: string, src: string, locals: string[]): { rendered: boolea
   // A Vue, Svelte or Astro template is markup: search it as written. JS/TS: code only.
   const page = isPageFile(file);
   const { text, inStr } = page ? { text: src, inStr: new Uint8Array(src.length) } : lexJs(src);
+  const htmlNames = !page && src.includes("@effect/ui/html")
+    ? moduleBindings(file, src).filter((binding) => binding.spec === "@effect/ui/html").flatMap((binding) => binding.names)
+    : [];
+  const hasHtml = htmlNames.some(({ imported }) => imported === "Html");
+  const hosts = htmlNames.filter(({ imported }) => imported === "BrowserHost");
   let rendered = false;
   let composes = false;
   for (const local of locals) {
@@ -109,14 +114,20 @@ function usesOf(file: string, src: string, locals: string[]): { rendered: boolea
       const rest = text.slice(m.index! + m[0].length, m.index! + m[0].length + 80);
       if (!/^(?:\)|,\s*(?:null|undefined|\{\s*\})\s*\))/.test(rest)) composes = true;
     }
-    const child = new RegExp(`(?<![\\w$.])${name}\\s*\\(\\s*h\\s*,`, "g");
-    for (const m of text.matchAll(child)) {
-      if (inStr[m.index!]) continue;
-      rendered = true;
-      composes = true;
+    // Effect child calls require Html. Mounts require the BrowserHost import
+    // binding and the imported component as the first argument.
+    if (hasHtml) {
+      const child = new RegExp(`(?<![\\w$.])${name}\\s*\\(\\s*h\\s*,`, "g");
+      for (const m of text.matchAll(child)) {
+        if (inStr[m.index!]) continue;
+        rendered = true;
+        composes = true;
+      }
     }
-    const mount = new RegExp(`(?<![\\w$.])BrowserHost\\.mount\\s*\\(\\s*${name}\\s*,`, "g");
-    for (const m of text.matchAll(mount)) if (!inStr[m.index!]) rendered = true;
+    for (const { local: host } of hosts) {
+      const mount = new RegExp(`(?<![\\w$.])${escape(host)}\\s*\\.\\s*mount\\s*\\(\\s*${name}\\s*,`, "g");
+      for (const m of text.matchAll(mount)) if (!inStr[m.index!]) rendered = true;
+    }
     const routed = new RegExp(`(?<![\\w$])(?:Component|component)\\s*:\\s*${escape(local)}(?![\\w$])|(?<![\\w$])component\\s*=\\s*\\{\\s*${escape(local)}\\s*\\}`);
     for (const m of text.matchAll(new RegExp(routed.source, "g"))) if (!inStr[m.index!]) rendered = true;
   }
