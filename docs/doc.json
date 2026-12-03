@@ -12,7 +12,14 @@
         "intro",
         "sections",
         "sections-checks",
-        "sections-guide"
+        "sections-guide",
+        "eus-h",
+        "eus-p",
+        "eus-css",
+        "eus-tpl",
+        "eus-chk",
+        "eus-tree-p",
+        "eus-tree"
       ]
     },
     "intro": {
@@ -153,6 +160,592 @@
           "insert": "The section gives the token, layout and code-structure rules, how an app consumes the package, how to migrate an app, and which apps use it."
         }
       ],
+      "children": []
+    },
+    "eus-h": {
+      "id": "eus-h",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "Effect UI Stack"
+        }
+      ],
+      "children": []
+    },
+    "eus-p": {
+      "id": "eus-p",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "The package ships CSS tokens and layout sheets that need no framework, and the Effect UI app shell template in "
+        },
+        {
+          "insert": "templates/effect-app-shell/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ". New apps start from that template. "
+        },
+        {
+          "insert": "templates/react-app-shell/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " stays as the legacy React reference."
+        }
+      ],
+      "children": []
+    },
+    "eus-css": {
+      "id": "eus-css",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "Tokens and layout CSS",
+          "attributes": {
+            "bold": true
+          }
+        }
+      ],
+      "children": [
+        "eus-css-1",
+        "eus-css-2",
+        "eus-css-3"
+      ]
+    },
+    "eus-css-1": {
+      "id": "eus-css-1",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "bun run build",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " compiles the DTCG-shaped JSON in "
+        },
+        {
+          "insert": "tokens/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " into "
+        },
+        {
+          "insert": "--ds-*",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " CSS custom properties in "
+        },
+        {
+          "insert": "dist/",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": "."
+        }
+      ],
+      "children": []
+    },
+    "eus-css-2": {
+      "id": "eus-css-2",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "The app sheets are "
+        },
+        {
+          "insert": "fonts.css",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": "tokens.css",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": "tokens-dark-first.css",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", and "
+        },
+        {
+          "insert": "layout.css",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ". The package also exports host-contract and Tailwind sheets."
+        }
+      ],
+      "children": []
+    },
+    "eus-css-3": {
+      "id": "eus-css-3",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "Each app loads "
+        },
+        {
+          "insert": "fonts.css",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", then "
+        },
+        {
+          "insert": "tokens.css",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " or "
+        },
+        {
+          "insert": "tokens-dark-first.css",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", then "
+        },
+        {
+          "insert": "layout.css",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", once at the app root."
+        }
+      ],
+      "children": []
+    },
+    "eus-tpl": {
+      "id": "eus-tpl",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "Effect UI app shell template",
+          "attributes": {
+            "bold": true
+          }
+        }
+      ],
+      "children": [
+        "eus-tpl-1",
+        "eus-tpl-2",
+        "eus-tpl-3",
+        "eus-tpl-4",
+        "eus-tpl-5"
+      ]
+    },
+    "eus-tpl-1": {
+      "id": "eus-tpl-1",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "The template runs on "
+        },
+        {
+          "insert": "effect",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " "
+        },
+        {
+          "insert": "4.1.6",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " and the pinned "
+        },
+        {
+          "insert": "@effect/ui",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " snapshot "
+        },
+        {
+          "insert": "0.0.0-9a74c82",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": "."
+        }
+      ],
+      "children": []
+    },
+    "eus-tpl-2": {
+      "id": "eus-tpl-2",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "It ships 8 shell Components in plain "
+        },
+        {
+          "insert": ".ts",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " files: "
+        },
+        {
+          "insert": "AppShell",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": "Sidebar",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": "NavItem",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": "SubNav",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": "SidebarToggle",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": "Topbar",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": "Inspector",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", and "
+        },
+        {
+          "insert": "Icon",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": "."
+        }
+      ],
+      "children": []
+    },
+    "eus-tpl-3": {
+      "id": "eus-tpl-3",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "src/main.ts",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " loads "
+        },
+        {
+          "insert": "DevTools.layer",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " only when "
+        },
+        {
+          "insert": "import.meta.env.DEV",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " is true, so a production build holds no DevTools client."
+        }
+      ],
+      "children": []
+    },
+    "eus-tpl-4": {
+      "id": "eus-tpl-4",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "readAppProps",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " in "
+        },
+        {
+          "insert": "src/App.ts",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " calls "
+        },
+        {
+          "insert": "readShellPreferences",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " before mount and passes the sidebar state in as props, so the "
+        },
+        {
+          "insert": "init",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " of "
+        },
+        {
+          "insert": "App",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " reads no browser state."
+        }
+      ],
+      "children": []
+    },
+    "eus-tpl-5": {
+      "id": "eus-tpl-5",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "The "
+        },
+        {
+          "insert": "bun:test",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " file "
+        },
+        {
+          "insert": "browser/inspector.test.ts",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " drives Chromium through Playwright. It checks that the inspector returns focus after Close or Escape inside a shadow root."
+        }
+      ],
+      "children": []
+    },
+    "eus-chk": {
+      "id": "eus-chk",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "Checks and guides",
+          "attributes": {
+            "bold": true
+          }
+        }
+      ],
+      "children": [
+        "eus-chk-1",
+        "eus-chk-2"
+      ]
+    },
+    "eus-chk-1": {
+      "id": "eus-chk-1",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "The Layout guide ("
+        },
+        {
+          "insert": "30-guide/20-layout",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ") and the Code Structure guide ("
+        },
+        {
+          "insert": "30-guide/30-code-structure",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ") cover the Effect UI shell template."
+        }
+      ],
+      "children": []
+    },
+    "eus-chk-2": {
+      "id": "eus-chk-2",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "bun run lint:apps",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " runs 6 checks on each app in "
+        },
+        {
+          "insert": "apps.json",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ": resolution, wiring, literals, names, shell, and structure."
+        }
+      ],
+      "children": []
+    },
+    "eus-tree-p": {
+      "id": "eus-tree-p",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "The template keeps its entry, its Components, and its browser test in these paths."
+        }
+      ],
+      "children": []
+    },
+    "eus-tree": {
+      "id": "eus-tree",
+      "type": "file-tree",
+      "props": {
+        "entries": [
+          {
+            "path": "templates/effect-app-shell/src/main.ts",
+            "note": "loads the CSS, adds DevTools in dev, and mounts the app"
+          },
+          {
+            "path": "templates/effect-app-shell/src/App.ts",
+            "note": "the root Component, which reads the shell preferences"
+          },
+          {
+            "path": "templates/effect-app-shell/src/_components/AppShell/",
+            "note": "AppShell and its Sidebar, NavItem, SubNav, SidebarToggle, Topbar, and Inspector Components"
+          },
+          {
+            "path": "templates/effect-app-shell/src/shared/_components/Icon/index.ts",
+            "note": "the Icon(h, name) helper that renders each icon"
+          },
+          {
+            "path": "templates/effect-app-shell/browser/inspector.test.ts",
+            "note": "the browser test for inspector focus"
+          }
+        ]
+      },
       "children": []
     }
   }
