@@ -197,7 +197,9 @@ describe("shell: composition and rendering (N11)", () => {
     write(join(src, "_components/AppShell/Preview.ts"), [
       'import { Html } from "@effect/ui/html";',
       'export const Preview = Html.component({ name: "Preview" }).make({',
-      '  view: (html) => html.button.class("ds-sidebar-toggle").children("Preview"),',
+      previewMode === "imported"
+        ? '  view: (html) => html.button.attrs({ class: "ds-sidebar-toggle" }).children("Preview"),'
+        : '  view: (html) => html.button.class("ds-sidebar-toggle").children("Preview"),',
       '});',
     ].join("\n"));
     if (previewMode === "imported") {
@@ -211,95 +213,52 @@ describe("shell: composition and rendering (N11)", () => {
     ));
   });
 
+  test("the Effect template README mounts its shell behind a null guard", () => {
+    const root = "apps/r2h-effect-readme";
+    cpSync(join(ws.root, "apps/templated-effect"), join(ws.root, root), { recursive: true });
+    const readme = readFileSync(join(PKG, "templates/effect-app-shell/README.md"), "utf8");
+    const entry = readme.match(/```ts\n([\s\S]*?)\n```/)?.[1];
+    if (!entry) throw new Error("Missing TypeScript mount example in the Effect template README");
+    write(join(ws.root, root, "src/main.ts"), entry);
+    const result = checkEntry(ws, ds, appEntry({ id: "r2h-effect-readme", root, entryStylesheet: `${root}/src/main.ts` }), "shell");
+    expect(result).toMatchObject({ status: "pass", violations: [] });
+  });
+
   test.each([
-    { variant: "direct", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "pass" },
-    { variant: "renamed", parameter: "html", mounted: "App", launch: true, detached: false, status: "pass" },
-    { variant: "empty-export", parameter: "h", mounted: "Empty", launch: true, detached: false, status: "fail" },
-    { variant: "unused-mount", parameter: "h", mounted: "AppShell", launch: false, detached: false, status: "fail" },
-    { variant: "assigned-mount", parameter: "h", mounted: "AppShell", launch: false, detached: false, status: "fail" },
-    { variant: "provided-mount", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "pass" },
-    { variant: "detached-shell", parameter: "h", mounted: "App", launch: true, detached: true, status: "fail" },
-    { variant: "uncalled-start", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "fail" },
-    { variant: "called-start", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "pass" },
-    { variant: "called-import", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "pass" },
-    { variant: "immediate-start", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "pass" },
-    { variant: "unrun-effect", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "fail" },
-    { variant: "run-effect", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "pass" },
-    { variant: "imported-react-toggle", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "fail" },
-    { variant: "unmounted-react-shell", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "fail" },
-    { variant: "conditional-devtools", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "pass" },
-    { variant: "returned-start", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "pass" },
-    ...[
-      ["dev-only-view", "fail"], ["shell-in-both-branches", "pass"], ["shell-helper", "pass"],
-      ["dev-only-helper", "fail"], ["helper-falls-through", "fail"], ["conditional-component", "fail"],
-      ["optional-shell-child", "fail"], ["conditional-shell-class", "fail"],
-    ].map(([variant, status]) => ({ variant, parameter: "h", mounted: "App", launch: true, detached: false, status })),
-    ...[
-      "dev-only", "else-only", "ternary", "and", "or", "nullish", "switch", "try", "catch", "loop",
-      "event", "timer", "then", "conditional-start", "conditional-body", "conditional-effect", "conditional-launch", "early-return",
-    ].map((variant) => ({ variant, parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "fail" })),
-  ])("Effect shell rendering through BrowserHost: $variant", ({ variant, parameter, mounted, launch, detached, status }) => {
+    { variant: "direct", status: "pass" },
+    { variant: "renamed", status: "pass" },
+    { variant: "stored-shell", status: "pass" },
+    { variant: "two-barrels", status: "pass" },
+    { variant: "detached-shell", status: "fail" },
+    { variant: "foreign-host", status: "fail" },
+    { variant: "type-only-host", status: "fail" },
+    { variant: "imported-react-toggle", status: "fail" },
+    { variant: "unmounted-react-shell", status: "fail" },
+  ])("Effect shell rendering through BrowserHost: $variant", ({ variant, status }) => {
     const root = `apps/r2h-effect-${variant}`;
     const src = join(ws.root, root, "src");
-    const mount = `Host.mount(${mounted}, {}, document.body)`;
+    const wrapper = ["renamed", "stored-shell", "detached-shell", "two-barrels"].includes(variant);
     const reactPreview = variant === "imported-react-toggle" || variant === "unmounted-react-shell";
-    const launched = `const app = ${mount}.pipe(Layer.provide(Layer.empty));\nLayer.launch(app).pipe(Effect.runFork);`;
-    const run = `Effect.runFork(Layer.launch(${mount}))`;
-    const dev = "import.meta.env.DEV";
-    const program = `const program = Effect.gen(function* () { yield* Layer.launch(${mount}); });`;
-    const entry = {
-      "uncalled-start": `function start() { ${launched} }`,
-      "called-start": `function start() { ${launched} }\nstart();`,
-      "immediate-start": `(function () { ${launched} })();`,
-      "called-import": `export function start() { ${launched} }`,
-      "unrun-effect": `const program = Effect.gen(function* () { yield* Layer.launch(${mount}); });`,
-      "run-effect": `const program = Effect.gen(function* () { yield* Layer.launch(${mount}); });\nEffect.runFork(program);`,
-      "provided-mount": `const app = ${mount};\nLayer.launch(Layer.empty.pipe(Layer.provide(app))).pipe(Effect.runFork);`,
-      "assigned-mount": `const app = ${mount};`,
-      "dev-only": `if (${dev})\n  ${run};\nelse renderFallback();`,
-      "else-only": `if (${dev}) renderFallback(); else { ${run}; }`,
-      ternary: `${dev} ? renderFallback() : (${run});`,
-      and: `${dev} &&\n  ${run};`,
-      or: `${dev} || ${run};`,
-      nullish: `${dev} ?? ${run};`,
-      switch: `switch (${dev}) { case true: ${run}; break; }`,
-      try: `try { ${run}; } catch { renderFallback(); }`,
-      catch: `try { renderFallback(); } catch (error) { ${run}; }`,
-      loop: `while (${dev}) { ${run}; break; }`,
-      event: `document.addEventListener("DOMContentLoaded", () => { ${run}; });`,
-      timer: `setTimeout(() => ${run}, 0);`,
-      then: `Promise.resolve().then(() => ${run});`,
-      "conditional-start": `function start() { ${launched} }\nif (${dev}) start();`,
-      "conditional-body": `function start() { if (${dev}) { ${launched} } }\nstart();`,
-      "conditional-effect": `${program}\nif (${dev}) Effect.runFork(program);`,
-      "conditional-launch": `const app = ${mount};\nif (${dev}) Layer.launch(app).pipe(Effect.runFork);`,
-      "early-return": `function start() { if (${dev}) return; ${launched} }\nstart();`,
-      "returned-start": `function start() { return ${mount}; }\nEffect.runFork(Layer.launch(start()));`,
-      "conditional-devtools": [
-        `const devtools = ${dev} ? (await import("@effect/ui-devtools")).DevTools.layer({}) : Layer.empty;`,
-        `const app = ${mount}.pipe(Layer.provide(devtools));`,
-        "Layer.launch(app).pipe(Effect.runFork);",
-      ].join("\n"),
-    }[variant] ?? (launch ? launched : mount);
-    const hostFile = variant === "called-import" ? "start.ts" : "main.ts";
-    write(join(src, hostFile), [
-      'import { BrowserHost as Host } from "@effect/ui/html";',
+    const host = {
+      "foreign-host": 'import { BrowserHost as Host } from "@example/other-host";',
+      "type-only-host": 'import type { BrowserHost as Host } from "@effect/ui/html";',
+    }[variant] ?? 'import { BrowserHost as Host } from "@effect/ui/html";';
+    write(join(src, "main.ts"), [
+      host,
       'import { Effect, Layer } from "effect";',
-      mounted === "App" ? 'import { App } from "./App";' : `import { ${mounted} } from "./AppShell";`,
-      entry,
+      wrapper ? 'import { App } from "./App";' : 'import { AppShell as App } from "./AppShell";',
+      'Layer.launch(Host.mount(App, {}, document.body)).pipe(Effect.runFork);',
     ].join("\n"));
-    if (hostFile === "start.ts") write(join(src, "main.ts"), 'import { start as boot } from "./start";\nboot();');
     write(join(src, "AppShell.ts"), [
       'import { Html } from "@effect/ui/html";',
       reactPreview ? 'import "./Preview";' : '',
-      'export const Empty = {};',
       'const Definition = Html.component({ name: "Shell" });',
       'export const AppShell = Definition.make({',
-      `  view: (${parameter}) => ${parameter}.div(`,
+      '  view: (h) => h.div(',
       reactPreview
-        ? `    ${parameter}.aside(${parameter}.button("Toggle")).class("ds-sidebar"),`
-        : `    ${parameter}.aside(${parameter}.button("Toggle").class("ds-sidebar-toggle")).class("ds-sidebar"),`,
-      `    ${parameter}.div(${parameter}.header("Title").class("ds-topbar"), ${parameter}.main("Page").class("ds-main")).class("ds-workspace"),`,
+        ? '    h.aside(h.button("Toggle")).class("ds-sidebar"),'
+        : '    h.aside(h.button("Toggle").class("ds-sidebar-toggle")).class("ds-sidebar"),',
+      '    h.div(h.header("Title").class("ds-topbar"), h.main("Page").class("ds-main")).class("ds-workspace"),',
       '  ).class("ds-shell"),',
       '});',
     ].join("\n"));
@@ -308,37 +267,24 @@ describe("shell: composition and rendering (N11)", () => {
         ? "ds-shell ds-sidebar ds-sidebar-toggle ds-workspace ds-topbar ds-main" : "ds-sidebar-toggle";
       write(join(src, "Preview.tsx"), `export const Preview = () => <button className="${classes}">Preview</button>;`);
     }
-    if (mounted === "App") {
-      const shell = `AppShell(${parameter}, {})`;
-      const fallback = 'h.div("Fallback")';
-      const helperBody = {
-        "shell-helper": `if (${dev}) return ${shell}; return ${shell};`,
-        "dev-only-helper": `if (${dev}) return ${shell}; return ${fallback};`,
-        "helper-falls-through": `if (${dev}) return ${shell};`,
-      }[variant];
-      if (helperBody) write(join(src, "renderShell.ts"), [
-        'import { AppShell } from "./AppShell";',
-        `export function renderShell(h) { ${helperBody} }`,
-      ].join("\n"));
+    if (wrapper) {
       const view = {
-        "dev-only-view": `(${parameter}) => ${dev} ? ${shell} : ${fallback}`,
-        "shell-in-both-branches": `(${parameter}) => ${dev} ? ${shell} : (${shell})`,
-        "optional-shell-child": `(${parameter}) => h.div.children(${dev} && ${shell})`,
-        "conditional-shell-class": `(${parameter}) => h.div.class(${dev} && "ds-shell").children(
-          h.aside(h.button("Toggle").class("ds-sidebar-toggle")).class("ds-sidebar"),
-          h.div(h.header("Title").class("ds-topbar"), h.main("Page").class("ds-main")).class("ds-workspace"),
-        )`,
-      }[variant] ?? (helperBody ? `(${parameter}) => renderShell(${parameter})`
-        : detached ? '(h) => h.div("Empty")' : `(${parameter}) => ${parameter}.div.children(${shell})`);
+        "renamed": '(html) => html.div.children(AppShell(html, {}))',
+        "stored-shell": '(h) => { const shell = AppShell(h, {}); return shell; }',
+        "detached-shell": '(h) => h.div("Empty")',
+        "two-barrels": '(h) => AppShell(h, {})',
+      }[variant];
+      if (variant === "two-barrels") {
+        write(join(src, "ui.ts"), 'export { AppShell as Shell } from "./AppShell";');
+        write(join(src, "pages.ts"), 'export { Shell as AppShell } from "./ui";');
+      }
       write(join(src, "App.ts"), [
         'import { Html } from "@effect/ui/html";',
-        'import { AppShell } from "./AppShell";',
-        helperBody ? 'import { renderShell } from "./renderShell";' : '',
-        detached ? 'declare const h: unknown;\nAppShell(h, {});' : '',
-        variant === "conditional-component" ? 'const Mounted = Html.component({ name: "App" }).make({' : 'export const App = Html.component({ name: "App" }).make({',
+        variant === "two-barrels" ? 'import { AppShell } from "./pages";' : 'import { AppShell } from "./AppShell";',
+        variant === "detached-shell" ? 'declare const h: unknown;\nAppShell(h, {});' : '',
+        'export const App = Html.component({ name: "App" }).make({',
         `  view: ${view},`,
         '});',
-        variant === "conditional-component" ? `export const App = ${dev} ? Mounted : AppShell;` : '',
       ].join("\n"));
     }
     const config = variant === "unmounted-react-shell" ? { run: RUNNABLE } : {};
@@ -347,15 +293,12 @@ describe("shell: composition and rendering (N11)", () => {
     if (variant === "unmounted-react-shell") {
       expect(result.violations).toContainEqual(at(`${root}/src/AppShell.ts`, 2, "but never renders it"));
     } else if (reactPreview) {
-      expect(result.violations).toContainEqual(at(`${root}/src/AppShell.ts`, 9, "no .ds-sidebar-toggle"));
+      expect(result.violations).toContainEqual(at(`${root}/src/AppShell.ts`, 8, "no .ds-sidebar-toggle"));
     } else if (status === "fail") {
-      if (mounted === "App" && !detached) {
-        expect(result.violations.some((finding) => finding.message.includes("never renders it"))).toBe(true);
-      } else {
-        expect(result.violations).toContainEqual(at(
-          `${root}/src/${detached ? "App.ts" : "main.ts"}`, detached ? 2 : 3, "but never renders it",
-        ));
-      }
+      const detached = variant === "detached-shell";
+      expect(result.violations).toContainEqual(at(
+        `${root}/src/${detached ? "App.ts" : "main.ts"}`, detached ? 2 : 3, "but never renders it",
+      ));
     } else expect(result.violations).toEqual([]);
   });
 

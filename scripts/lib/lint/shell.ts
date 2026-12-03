@@ -3,7 +3,7 @@
  *
  * Shell evidence comes from reachable scan-dir files. Legacy markup uses the
  * class contexts in class-context.ts. Effect UI uses the builder classes in
- * each consumed BrowserHost mount's own view tree.
+ * views referenced by a reachable, value-imported BrowserHost mount.
  *
  * Either of these passes (a hand-written AppShell folder passes through the markup):
  * - an `AppShell` copied from the Effect UI or React template: a `_components/AppShell/`
@@ -28,9 +28,10 @@
  * F is followed two levels. A side-effect import renders F only when F has no exports
  * (a script that runs on import). Markup in a function F exports but never calls still
  * counts (a known limit; verify:apps checks rendered shells at runtime).
- * An Effect shell always needs an entry-triggered mount of the actual exported
- * component. Each view return path must contain the shell. Effect builder classes and
- * legacy markup stay separate even when both frameworks share an import graph.
+ * The Effect check reads mount and view references. Wrapper/root position,
+ * dev-only branches, uncalled startup functions, unused mount results, and
+ * class overwrites are runtime-only checks. These are static limits.
+ * verify:apps checks rendered shells at runtime.
  *
  * An app with `shell: false` has no shell to check (n/a).
  */
@@ -39,8 +40,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { lexJs } from "../../scan-literals";
 import { dsClassesIn } from "./design-system";
-import { effectMounts, effectViews, type EffectMount } from "./effect-shell";
-import { importersOf, isPageFile, moduleBindings, subtreeOf, type ModuleGraph } from "./modules";
+import { effectMounts, effectViews } from "./effect-shell";
+import { importersOf, isPageFile, MAX_BARRELS, moduleBindings, subtreeOf, type ModuleGraph } from "./modules";
 import type { AppContext, CheckOutput, Finding } from "./types";
 import { lineAt, lineFinder, readText, realpathOrNull, type SourceFile } from "./workspace";
 import { Schema } from "effect"
@@ -49,9 +50,6 @@ export const SHELL_CLASSES = ["ds-shell", "ds-sidebar", "ds-sidebar-toggle", "ds
 
 const INDEX_FILES = ["index.tsx", "index.jsx", "index.ts", "index.js"];
 const HTML_FILE = /\.html?$/i;
-/** Barrels followed between a module and the file that renders its component. */
-const MAX_BARRELS = 2;
-
 // Rendered stays a TypeScript type: it uses the imported type SourceFile.
 interface Rendered {
   source: SourceFile;
@@ -66,7 +64,7 @@ function renderedSources(ctx: AppContext) {
   const legacy: RenderedSources = new Map();
   const potentialEffect: RenderedSources = new Map();
   let mounts: ReturnType<typeof effectMounts> | undefined;
-  const effects: Array<{ sources: RenderedSources; mount: EffectMount }> = [];
+  const effects: RenderedSources[] = [];
   for (const source of ctx.sources()) {
     if (source.kind !== "js" && source.kind !== "html") continue;
     const real = realpathOrNull(source.abs) ?? source.abs;
@@ -78,10 +76,10 @@ function renderedSources(ctx: AppContext) {
     potentialEffect.set(real, { source, classes: dsClassesIn(source.text, source.kind, views) });
     mounts ??= effectMounts(graph);
     mounts.forEach((mount, i) => {
-      const live = mount.views.get(real);
-      if (!live) return;
-      const effect = effects[i] ??= { sources: new Map(), mount };
-      effect.sources.set(real, { source, classes: dsClassesIn(source.text, source.kind, live) });
+      const views = mount.get(real);
+      if (!views) return;
+      const effect = effects[i] ??= new Map();
+      effect.set(real, { source, classes: dsClassesIn(source.text, source.kind, views) });
     });
   }
   return { legacy, potentialEffect, effects, hasEffectMount: !!mounts?.length };
@@ -245,10 +243,10 @@ function checkCopy(
   }
 
   const candidates = effect
-    ? sources.effects.filter(({ mount }) => mount.shellIn(index)).map(({ sources }) => sources)
+    ? sources.effects.filter((mount) => mount.has(index))
     : [sources.legacy];
   if (!candidates.length) {
-    return [...violations, renderViolation(ctx, index, renderOf(index), "No entry mount returns this shell on every path.")];
+    return [...violations, renderViolation(ctx, index, renderOf(index), "No reachable BrowserHost mount references a view of this shell.")];
   }
 
   const expected = [...template.classes].sort();
@@ -320,12 +318,12 @@ export function checkShell(ctx: AppContext): CheckOutput {
 
   for (const [real, r] of rendered.potentialEffect) {
     if (!r.classes.has("ds-shell")) continue;
-    const mounts = rendered.effects.filter(({ mount }) => mount.roots.has(real));
+    const mounts = rendered.effects.filter((mount) => mount.get(real)?.classes.has("ds-shell"));
     if (!mounts.length) {
-      unrendered ??= renderViolation(ctx, real, renderOf(real), "No entry mount returns this shell on every path.");
+      unrendered ??= renderViolation(ctx, real, renderOf(real), "No reachable BrowserHost mount references a view of this shell.");
       continue;
     }
-    for (const { sources } of mounts) {
+    for (const sources of mounts) {
       const have = classesFrom(sources, sources.keys());
       const missing = SHELL_CLASSES.slice(1).filter((c) => !have.has(c));
       if (!missing.length) return { violations: [], warnings: [] };

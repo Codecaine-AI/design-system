@@ -89,7 +89,7 @@ export const DS_CLASS = /(?<![\w.#-])ds-[a-z0-9]+(?:-[a-z0-9]+)*(?![\w-])/g;
 /** The ds-* classes in one framework's rendered class contexts. */
 export function dsClassesIn(src: string, kind: FileKind, views?: Iterable<EffectView>): Map<string, number> {
   const effect = kind === "js" ? (views ?? effectViews(src)) : [];
-  const builderClasses = new ClassContexts([...effect].flatMap((view) => views === undefined ? view.builderArguments : view.classArguments));
+  const builderClasses = new ClassContexts([...effect].flatMap((view) => view.classArguments));
   const legacy = views === undefined ? classContexts(src, kind) : undefined;
   const quoted = legacy ? undefined : lexJs(src).inStr;
   const found = new Map<string, number>();
