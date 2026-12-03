@@ -20,14 +20,15 @@ const MoveInspectorFocus = Mount.make(
           if (open === wasOpen) return
           wasOpen = open
           const doc = panel.ownerDocument
+          const root = panel.getRootNode()
+          const focused = (root instanceof ShadowRoot ? root.activeElement : null) ?? doc.activeElement
           if (open) {
-            opener = doc.activeElement instanceof HTMLElement ? doc.activeElement : null
+            opener = focused instanceof HTMLElement ? focused : null
             panel.querySelector<HTMLElement>(".ds-inspector-header button")?.focus({
               preventScroll: true
             })
             return
           }
-          const focused = doc.activeElement
           if (!focused || focused === doc.body || panel.contains(focused)) {
             opener?.focus({ preventScroll: true })
           }

@@ -2,12 +2,12 @@
  * Check 5, shell: a shell app renders the design-system app shell.
  *
  * Only rendered markup counts: a ds-* class in a class context (class-context.ts:
- * className/class values, clsx/cn arguments, classList calls, class attributes) in a
+ * className/class values, clsx/cn arguments, fluent .class() calls, classList calls) in a
  * scan-dir file the app's entry reaches through imports (modules.ts). A dead constant
  * that lists the class names, or a file nothing imports, renders nothing.
  *
  * Either of these passes (a hand-written AppShell folder passes through the markup):
- * - an `AppShell` copied from templates/react-app-shell: a `_components/AppShell/`
+ * - an `AppShell` copied from the Effect UI or React template: a `_components/AppShell/`
  *   folder in the scan dirs holds every non-test file of the template (by path, not
  *   by bytes; apps may add files), still renders every ds-* class the template
  *   renders, and the entry reaches its index;
@@ -24,7 +24,7 @@
  * AppShell copy's index) is rendered when it is a root (the entry, an HTML page, a
  * Next.js route file), a page loads it, or a reachable importer renders one of the
  * names it binds from F: `<Name`, `<ns.Name`, `createElement(Name`, `h(Name`,
- * `jsx(Name`, a router's `Component: Name` / `component={Name}`, for default, named and
+ * `jsx(Name`, `Name(h, …)`, `BrowserHost.mount(Name, …)`, a router's `Component: Name` / `component={Name}`, for default, named and
  * namespace imports and `const Name = lazy(() => import("…"))`. A barrel that re-exports
  * F is followed two levels. A side-effect import renders F only when F has no exports
  * (a script that runs on import). Markup in a function F exports but never calls still
@@ -36,7 +36,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { lexJs } from "../../scan-literals";
-import { TEMPLATE_APPSHELL, dsClassesIn } from "./design-system";
+import { dsClassesIn } from "./design-system";
 import { importersOf, isPageFile, moduleBindings, subtreeOf, type ModuleGraph } from "./modules";
 import type { AppContext, CheckOutput, Finding } from "./types";
 import { lineAt, lineFinder, readText, realpathOrNull, type SourceFile } from "./workspace";
@@ -109,6 +109,14 @@ function usesOf(file: string, src: string, locals: string[]): { rendered: boolea
       const rest = text.slice(m.index! + m[0].length, m.index! + m[0].length + 80);
       if (!/^(?:\)|,\s*(?:null|undefined|\{\s*\})\s*\))/.test(rest)) composes = true;
     }
+    const child = new RegExp(`(?<![\\w$.])${name}\\s*\\(\\s*h\\s*,`, "g");
+    for (const m of text.matchAll(child)) {
+      if (inStr[m.index!]) continue;
+      rendered = true;
+      composes = true;
+    }
+    const mount = new RegExp(`(?<![\\w$.])BrowserHost\\.mount\\s*\\(\\s*${name}\\s*,`, "g");
+    for (const m of text.matchAll(mount)) if (!inStr[m.index!]) rendered = true;
     const routed = new RegExp(`(?<![\\w$])(?:Component|component)\\s*:\\s*${escape(local)}(?![\\w$])|(?<![\\w$])component\\s*=\\s*\\{\\s*${escape(local)}\\s*\\}`);
     for (const m of text.matchAll(new RegExp(routed.source, "g"))) if (!inStr[m.index!]) rendered = true;
   }
@@ -204,21 +212,22 @@ function renderViolation(ctx: AppContext, file: string, info: RenderInfo): Findi
 // ---------------------------------------------------------------------------
 
 function checkCopy(ctx: AppContext, dir: string, entryRel: string, renderOf: ((f: string) => RenderInfo) | null): Finding[] {
-  const { files, classes } = ctx.ds.template;
+  const index = INDEX_FILES.map((f) => realpathOrNull(join(dir, f))).find((p) => p !== null);
+  const effect = index?.endsWith("/index.ts") && /["']@effect\/ui(?:\/[^"']*)?["']/.test(readText(index) ?? "");
+  const template = effect ? ctx.ds.templates.effect : ctx.ds.templates.react;
   const violations: Finding[] = [];
   const dirRel = ctx.rel(dir);
-  for (const f of files) {
-    if (!existsSync(join(dir, f))) violations.push({ file: dirRel, line: 0, message: `AppShell copy is missing ${f} from ${TEMPLATE_APPSHELL}` });
+  for (const f of template.files) {
+    if (!existsSync(join(dir, f))) violations.push({ file: dirRel, line: 0, message: `AppShell copy is missing ${f} from ${template.path}` });
   }
   // What the copy's own files render (whether the entry reaches it is checked below).
   const inCopy = new Set<string>();
   for (const s of ctx.sources()) {
     if (s.abs.startsWith(dir + "/") && s.kind === "js") for (const c of dsClassesIn(s.text, s.kind).keys()) inCopy.add(c);
   }
-  for (const c of [...classes].sort()) {
-    if (!inCopy.has(c)) violations.push({ file: `${dirRel}/index.tsx`, line: 0, message: `AppShell copy no longer renders .${c} (the template does)` });
+  for (const c of [...template.classes].sort()) {
+    if (!inCopy.has(c)) violations.push({ file: `${dirRel}/${template.index}`, line: 0, message: `AppShell copy no longer renders .${c} (the template does)` });
   }
-  const index = INDEX_FILES.map((f) => realpathOrNull(join(dir, f))).find((p) => p !== null);
   if (!index || !ctx.modules().reachable.has(index)) {
     violations.push({ file: dirRel, line: 0, message: `AppShell copy is not imported by any file reachable from the entry (${entryRel}); render it from App.tsx or a RouterShell` });
   } else if (renderOf) {

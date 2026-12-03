@@ -48,8 +48,8 @@ export function shellKeys<Msg>(toggle: Msg, closeInspector: Msg) {
           event.preventDefault();
           if (!event.repeat) Queue.offerUnsafe(queue, toggle);
         } else if (
-          event.key === 'Escape' && event.target instanceof Node &&
-          win.document.getElementById(INSPECTOR_ID)?.contains(event.target)
+          event.key === 'Escape' &&
+          event.composedPath().some((node) => node instanceof HTMLElement && node.id === INSPECTOR_ID)
         ) {
           Queue.offerUnsafe(queue, closeInspector);
         }

@@ -62,7 +62,9 @@ describe('AppShell', () => {
   test('marks the current page and shows only the active section subnav', () =>
     Effect.runPromise(Effect.gen(function*() {
       const play = yield* HtmlPlay.make(Fixture, {});
-      yield* play.expect(HtmlLocator.role('link', { name: 'Review' })).toHaveAttribute('aria-current', 'page');
+      const review = play.expect(HtmlLocator.role('link', { name: 'Review' }));
+      yield* review.toHaveAttribute('aria-current', 'page');
+      yield* review.toHaveAttribute('href', '/transactions/review');
       yield* play.expect(HtmlLocator.role('link', { name: 'Transactions' })).toHaveAttribute('data-active', 'true');
       yield* play.expect(HtmlLocator.role('group', { name: 'Transactions' })).toExist();
       yield* play.expect(HtmlLocator.role('link', { name: 'Monthly' })).toBeAbsent();
