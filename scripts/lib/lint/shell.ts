@@ -29,7 +29,7 @@
  * (a script that runs on import). Markup in a function F exports but never calls still
  * counts (a known limit; verify:apps checks rendered shells at runtime).
  * An Effect shell always needs an entry-triggered mount of the actual exported
- * component, or a child call in that mounted view. Effect builder classes and
+ * component. Each view return path must contain the shell. Effect builder classes and
  * legacy markup stay separate even when both frameworks share an import graph.
  *
  * An app with `shell: false` has no shell to check (n/a).
@@ -39,7 +39,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { lexJs } from "../../scan-literals";
 import { dsClassesIn } from "./design-system";
-import { effectMounts, effectViews } from "./effect-shell";
+import { effectMounts, effectViews, type EffectMount } from "./effect-shell";
 import { importersOf, isPageFile, moduleBindings, subtreeOf, type ModuleGraph } from "./modules";
 import type { AppContext, CheckOutput, Finding } from "./types";
 import { lineAt, lineFinder, readText, realpathOrNull, type SourceFile } from "./workspace";
@@ -66,7 +66,7 @@ function renderedSources(ctx: AppContext) {
   const legacy: RenderedSources = new Map();
   const potentialEffect: RenderedSources = new Map();
   let mounts: ReturnType<typeof effectMounts> | undefined;
-  const effects: RenderedSources[] = [];
+  const effects: Array<{ sources: RenderedSources; mount: EffectMount }> = [];
   for (const source of ctx.sources()) {
     if (source.kind !== "js" && source.kind !== "html") continue;
     const real = realpathOrNull(source.abs) ?? source.abs;
@@ -78,13 +78,13 @@ function renderedSources(ctx: AppContext) {
     potentialEffect.set(real, { source, classes: dsClassesIn(source.text, source.kind, views) });
     mounts ??= effectMounts(graph);
     mounts.forEach((mount, i) => {
-      const live = mount.get(real);
+      const live = mount.views.get(real);
       if (!live) return;
-      const sources = effects[i] ??= new Map();
-      sources.set(real, { source, classes: dsClassesIn(source.text, source.kind, live) });
+      const effect = effects[i] ??= { sources: new Map(), mount };
+      effect.sources.set(real, { source, classes: dsClassesIn(source.text, source.kind, live) });
     });
   }
-  return { legacy, potentialEffect, effects };
+  return { legacy, potentialEffect, effects, hasEffectMount: !!mounts?.length };
 }
 
 // ---------------------------------------------------------------------------
@@ -245,10 +245,10 @@ function checkCopy(
   }
 
   const candidates = effect
-    ? sources.effects.filter((mount) => mount.get(index)?.classes.has("ds-shell"))
+    ? sources.effects.filter(({ mount }) => mount.shellIn(index)).map(({ sources }) => sources)
     : [sources.legacy];
   if (!candidates.length) {
-    return [...violations, renderViolation(ctx, index, renderOf(index), "No entry code runs a BrowserHost mount for this shell.")];
+    return [...violations, renderViolation(ctx, index, renderOf(index), "No entry mount returns this shell on every path.")];
   }
 
   const expected = [...template.classes].sort();
@@ -260,9 +260,9 @@ function checkCopy(
   for (const c of missing) {
     violations.push({ file: `${dirRel}/${template.index}`, line: 0, message: `AppShell copy no longer renders .${c} (the template does)` });
   }
-  if (!effect && (ctx.app.run?.mode === "none" || sources.effects.length)) {
+  if (!effect && (ctx.app.run?.mode === "none" || sources.hasEffectMount)) {
     const info = renderOf(index);
-    const why = sources.effects.length ? "The legacy shell must be rendered from the entry." : undefined;
+    const why = sources.hasEffectMount ? "The legacy shell must be rendered from the entry." : undefined;
     if (!info.rendered) violations.push(renderViolation(ctx, index, info, why));
   }
   return violations;
@@ -278,7 +278,7 @@ export function checkShell(ctx: AppContext): CheckOutput {
     return { violations: [{ file: entryRel, line: 0, message: "entry not found: cannot tell which files the app renders" }], warnings: [] };
   }
   const rendered = renderedSources(ctx);
-  const mixedMounts = rendered.effects.length > 0;
+  const mixedMounts = rendered.hasEffectMount;
   const legacyNeedsRender = app.run?.mode === "none" || mixedMounts;
   const infos = new Map<string, RenderInfo>();
   const visiting = new Set<string>();
@@ -320,13 +320,13 @@ export function checkShell(ctx: AppContext): CheckOutput {
 
   for (const [real, r] of rendered.potentialEffect) {
     if (!r.classes.has("ds-shell")) continue;
-    const mounts = rendered.effects.filter((mount) => mount.get(real)?.classes.has("ds-shell"));
+    const mounts = rendered.effects.filter(({ mount }) => mount.roots.has(real));
     if (!mounts.length) {
-      unrendered ??= renderViolation(ctx, real, renderOf(real), "No entry code runs a BrowserHost mount for this shell.");
+      unrendered ??= renderViolation(ctx, real, renderOf(real), "No entry mount returns this shell on every path.");
       continue;
     }
-    for (const mount of mounts) {
-      const have = classesFrom(mount, mount.keys());
+    for (const { sources } of mounts) {
+      const have = classesFrom(sources, sources.keys());
       const missing = SHELL_CLASSES.slice(1).filter((c) => !have.has(c));
       if (!missing.length) return { violations: [], warnings: [] };
       if (!best || missing.length < best.missing.length) best = { root: r, missing };

@@ -3,8 +3,8 @@
 import { lexJs } from "../../scan-literals";
 import { importBindings, isPageFile, moduleBindings, type ModuleGraph } from "./modules";
 import { readText } from "./workspace";
+import { argumentsIn, returnedShell, shellSources, type Range, type RenderBuilder, type ShellPath } from "./effect-shell-paths";
 
-type Range = [start: number, end: number];
 const HTML = "@effect/ui/html";
 const ID = String.raw`[a-zA-Z_$][\w$]*`;
 const REF = String.raw`${ID}(?:\s*\.\s*${ID})?`;
@@ -14,7 +14,7 @@ class Syntax {
   readonly code: string;
   readonly pairs = new Map<number, number>();
   readonly outer: Int32Array;
-  readonly functionBodies = new Map<number, { start: number; end: number; name: string | undefined; generator: boolean }>();
+  readonly functionBodies = new Map<number, { start: number; end: number; name: string | undefined; parameter: string | undefined; generator: boolean }>();
   private readonly shadows: Array<{ names: Set<string>; range: Range }> = [];
   private controls: Range[] | undefined;
 
@@ -74,7 +74,8 @@ class Syntax {
 
   private recordFunction(parameters: string, body: number, start: number, name: string | undefined, generator: boolean): void {
     const end = this.code[body] === "{" ? this.pairs.get(body) : this.end(body);
-    if (end !== undefined) this.functionBodies.set(body, { start, end, name, generator });
+    const parameter = parameters.trimStart().match(new RegExp(`^${ID}`))?.[0];
+    if (end !== undefined) this.functionBodies.set(body, { start, end, name, parameter, generator });
     this.recordShadow(parameters, body);
   }
 
@@ -198,6 +199,7 @@ interface ComponentView {
   readonly local: string | undefined;
   readonly exports: Set<string>;
   readonly children: string[];
+  readonly root: ShellPath;
 }
 
 function valueNames(source: string, bindings: ReturnType<typeof importBindings>, spec: string, name: string): string[] {
@@ -217,16 +219,22 @@ const BUILDER_METHODS = /^(attrs?|children|class|id|key|on|onMount)$/;
 const BUILDER_CALL = /^\s*\.\s*([\w$]+)\s*(?:<[^<>\n]*(?:<[^<>\n]*>[^<>\n]*)*>\s*)?\(/;
 
 /** Class values of Effect element builders and the calls that accept their children. */
-function viewBuilders(syntax: Syntax, parameter: string, usesParameter: (at: number) => boolean, fluent: boolean) {
+function viewBuilders(syntax: Syntax, parameter: string, usesParameter: (at: number) => boolean, fluent: boolean, typed: boolean) {
   const opens = new Set<number>();
+  const trees = new Map<number, RenderBuilder>();
   const classArguments: Array<{ builder: number; range: Range }> = [];
   const builders = new RegExp(`(?<![\\w$.])${escape(parameter)}\\s*\\.\\s*(?:${TAGS})(?![\\w$])`, "g");
   for (const base of syntax.code.matchAll(builders)) {
     if (!usesParameter(base.index)) continue;
-    let at = syntax.skip(base.index + base[0].length);
-    if (syntax.code[at] === "(") {
-      opens.add(at);
-      at = (syntax.pairs.get(at) ?? at) + 1;
+    let at = base.index + base[0].length;
+    const children: Range[] = [];
+    let shell = false;
+    const args = syntax.skip(at);
+    const closeArgs = syntax.pairs.get(args);
+    if (syntax.code[args] === "(" && closeArgs !== undefined) {
+      opens.add(args);
+      children.push(...argumentsIn(syntax, args, closeArgs));
+      at = closeArgs + 1;
     }
     for (;;) {
       const chain = BUILDER_CALL.exec(syntax.code.slice(at));
@@ -234,15 +242,46 @@ function viewBuilders(syntax: Syntax, parameter: string, usesParameter: (at: num
       const open = at + chain[0].length - 1;
       const close = syntax.pairs.get(open);
       if (close === undefined) break;
-      if (chain[1] === "children") opens.add(open);
-      const ranges = chain[1] === "class" && fluent
-        ? [[open + 1, close] satisfies Range]
-        : builderClassAttributes(syntax, chain[1]!, open, close);
-      for (const range of ranges) classArguments.push({ builder: base.index, range });
+      if (chain[1] === "children") {
+        opens.add(open);
+        children.push(...argumentsIn(syntax, open, close));
+      }
+      if (typed) {
+        const ranges = chain[1] === "class" && fluent
+          ? [[open + 1, close] satisfies Range]
+          : builderClassAttributes(syntax, chain[1]!, open, close);
+        for (const range of ranges) classArguments.push({ builder: base.index, range });
+        shell = shellClassAfter(syntax, chain[1]!, open, close, ranges, shell, fluent);
+      }
       at = close + 1;
     }
+    trees.set(base.index, { end: at, children, shell });
   }
-  return { opens, classArguments };
+  return { opens, classArguments, trees };
+}
+
+function stringLiteral(syntax: Syntax, [start, end]: Range): string | undefined {
+  return /^(["'`])([^"'`\\$]*)\1$/.exec(syntax.source.slice(start, end).trim())?.[2];
+}
+
+function shellClassAfter(
+  syntax: Syntax, method: string, open: number, close: number, ranges: Range[], current: boolean, fluent: boolean,
+): boolean {
+  const shellToken = (range: Range) => stringLiteral(syntax, range)?.split(/\s+/).includes("ds-shell") === true;
+  if (method === "class") return current || (fluent && argumentsIn(syntax, open, close).some(shellToken));
+  if (method === "attr") {
+    const [key, value] = argumentsIn(syntax, open, close);
+    const attribute = key && stringLiteral(syntax, key);
+    if (attribute === undefined) return false;
+    return attribute === "class" ? !!value && shellToken(value) : current;
+  }
+  if (method !== "attrs") return current;
+  const object = syntax.skip(open + 1);
+  const end = syntax.pairs.get(object);
+  if (syntax.code[object] !== "{" || end === undefined || syntax.skip(end + 1) !== close) return false;
+  if (argumentsIn(syntax, object, end).some(([start]) => /^(?:\.\.\.|\[)/.test(syntax.code.slice(syntax.skip(start))))) return false;
+  const last = ranges.at(-1);
+  return last ? shellToken(last) : current;
 }
 
 function builderClassAttributes(syntax: Syntax, method: string, open: number, close: number): Range[] {
@@ -288,10 +327,10 @@ function isIteration(syntax: Syntax, open: number): boolean {
   return open >= 0 && syntax.code[open] === "(" && /\.\s*(?:map|flatMap)\s*$/.test(syntax.code.slice(0, open));
 }
 
-function renderBody(syntax: Syntax, parameter: string, body: number, end: number, fluent: boolean) {
+function renderBody(syntax: Syntax, parameter: string, body: number, end: number, fluent: boolean, typed = true) {
   const returned = returnsIn(syntax, body, end);
   const usesParameter = (at: number) => body <= at && at < end && syntax.unshadowed(parameter, at, body);
-  const { opens, classArguments } = viewBuilders(syntax, parameter, usesParameter, fluent);
+  const { opens, classArguments, trees } = viewBuilders(syntax, parameter, usesParameter, fluent, typed);
   const renderedAt = (at: number) =>
     returned.some(([start, stop]) => start <= at && at < stop && inChildren(syntax, at, start, opens));
   const view: EffectView = {
@@ -299,13 +338,22 @@ function renderBody(syntax: Syntax, parameter: string, body: number, end: number
     classArguments: classArguments.flatMap(({ builder, range }) => renderedAt(builder) ? [range] : []),
   };
   const children: string[] = [];
-  const calls = new RegExp(`(?<![\\w$.])(${REF})\\s*\\(\\s*${escape(parameter)}\\s*(?=[,)])`, "g");
+  const builderCall = `(${REF})\\s*\\(\\s*${escape(parameter)}\\s*(?=[,)])`;
+  const calls = new RegExp(`(?<![\\w$.])${builderCall}`, "g");
+  const isChild = (at: number, match: string) => usesParameter(at) && syntax.unshadowed(match.split(".")[0]!, at);
   for (const child of syntax.code.slice(body, end).matchAll(calls)) {
     const ref = child[1]!.replace(/\s/g, "");
     const at = body + child.index;
-    if (usesParameter(at) && syntax.unshadowed(ref.split(".")[0]!, at) && renderedAt(at)) children.push(ref);
+    if (isChild(at, ref) && renderedAt(at)) children.push(ref);
   }
-  return { view, children };
+  const startCall = new RegExp(`^${builderCall}`);
+  const root = returnedShell(syntax, body, end, trees, (start, stop) => {
+    const call = startCall.exec(syntax.code.slice(start, stop));
+    if (!call || syntax.pairs.get(syntax.code.indexOf("(", start)) !== stop - 1) return undefined;
+    const ref = call[1]!.replace(/\s/g, "");
+    return isChild(start, ref) ? ref : undefined;
+  });
+  return { view, children, root };
 }
 
 /** Component.provide preserves the component passed to the mount. */
@@ -357,6 +405,10 @@ function componentViews(syntax: Syntax, html: string[], componentNames: string[]
     if (code[object] !== "{") continue;
     const endObject = pairs.get(object);
     if (endObject === undefined) continue;
+    const fields = argumentsIn(syntax, object, endObject);
+    const stableView = !fields.some(([start]) => /^(?:\.\.\.|\[)/.test(code.slice(syntax.skip(start))))
+      && fields.filter(([start, stop]) => /^(?:(?:get|set|async)\s+)?(?:view|render|(["'])(?:view|render)\1)(?=\s*[:(]|\s*$)/
+        .test(syntax.source.slice(syntax.skip(start), stop))).length === 1;
     const property = /\b(?:view|render)\s*(?::\s*(?:function\s*)?)?/g;
     property.lastIndex = object + 1;
     for (const m of code.matchAll(property)) {
@@ -382,7 +434,7 @@ function componentViews(syntax: Syntax, html: string[], componentNames: string[]
       const prefix = code.slice(0, expression);
       const declaration = prefix.match(/\b(export\s+)?const\s+([\w$]+)\s*=\s*$/);
       const callEnd = pairs.get(call);
-      const declaresComponent = callEnd !== undefined && outer[expression] === -1
+      const declaresComponent = stableView && callEnd !== undefined && outer[expression] === -1
         && componentExpression(syntax, callEnd + 1, componentNames);
       const local = declaresComponent ? declaration?.[2] : undefined;
       const exported = local ? exportedNames(syntax, local, declaration?.[1] ? local : undefined) : new Set<string>();
@@ -406,7 +458,7 @@ function exportedNames(syntax: Syntax, local: string, declared?: string): Set<st
 }
 
 /** A stateless view helper can receive the live builder as its first argument. */
-function viewHelpers(syntax: Syntax): ComponentView[] {
+function viewHelpers(syntax: Syntax, includeDelegates: boolean): ComponentView[] {
   const htmlTypes = new Set<string>();
   for (const statement of syntax.source.matchAll(/\bimport\s+(?:type\s+)?\{([^}]+)\}\s*from\s*(["'])@effect\/ui\/html\2/g)) {
     if (!syntax.code.startsWith("import", statement.index)) continue;
@@ -415,22 +467,30 @@ function viewHelpers(syntax: Syntax): ComponentView[] {
       if (match) htmlTypes.add(match[1] ?? "Html");
     }
   }
-  if (!htmlTypes.size) return [];
+  if (!htmlTypes.size && !includeDelegates) return [];
   const out: ComponentView[] = [];
   for (const [body, fn] of syntax.functionBodies) {
-    if (!fn.name || syntax.outer[fn.start] !== -1) continue;
-    const parameter = syntax.code.slice(fn.start, body).match(/\(\s*([\w$]+)\s*:\s*([\w$]+)\s*\.\s*H\s*</);
-    if (!parameter || !htmlTypes.has(parameter[2]!)) continue;
-    const declared = /\bexport\s*$/.test(syntax.code.slice(0, fn.start)) ? fn.name : undefined;
-    out.push({ ...renderBody(syntax, parameter[1]!, body, fn.end, false), mountable: false, local: fn.name, exports: exportedNames(syntax, fn.name, declared) });
+    if (!fn.name || !fn.parameter || fn.generator || syntax.outer[fn.start] !== -1) continue;
+    const annotation = syntax.code.slice(fn.start, body).match(/\(\s*[\w$]+\s*:\s*([\w$]+)\s*\.\s*H\s*</);
+    const typed = !!annotation && htmlTypes.has(annotation[1]!);
+    if (!typed && !includeDelegates) continue;
+    const prefix = syntax.code.slice(0, fn.start);
+    const declared = /\bexport\s+default\s*$/.test(prefix) ? "default" :
+      /\bexport\s+(?:const\s+[\w$]+\s*=\s*)?$/.test(prefix) ? fn.name : undefined;
+    out.push({
+      ...renderBody(syntax, fn.parameter, body, fn.end, false, typed),
+      mountable: false,
+      local: fn.name,
+      exports: exportedNames(syntax, fn.name, declared),
+    });
   }
   return out;
 }
 
-function moduleViews(source: string, syntax: Syntax, bindings: ReturnType<typeof importBindings>): ComponentView[] {
+function moduleViews(source: string, syntax: Syntax, bindings: ReturnType<typeof importBindings>, includeDelegates = false): ComponentView[] {
   const html = valueNames(source, bindings, HTML, "Html");
   const component = valueNames(source, bindings, "@effect/ui", "Component");
-  return [...componentViews(syntax, html, component), ...(source.includes(HTML) ? viewHelpers(syntax) : [])];
+  return [...componentViews(syntax, html, component), ...viewHelpers(syntax, includeDelegates)];
 }
 
 export function effectViews(source: string): EffectView[] {
@@ -667,7 +727,11 @@ function entryModules(graph: ModuleGraph): Set<string> {
   return modules;
 }
 
-export type EffectMount = Map<string, Set<EffectView>>;
+export interface EffectMount {
+  readonly views: Map<string, Set<EffectView>>;
+  readonly roots: ReadonlySet<string>;
+  shellIn(file: string): boolean;
+}
 
 /** Collect the view and child bindings separately for each consumed mount. */
 export function effectMounts(graph: ModuleGraph): EffectMount[] {
@@ -680,9 +744,17 @@ export function effectMounts(graph: ModuleGraph): EffectMount[] {
     if (!source) continue;
     const bindings = importBindings(source).filter((binding) => !binding.routed && (binding.reexports || source.startsWith("import", binding.index)));
     sources.set(file, { source, bindings });
-    if (source.includes(HTML) || bindings.some((binding) => binding.reexports)) {
-      modules.set(file, { file, bindings, components: moduleViews(source, executionFor(file).syntax, bindings) });
-    }
+  }
+
+  function moduleFor(file: string): EffectModule | undefined {
+    const known = modules.get(file);
+    if (known) return known;
+    const data = sources.get(file);
+    if (!data) return undefined;
+    const { source, bindings } = data;
+    const result = { file, bindings, components: moduleViews(source, executionFor(file).syntax, bindings, true) };
+    modules.set(file, result);
+    return result;
   }
 
   function executionFor(file: string) {
@@ -742,7 +814,7 @@ export function effectMounts(graph: ModuleGraph): EffectMount[] {
 
   function destination(module: EffectModule, spec: string): EffectModule | undefined {
     const file = graph.resolved.get(module.file)?.get(spec);
-    return file ? modules.get(file) : undefined;
+    return file ? moduleFor(file) : undefined;
   }
 
   function resolveReference(module: EffectModule, ref: string): ResolvedView | undefined {
@@ -761,7 +833,7 @@ export function effectMounts(graph: ModuleGraph): EffectMount[] {
     return undefined;
   }
 
-  function visit({ module, component }: ResolvedView, rendered: EffectMount): void {
+  function visit({ module, component }: ResolvedView, rendered: EffectMount["views"]): void {
     const views = rendered.get(module.file) ?? new Set();
     if (views.has(component.view)) return;
     views.add(component.view);
@@ -772,20 +844,35 @@ export function effectMounts(graph: ModuleGraph): EffectMount[] {
     }
   }
 
+  const checking = new Set<ComponentView>();
+  function provenShells({ module, component }: ResolvedView, required?: string): Set<string> {
+    if (checking.has(component)) return new Set();
+    checking.add(component);
+    const source = required === undefined || module.file === required ? module.file : undefined;
+    const proven = shellSources(component.root, source, (ref) => {
+      const child = resolveReference(module, ref);
+      return child ? provenShells(child, required) : new Set();
+    });
+    checking.delete(component);
+    return proven;
+  }
+
   const mounts: EffectMount[] = [];
   for (const file of evaluated) {
-    const module = modules.get(file);
     const data = sources.get(file);
-    if (!module || !data) continue;
+    if (!data) continue;
     const hosts = valueNames(data.source, data.bindings, HTML, "BrowserHost");
     if (!hosts.length) continue;
+    const module = moduleFor(file);
+    if (!module) continue;
     const { syntax, execution } = executionFor(file);
     for (const ref of mountCalls(syntax, hosts, execution)) {
       const component = resolveReference(module, ref);
       if (!component?.component.mountable) continue;
-      const rendered: EffectMount = new Map();
-      visit(component, rendered);
-      mounts.push(rendered);
+      const roots = provenShells(component);
+      const views: EffectMount["views"] = new Map();
+      if (roots.size) visit(component, views);
+      mounts.push({ views, roots, shellIn: (file) => roots.has(file) && provenShells(component, file).size > 0 });
     }
   }
   return mounts;

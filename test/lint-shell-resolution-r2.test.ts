@@ -230,6 +230,11 @@ describe("shell: composition and rendering (N11)", () => {
     { variant: "conditional-devtools", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "pass" },
     { variant: "returned-start", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "pass" },
     ...[
+      ["dev-only-view", "fail"], ["shell-in-both-branches", "pass"], ["shell-helper", "pass"],
+      ["dev-only-helper", "fail"], ["helper-falls-through", "fail"], ["conditional-component", "fail"],
+      ["optional-shell-child", "fail"], ["conditional-shell-class", "fail"],
+    ].map(([variant, status]) => ({ variant, parameter: "h", mounted: "App", launch: true, detached: false, status })),
+    ...[
       "dev-only", "else-only", "ternary", "and", "or", "nullish", "switch", "try", "catch", "loop",
       "event", "timer", "then", "conditional-start", "conditional-body", "conditional-effect", "conditional-launch", "early-return",
     ].map((variant) => ({ variant, parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "fail" })),
@@ -303,14 +308,39 @@ describe("shell: composition and rendering (N11)", () => {
         ? "ds-shell ds-sidebar ds-sidebar-toggle ds-workspace ds-topbar ds-main" : "ds-sidebar-toggle";
       write(join(src, "Preview.tsx"), `export const Preview = () => <button className="${classes}">Preview</button>;`);
     }
-    if (mounted === "App") write(join(src, "App.ts"), [
-      'import { Html } from "@effect/ui/html";',
-      'import { AppShell } from "./AppShell";',
-      detached ? 'declare const h: unknown;\nAppShell(h, {});' : '',
-      'export const App = Html.component({ name: "App" }).make({',
-      detached ? '  view: (h) => h.div("Empty"),' : `  view: (${parameter}) => ${parameter}.div.children(AppShell(${parameter}, {})),`,
-      '});',
-    ].join("\n"));
+    if (mounted === "App") {
+      const shell = `AppShell(${parameter}, {})`;
+      const fallback = 'h.div("Fallback")';
+      const helperBody = {
+        "shell-helper": `if (${dev}) return ${shell}; return ${shell};`,
+        "dev-only-helper": `if (${dev}) return ${shell}; return ${fallback};`,
+        "helper-falls-through": `if (${dev}) return ${shell};`,
+      }[variant];
+      if (helperBody) write(join(src, "renderShell.ts"), [
+        'import { AppShell } from "./AppShell";',
+        `export function renderShell(h) { ${helperBody} }`,
+      ].join("\n"));
+      const view = {
+        "dev-only-view": `(${parameter}) => ${dev} ? ${shell} : ${fallback}`,
+        "shell-in-both-branches": `(${parameter}) => ${dev} ? ${shell} : (${shell})`,
+        "optional-shell-child": `(${parameter}) => h.div.children(${dev} && ${shell})`,
+        "conditional-shell-class": `(${parameter}) => h.div.class(${dev} && "ds-shell").children(
+          h.aside(h.button("Toggle").class("ds-sidebar-toggle")).class("ds-sidebar"),
+          h.div(h.header("Title").class("ds-topbar"), h.main("Page").class("ds-main")).class("ds-workspace"),
+        )`,
+      }[variant] ?? (helperBody ? `(${parameter}) => renderShell(${parameter})`
+        : detached ? '(h) => h.div("Empty")' : `(${parameter}) => ${parameter}.div.children(${shell})`);
+      write(join(src, "App.ts"), [
+        'import { Html } from "@effect/ui/html";',
+        'import { AppShell } from "./AppShell";',
+        helperBody ? 'import { renderShell } from "./renderShell";' : '',
+        detached ? 'declare const h: unknown;\nAppShell(h, {});' : '',
+        variant === "conditional-component" ? 'const Mounted = Html.component({ name: "App" }).make({' : 'export const App = Html.component({ name: "App" }).make({',
+        `  view: ${view},`,
+        '});',
+        variant === "conditional-component" ? `export const App = ${dev} ? Mounted : AppShell;` : '',
+      ].join("\n"));
+    }
     const config = variant === "unmounted-react-shell" ? { run: RUNNABLE } : {};
     const result = checkEntry(ws, ds, appEntry({ id: `r2h-effect-${variant}`, root, entryStylesheet: `${root}/src/main.ts`, ...config }), "shell");
     expect(result.status).toBe(status);
@@ -319,9 +349,13 @@ describe("shell: composition and rendering (N11)", () => {
     } else if (reactPreview) {
       expect(result.violations).toContainEqual(at(`${root}/src/AppShell.ts`, 9, "no .ds-sidebar-toggle"));
     } else if (status === "fail") {
-      expect(result.violations).toContainEqual(at(
-        `${root}/src/${detached ? "App.ts" : "main.ts"}`, detached ? 2 : 3, "but never renders it",
-      ));
+      if (mounted === "App" && !detached) {
+        expect(result.violations.some((finding) => finding.message.includes("never renders it"))).toBe(true);
+      } else {
+        expect(result.violations).toContainEqual(at(
+          `${root}/src/${detached ? "App.ts" : "main.ts"}`, detached ? 2 : 3, "but never renders it",
+        ));
+      }
     } else expect(result.violations).toEqual([]);
   });
 
