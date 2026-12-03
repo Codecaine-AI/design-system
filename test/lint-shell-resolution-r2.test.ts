@@ -128,7 +128,7 @@ describe("shell: composition and rendering (N11)", () => {
 
   test.each([
     { fixture: "templated", ext: "tsx", classes: '"ds-shell-icon-button ds-sidebar-toggle"', replacement: '"ds-shell-icon-button"' },
-    { fixture: "templated-effect", ext: "ts", classes: ", 'ds-sidebar-toggle'", replacement: "" },
+    { fixture: "templated-effect", ext: "ts", classes: "ds-shell-icon-button ds-sidebar-toggle", replacement: "ds-shell-icon-button" },
   ])("a logging call cannot replace the sidebar toggle class in $fixture", ({ fixture, ext, classes, replacement }) => {
     const root = `apps/${fixture}-logged-toggle`;
     cpSync(join(ws.root, "apps", fixture), join(ws.root, root), { recursive: true });
@@ -156,25 +156,86 @@ describe("shell: composition and rendering (N11)", () => {
     expect(result.violations).toContainEqual(at(`${root}/src/main.tsx`, 1, "imports AppShell"));
   });
 
-  test("the imported BrowserHost mounts an Effect shell built with a fluent class after children", () => {
-    const root = "apps/r2h-effect-mount";
+  test.each([
+    {
+      variant: "type-only-logger",
+      source: [
+        'import type { Html } from "@effect/ui/html";',
+        'const h = { div: () => ({ class: (name: string) => console.log(name) }) };',
+        'h.div().class("ds-sidebar-toggle");',
+      ],
+    },
+    {
+      variant: "shadowed-view-builder",
+      source: [
+        'import { Html } from "@effect/ui/html";',
+        'const logger = () => ({ div: () => ({ class: (name: string) => console.log(name) }) });',
+        'export const Report = Html.component({ name: "Report" }).make({',
+        '  view: (h) => h.div([logger()].map((h = logger()) => h.div().class("ds-sidebar-toggle"))),',
+        '});',
+      ],
+    },
+  ])("a logger cannot replace the React sidebar toggle: $variant", ({ variant, source }) => {
+    const root = `apps/r2h-${variant}`;
+    cpSync(join(ws.root, "apps/templated"), join(ws.root, root), { recursive: true });
+    const toggle = join(ws.root, root, "src/_components/AppShell/_components/Sidebar/_components/SidebarToggle/index.tsx");
+    const markup = readFileSync(toggle, "utf8").replace('"ds-shell-icon-button ds-sidebar-toggle"', '"ds-shell-icon-button"');
+    write(toggle, [markup, ...source].join("\n"));
+    const result = checkEntry(ws, ds, appEntry({ id: `r2h-${variant}`, root }), "shell");
+    expect(result.status).toBe("fail");
+    expect(result.violations).toContainEqual(at(
+      `${root}/src/_components/AppShell/index.tsx`, 0, "no longer renders .ds-sidebar-toggle",
+    ));
+  });
+
+  test.each([
+    { variant: "direct", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "pass" },
+    { variant: "renamed", parameter: "html", mounted: "App", launch: true, detached: false, status: "pass" },
+    { variant: "empty-export", parameter: "h", mounted: "Empty", launch: true, detached: false, status: "fail" },
+    { variant: "unused-mount", parameter: "h", mounted: "AppShell", launch: false, detached: false, status: "fail" },
+    { variant: "assigned-mount", parameter: "h", mounted: "AppShell", launch: false, detached: false, status: "fail" },
+    { variant: "provided-mount", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "pass" },
+    { variant: "detached-shell", parameter: "h", mounted: "App", launch: true, detached: true, status: "fail" },
+  ])("Effect shell rendering through BrowserHost: $variant", ({ variant, parameter, mounted, launch, detached, status }) => {
+    const root = `apps/r2h-effect-${variant}`;
     const src = join(ws.root, root, "src");
+    const mount = `Host.mount(${mounted}, {}, document.body)`;
     write(join(src, "main.ts"), [
       'import { BrowserHost as Host } from "@effect/ui/html";',
-      'import { AppShell } from "./AppShell";',
-      'Host.mount(AppShell, {}, document.body);',
+      'import { Effect, Layer } from "effect";',
+      mounted === "App" ? 'import { App } from "./App";' : `import { ${mounted} } from "./AppShell";`,
+      variant === "provided-mount"
+        ? `const app = ${mount};\nLayer.launch(Layer.empty.pipe(Layer.provide(app))).pipe(Effect.runFork);`
+        : launch
+          ? `const app = ${mount}.pipe(Layer.provide(Layer.empty));\nLayer.launch(app).pipe(Effect.runFork);`
+          : variant === "assigned-mount" ? `const app = ${mount};` : mount,
     ].join("\n"));
     write(join(src, "AppShell.ts"), [
       'import { Html } from "@effect/ui/html";',
-      'export const AppShell = Html.component({ name: "Shell" }).make({',
-      '  view: (h) => h.div(',
-      '    h.aside(h.button("Toggle").class("ds-sidebar-toggle")).class("ds-sidebar"),',
-      '    h.div(h.header("Title").class("ds-topbar"), h.main("Page").class("ds-main")).class("ds-workspace"),',
+      'export const Empty = {};',
+      'const Definition = Html.component({ name: "Shell" });',
+      'export const AppShell = Definition.make({',
+      `  view: (${parameter}) => ${parameter}.div(`,
+      `    ${parameter}.aside(${parameter}.button("Toggle").class("ds-sidebar-toggle")).class("ds-sidebar"),`,
+      `    ${parameter}.div(${parameter}.header("Title").class("ds-topbar"), ${parameter}.main("Page").class("ds-main")).class("ds-workspace"),`,
       '  ).class("ds-shell"),',
       '});',
     ].join("\n"));
-    expect(checkEntry(ws, ds, appEntry({ id: "r2h-effect-mount", root, entryStylesheet: `${root}/src/main.ts` }), "shell"))
-      .toMatchObject({ status: "pass", violations: [] });
+    if (mounted === "App") write(join(src, "App.ts"), [
+      'import { Html } from "@effect/ui/html";',
+      'import { AppShell } from "./AppShell";',
+      detached ? 'declare const h: unknown;\nAppShell(h, {});' : '',
+      'export const App = Html.component({ name: "App" }).make({',
+      detached ? '  view: (h) => h.div("Empty"),' : `  view: (${parameter}) => ${parameter}.div.children(AppShell(${parameter}, {})),`,
+      '});',
+    ].join("\n"));
+    const result = checkEntry(ws, ds, appEntry({ id: `r2h-effect-${variant}`, root, entryStylesheet: `${root}/src/main.ts` }), "shell");
+    expect(result.status).toBe(status);
+    if (status === "fail") {
+      expect(result.violations).toContainEqual(at(
+        `${root}/src/${detached ? "App.ts" : "main.ts"}`, detached ? 2 : 3, "but never renders it",
+      ));
+    } else expect(result.violations).toEqual([]);
   });
 
   test("parts a module passes into the shell's slots count: App renders <Shell sidebar={<Sidebar />}>", () => {

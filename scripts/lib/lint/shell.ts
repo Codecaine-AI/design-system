@@ -24,11 +24,13 @@
  * AppShell copy's index) is rendered when it is a root (the entry, an HTML page, a
  * Next.js route file), a page loads it, or a reachable importer renders one of the
  * names it binds from F: `<Name`, `<ns.Name`, `createElement(Name`, `h(Name`,
- * `jsx(Name`, `Name(h, …)`, `BrowserHost.mount(Name, …)`, a router's `Component: Name` / `component={Name}`, for default, named and
+ * `jsx(Name`, a router's `Component: Name` / `component={Name}`, for default, named and
  * namespace imports and `const Name = lazy(() => import("…"))`. A barrel that re-exports
  * F is followed two levels. A side-effect import renders F only when F has no exports
  * (a script that runs on import). Markup in a function F exports but never calls still
  * counts (a known limit; verify:apps checks rendered shells at runtime).
+ * Effect views must be reached through a consumed BrowserHost mount of the
+ * actual exported component, or through a child call in a mounted view.
  *
  * An app with `shell: false` has no shell to check (n/a).
  */
@@ -37,6 +39,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { lexJs } from "../../scan-literals";
 import { dsClassesIn } from "./design-system";
+import { effectViews, renderedEffectViews } from "./effect-shell";
 import { importersOf, isPageFile, moduleBindings, subtreeOf, type ModuleGraph } from "./modules";
 import type { AppContext, CheckOutput, Finding } from "./types";
 import { lineAt, lineFinder, readText, realpathOrNull, type SourceFile } from "./workspace";
@@ -89,11 +92,6 @@ function usesOf(file: string, src: string, locals: string[]): { rendered: boolea
   // A Vue, Svelte or Astro template is markup: search it as written. JS/TS: code only.
   const page = isPageFile(file);
   const { text, inStr } = page ? { text: src, inStr: new Uint8Array(src.length) } : lexJs(src);
-  const htmlNames = !page && src.includes("@effect/ui/html")
-    ? moduleBindings(file, src).filter((binding) => binding.spec === "@effect/ui/html").flatMap((binding) => binding.names)
-    : [];
-  const hasHtml = htmlNames.some(({ imported }) => imported === "Html");
-  const hosts = htmlNames.filter(({ imported }) => imported === "BrowserHost");
   let rendered = false;
   let composes = false;
   for (const local of locals) {
@@ -113,20 +111,6 @@ function usesOf(file: string, src: string, locals: string[]): { rendered: boolea
       rendered = true;
       const rest = text.slice(m.index! + m[0].length, m.index! + m[0].length + 80);
       if (!/^(?:\)|,\s*(?:null|undefined|\{\s*\})\s*\))/.test(rest)) composes = true;
-    }
-    // Effect child calls require Html. Mounts require the BrowserHost import
-    // binding and the imported component as the first argument.
-    if (hasHtml) {
-      const child = new RegExp(`(?<![\\w$.])${name}\\s*\\(\\s*h\\s*,`, "g");
-      for (const m of text.matchAll(child)) {
-        if (inStr[m.index!]) continue;
-        rendered = true;
-        composes = true;
-      }
-    }
-    for (const { local: host } of hosts) {
-      const mount = new RegExp(`(?<![\\w$.])${escape(host)}\\s*\\.\\s*mount\\s*\\(\\s*${name}\\s*,`, "g");
-      for (const m of text.matchAll(mount)) if (!inStr[m.index!]) rendered = true;
     }
     const routed = new RegExp(`(?<![\\w$])(?:Component|component)\\s*:\\s*${escape(local)}(?![\\w$])|(?<![\\w$])component\\s*=\\s*\\{\\s*${escape(local)}\\s*\\}`);
     for (const m of text.matchAll(new RegExp(routed.source, "g"))) if (!inStr[m.index!]) rendered = true;
@@ -224,7 +208,7 @@ function renderViolation(ctx: AppContext, file: string, info: RenderInfo): Findi
 
 function checkCopy(ctx: AppContext, dir: string, entryRel: string, renderOf: ((f: string) => RenderInfo) | null): Finding[] {
   const index = INDEX_FILES.map((f) => realpathOrNull(join(dir, f))).find((p) => p !== null);
-  const effect = index?.endsWith("/index.ts") && /["']@effect\/ui(?:\/[^"']*)?["']/.test(readText(index) ?? "");
+  const effect = index?.endsWith("/index.ts") && effectViews(readText(index) ?? "").length > 0;
   const template = effect ? ctx.ds.templates.effect : ctx.ds.templates.react;
   const violations: Finding[] = [];
   const dirRel = ctx.rel(dir);
@@ -260,8 +244,20 @@ export function checkShell(ctx: AppContext): CheckOutput {
   const rendered = renderedSources(ctx);
   const staticOnly = app.run?.mode === "none";
   const infos = new Map<string, RenderInfo>();
+  let effectRendered: ReturnType<typeof renderedEffectViews> | undefined;
   const renderOf = (f: string) => {
-    if (!infos.has(f)) infos.set(f, renderInfo(graph, f));
+    if (!infos.has(f)) {
+      const info = renderInfo(graph, f);
+      const shell = rendered.get(f);
+      const at = shell?.classes.get("ds-shell");
+      if (at !== undefined && effectViews(shell?.source.text ?? "").some((view) => view.usesParameter(at))) {
+        effectRendered ??= renderedEffectViews(graph);
+        const live = effectRendered.get(f)?.filter(({ view }) => view.returnsAt(at) && view.usesParameter(at)) ?? [];
+        info.rendered = live.length > 0;
+        info.composers = [...new Set(live.flatMap(({ composers }) => [...composers]))];
+      }
+      infos.set(f, info);
+    }
     return infos.get(f)!;
   };
 

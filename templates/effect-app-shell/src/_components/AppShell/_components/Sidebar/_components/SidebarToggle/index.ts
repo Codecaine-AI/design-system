@@ -7,7 +7,8 @@ export function SidebarToggle<Msg>(h: Html.H<Msg>, props: {
   onToggle: Msg;
 }) {
   const { collapsed, controls, shortcut, onToggle } = props;
-  return h.button.class('ds-shell-icon-button', 'ds-sidebar-toggle').attrs({
+  return h.button.attrs({
+    class: 'ds-shell-icon-button ds-sidebar-toggle',
     type: 'button',
     'aria-label': 'Toggle sidebar',
     'aria-expanded': collapsed ? 'false' : 'true',
@@ -22,7 +23,7 @@ export function SidebarToggle<Msg>(h: Html.H<Msg>, props: {
     }).children(
       h.rect.attrs({ x: '3', y: '3', width: '18', height: '18', rx: '2' }),
       h.path.attr('d', 'M9 3v18'),
-      h.path.class('ds-sidebar-toggle-arrow').attr('d', 'm16 9-3 3 3 3'),
+      h.path.attrs({ class: 'ds-sidebar-toggle-arrow' }).attr('d', 'm16 9-3 3 3 3'),
     ),
   );
 }

@@ -3,9 +3,10 @@ import type { NavItemConfig } from '../../types.ts';
 
 /** Shows the nested rows under the section that holds the page. */
 export function SubNav<Msg>(h: Html.H<Msg>, id: string, label: string, items: ReadonlyArray<NavItemConfig>): Html.Element<Msg, never, Html.Events, HTMLDivElement, 'div'> {
-  return h.div.key(`subnav:${id}`).class('ds-subnav').attrs({ role: 'group', 'aria-label': label }).children(
+  return h.div.key(`subnav:${id}`).attrs({ class: 'ds-subnav', role: 'group', 'aria-label': label }).children(
     items.flatMap((item) => [
-      h.a.key(`row:${item.id}`).class('ds-subnav-item').attrs({
+      h.a.key(`row:${item.id}`).attrs({
+        class: 'ds-subnav-item',
         href: item.href,
         'aria-current': item.current ? 'page' : undefined,
         'data-active': item.active && !item.current ? 'true' : undefined,

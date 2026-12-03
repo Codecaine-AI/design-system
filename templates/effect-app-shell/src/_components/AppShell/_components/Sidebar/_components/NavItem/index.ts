@@ -5,13 +5,14 @@ export function NavItem<Msg>(h: Html.H<Msg>, item: NavItemConfig, props: {
   collapsed: boolean;
   icon: Html.SvgElement<Msg, never, SVGSVGElement, 'svg'> | undefined;
 }) {
-  return h.a.key(`row:${item.id}`).class('ds-nav-item').attrs({
+  return h.a.key(`row:${item.id}`).attrs({
+    class: 'ds-nav-item',
     href: item.href,
     'aria-current': item.current ? 'page' : undefined,
     'data-active': item.active && !item.current ? 'true' : undefined,
     title: props.collapsed ? item.label : undefined,
   }).children(
-    props.icon && h.span.class('ds-nav-icon').attr('aria-hidden', 'true').children(props.icon),
-    h.span.class('ds-nav-label').children(item.label),
+    props.icon && h.span.attrs({ class: 'ds-nav-icon' }).attr('aria-hidden', 'true').children(props.icon),
+    h.span.attrs({ class: 'ds-nav-label' }).children(item.label),
   );
 }

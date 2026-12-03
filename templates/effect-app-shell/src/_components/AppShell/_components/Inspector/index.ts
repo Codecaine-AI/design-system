@@ -44,11 +44,12 @@ export function Inspector<Msg>(h: Html.H<Msg>, props: {
   onClose: Msg;
   content: View.Outlet;
 }) {
-  return h.aside.class('ds-inspector').attrs({ id: props.id, 'aria-label': props.title })
+  return h.aside.attrs({ class: 'ds-inspector', id: props.id, 'aria-label': props.title })
     .onMount(MoveInspectorFocus({ open: props.open })).children(
-    h.div.class('ds-inspector-header').children(
-      h.h2.class('ds-inspector-title').children(props.title),
-      h.button.class('ds-shell-icon-button').attrs({
+    h.div.attrs({ class: 'ds-inspector-header' }).children(
+      h.h2.attrs({ class: 'ds-inspector-title' }).children(props.title),
+      h.button.attrs({
+        class: 'ds-shell-icon-button',
         type: 'button',
         'aria-label': `Close ${props.title}`,
       }).on('click', props.onClose).children(
@@ -59,6 +60,6 @@ export function Inspector<Msg>(h: Html.H<Msg>, props: {
         }).children(h.path.attr('d', 'M6 6l12 12M18 6 6 18')),
       ),
     ),
-    h.div.class('ds-inspector-body').children(props.content),
+    h.div.attrs({ class: 'ds-inspector-body' }).children(props.content),
   );
 }
