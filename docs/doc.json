@@ -190,16 +190,7 @@
           }
         },
         {
-          "insert": ". New apps start from that template. "
-        },
-        {
-          "insert": "templates/react-app-shell/",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " stays as the legacy React reference."
+          "insert": ". It is the only app shell template, and new apps start from it."
         }
       ],
       "children": []

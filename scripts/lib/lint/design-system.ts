@@ -2,7 +2,7 @@
  * The current design-system build the linter compares apps against: the checkout
  * the script runs from (DESIGN_SYSTEM_ROOT). Its generated CSS defines the valid
  * --ds-* names, dist/json/tokens.json the valid JS token paths, and
- * the Effect UI and React templates the AppShell structure. A dist/ that differs from what
+ * the Effect UI template the AppShell structure. A dist/ that differs from what
  * tokens/ builds today (build.ts staleFiles) is refused: the linter would compare
  * apps against names and hashes that are not current.
  */
@@ -42,7 +42,8 @@ export interface DesignSystemBuild {
   prefixes: Set<string>;
   /** dist/json/tokens.json. */
   tree: Record<TokenGroup, any>;
-  templates: { react: ShellTemplate; effect: ShellTemplate };
+  /** The AppShell of templates/effect-app-shell: the files and classes a copy must keep. */
+  appShell: ShellTemplate;
 }
 
 export const sha256 = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
@@ -80,7 +81,6 @@ interface ShellTemplate {
   classes: Set<string>;
 }
 
-const REACT_APPSHELL = "templates/react-app-shell/src/_components/AppShell";
 const EFFECT_APPSHELL = "templates/effect-app-shell/src/_components/AppShell";
 const TEST_FILE = /\.(test|spec)\.[a-z0-9]+$/i;
 /** A ds-* class token: not a CSS selector (.ds-x), a custom property (--ds-x) or a fragment (#ds-x). */
@@ -101,7 +101,7 @@ export function dsClassesIn(src: string, kind: FileKind, views?: Iterable<Effect
   return found;
 }
 
-/** Read the non-test files and rendered classes that make up a template copy. */
+/** Read the non-test files and rendered classes that make up a copy of the Effect UI AppShell. */
 function loadShellTemplate(dir: string, path: string, index: string): ShellTemplate {
   const templateDir = join(dir, path);
   const files: string[] = [];
@@ -112,8 +112,7 @@ function loadShellTemplate(dir: string, path: string, index: string): ShellTempl
     files.push(rel);
     if (/\.[jt]sx?$/.test(f)) {
       const source = readFileSync(f, "utf8");
-      const views = path === EFFECT_APPSHELL ? effectViews(source) : undefined;
-      for (const c of dsClassesIn(source, "js", views).keys()) classes.add(c);
+      for (const c of dsClassesIn(source, "js", effectViews(source)).keys()) classes.add(c);
     }
   }
   files.sort();
@@ -165,10 +164,7 @@ export function loadDesignSystem(dir: string = DESIGN_SYSTEM_ROOT): DesignSystem
       paths,
       prefixes,
       tree,
-      templates: {
-        react: loadShellTemplate(dir, REACT_APPSHELL, "index.tsx"),
-        effect: loadShellTemplate(dir, EFFECT_APPSHELL, "index.ts"),
-      },
+      appShell: loadShellTemplate(dir, EFFECT_APPSHELL, "index.ts"),
     };
   }));
 }

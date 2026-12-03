@@ -19,7 +19,6 @@ import type { AppEntry, CheckId, Registry, Requirement } from "../scripts/lib/re
 import { PKG } from "./support";
 
 const FIXTURE = join(import.meta.dir, "fixtures/lint/workspace");
-const APPSHELL_TEMPLATE = join(PKG, "templates/react-app-shell/src/_components/AppShell");
 const EFFECT_APPSHELL_SOURCE = join(PKG, "templates/effect-app-shell/src");
 /** The real build's tokens.css: the file vendored and copied apps must match. */
 export const REAL_TOKENS_CSS = join(PKG, "dist/css/tokens.css");
@@ -107,9 +106,9 @@ export const APPS: AppEntry[] = [
   appEntry({ id: "host-contract", root: WIRING, scan: { paths: [WIRING], exclude: [] }, entryStylesheet: `${WIRING}/host-contract.css`, theme: { rule: "dark-first" } }),
   appEntry({ id: "host-contract-paired", root: WIRING, scan: { paths: [WIRING], exclude: [] }, entryStylesheet: `${WIRING}/host-contract-paired.css`, theme: { rule: "dark-first" } }),
   appEntry({ id: "shell-no-topbar", root: "apps/shell-no-topbar", scan: { paths: ["apps/shell-no-topbar"], exclude: [] } }),
-  appEntry({ id: "templated", root: "apps/templated" }),
+  appEntry({ id: "templated-react", root: "apps/templated-react" }),
   appEntry({ id: "templated-effect", root: "apps/templated-effect", entryStylesheet: "apps/templated-effect/src/main.ts" }),
-  appEntry({ id: "templated-no-topbar", root: "apps/templated-no-topbar" }),
+  appEntry({ id: "templated-no-topbar", root: "apps/templated-no-topbar", entryStylesheet: "apps/templated-no-topbar/src/main.ts" }),
   appEntry({ id: "own-shell", root: "apps/own-shell" }),
   appEntry({
     id: "widgets",
@@ -155,7 +154,7 @@ export const APPS: AppEntry[] = [
   }),
   // Literals: Tailwind default-scale classes in and out of class contexts.
   appEntry({ id: "scale-classes", root: "apps/scale-classes" }),
-  appEntry({ id: "templated-unused", root: "apps/templated-unused" }),
+  appEntry({ id: "templated-unused", root: "apps/templated-unused", entryStylesheet: "apps/templated-unused/src/main.ts" }),
   // Wiring: stylesheets under a media or supports condition; root-absolute links on nested pages.
   appEntry({ id: "conditional", root: WIRING, scan: { paths: [WIRING], exclude: [] }, entryStylesheet: `${WIRING}/conditional.css` }),
   appEntry({ id: "html-nested", root: HTML_NESTED, scan: { paths: [HTML_NESTED], exclude: [] }, entryStylesheet: `${HTML_NESTED}/about/index.html` }),
@@ -229,18 +228,19 @@ const write = (path: string, text: string) => {
 /** `n` lines of plain TypeScript with no literals. */
 const linesOfCode = (n: number) => Array.from({ length: n }, (_, i) => `export const line${i + 1} = ${i + 1};\n`).join("");
 
-function copyAppShell(appDir: string, rendered = true) {
-  cpSync(APPSHELL_TEMPLATE, join(appDir, "src/_components/AppShell"), {
+/** Copy the Effect UI template's src/ (without tests) into appDir/src. */
+export function copyEffectAppShell(appDir: string) {
+  cpSync(EFFECT_APPSHELL_SOURCE, join(appDir, "src"), {
     recursive: true,
     filter: (src) => !/\.(test|spec)\.[jt]sx?$/.test(src),
   });
-  // The app renders its copy, as the template's App.tsx does; without it, main.tsx renders something else.
-  if (rendered) {
-    write(join(appDir, "src/App.tsx"), 'import { AppShell } from "./_components/AppShell";\n\nexport function App() {\n  return <AppShell appName="Fixture" sections={[]} title="Home">home</AppShell>;\n}\n');
-    write(join(appDir, "src/main.tsx"), 'import { createRoot } from "react-dom/client";\nimport { App } from "./App";\n\ncreateRoot(document.getElementById("root")!).render(<App />);\n');
-  } else {
-    write(join(appDir, "src/main.tsx"), 'import { createRoot } from "react-dom/client";\n\ncreateRoot(document.getElementById("root")!).render(<main>no shell</main>);\n');
-  }
+}
+
+/** A React app with its own `_components/AppShell` folder: not a copy of the Effect UI template. */
+function reactAppShell(appDir: string) {
+  write(join(appDir, "src/_components/AppShell/index.tsx"), 'export function AppShell({ children }: { children: string }) {\n  return <div className="ds-shell">{children}</div>;\n}\n');
+  write(join(appDir, "src/App.tsx"), 'import { AppShell } from "./_components/AppShell";\n\nexport function App() {\n  return <AppShell>home</AppShell>;\n}\n');
+  write(join(appDir, "src/main.tsx"), 'import { createRoot } from "react-dom/client";\nimport { App } from "./App";\n\ncreateRoot(document.getElementById("root")!).render(<App />);\n');
 }
 
 function vendoredApp(appDir: string, tmp: string, tgzTokens: string) {
@@ -278,14 +278,13 @@ export function materialize(): Workspace {
   write(join(root, "apps/unconnected/src/big.ts"), linesOfCode(401));
   write(join(root, "libs/widgets/src/big.ts"), linesOfCode(401));
 
-  copyAppShell(join(root, "apps/templated"));
-  cpSync(EFFECT_APPSHELL_SOURCE, join(root, "apps/templated-effect/src"), {
-    recursive: true,
-    filter: (src) => !/\.(test|spec)\.[jt]sx?$/.test(src),
-  });
-  copyAppShell(join(root, "apps/templated-no-topbar"));
-  unlinkSync(join(root, "apps/templated-no-topbar/src/_components/AppShell/_components/Topbar/index.tsx"));
-  copyAppShell(join(root, "apps/templated-unused"), false);
+  reactAppShell(join(root, "apps/templated-react"));
+  copyEffectAppShell(join(root, "apps/templated-effect"));
+  copyEffectAppShell(join(root, "apps/templated-no-topbar"));
+  unlinkSync(join(root, "apps/templated-no-topbar/src/_components/AppShell/_components/Topbar/index.ts"));
+  // The entry mounts nothing, so no reachable file imports the copy.
+  copyEffectAppShell(join(root, "apps/templated-unused"));
+  write(join(root, "apps/templated-unused/src/main.ts"), 'document.body.textContent = "no shell";\n');
 
   // A stale local copy of tokens.css in a workspace app; a nested link to a second checkout;
   // an app linked to that checkout.

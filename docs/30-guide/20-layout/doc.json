@@ -13,7 +13,6 @@
         "src-lead",
         "src-1",
         "src-2",
-        "src-2-legacy",
         "src-3",
         "src-4",
         "hero",
@@ -167,7 +166,7 @@
           }
         },
         {
-          "insert": ". A demo, an Effect UI reference, a legacy React reference and two guide pages go with it."
+          "insert": ". A demo, the Effect UI reference and two guide pages go with it."
         }
       ],
       "children": []
@@ -210,27 +209,6 @@
         },
         {
           "insert": " is the Effect UI reference. New apps start from it."
-        }
-      ],
-      "children": []
-    },
-    "src-2-legacy": {
-      "id": "src-2-legacy",
-      "type": "list-item",
-      "props": {},
-      "text": [
-        {
-          "insert": "templates/react-app-shell/",
-          "attributes": {
-            "code": true,
-            "reference": {
-              "kind": "source",
-              "path": "templates/react-app-shell"
-            }
-          }
-        },
-        {
-          "insert": " is the legacy React reference."
         }
       ],
       "children": []
@@ -455,7 +433,7 @@
           }
         },
         {
-          "insert": " nav group, the footer and the inspector. Copy it for an app that does not use React."
+          "insert": " nav group, the footer and the inspector. Copy it for an app that does not use Effect UI."
         }
       ],
       "children": []
@@ -4186,7 +4164,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Its migration copies the template's "
+          "insert": "Its migration copies the Effect UI template's "
         },
         {
           "insert": "AppShell",
@@ -4195,19 +4173,10 @@
           }
         },
         {
-          "insert": " and renders it through a client "
+          "insert": " and mounts it with "
         },
         {
-          "insert": "app/_components/RouterShell/",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " from "
-        },
-        {
-          "insert": "app/layout.tsx",
+          "insert": "BrowserHost",
           "attributes": {
             "code": true
           }
@@ -4220,12 +4189,12 @@
           "attributes": {
             "reference": {
               "kind": "source",
-              "path": "templates/react-app-shell/README.md"
+              "path": "templates/effect-app-shell/README.md"
             }
           }
         },
         {
-          "insert": " shows how."
+          "insert": " shows the mount."
         }
       ],
       "children": []
@@ -4453,16 +4422,7 @@
           }
         },
         {
-          "insert": ", or the markup in Anatomy for an app that does not use Effect UI. "
-        },
-        {
-          "insert": "templates/react-app-shell/",
-          "attributes": {
-            "code": true
-          }
-        },
-        {
-          "insert": " is legacy, React."
+          "insert": ", or the markup in Anatomy for an app that does not use Effect UI."
         }
       ],
       "children": []

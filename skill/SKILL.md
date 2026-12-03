@@ -19,8 +19,8 @@ metadata:
 
 ## Build a New App or Screen
 
-1. Use the app shell in the docs page `docs/30-guide/20-layout`: a collapsible left sidebar (`⌘\` toggles it and the state persists), a topbar with the page title and actions, content in lanes, and an optional inspector. Start from `templates/effect-app-shell/` (Effect UI), or from the markup in `docs/30-guide/20-layout`. `templates/react-app-shell/` is legacy, React.
-2. Organize code by vertical slice, as the docs page `docs/30-guide/30-code-structure` describes. Every component is a folder, `_components/<Name>/index.tsx`. Its parts go in its own `_components/`. Keep breaking components down. Move shared code up to the nearest common ancestor.
+1. Use the app shell in the docs page `docs/30-guide/20-layout`: a collapsible left sidebar (`⌘\` toggles it and the state persists), a topbar with the page title and actions, content in lanes, and an optional inspector. Start from `templates/effect-app-shell/` (Effect UI), or from the markup in `docs/30-guide/20-layout`.
+2. Organize code by vertical slice, as the docs page `docs/30-guide/30-code-structure` describes. Every component is a folder, `_components/<Name>/index.ts`. Its parts go in its own `_components/`. Keep breaking components down. Move shared code up to the nearest common ancestor.
 
 ## Change the Look
 

@@ -329,11 +329,16 @@ describe("shell", () => {
     expect(messages(check("unconnected", "shell").violations)).toEqual([expect.stringContaining("renders no .ds-shell markup")]);
   });
 
-  test("a copy of the AppShell template passes; without Topbar/index.tsx it names the missing file", () => {
-    expect(check("templated", "shell")).toMatchObject({ status: "pass", violations: [] });
+  test("an Effect UI AppShell copy without Topbar/index.ts names the missing file", () => {
     expect(check("templated-no-topbar", "shell").violations).toContainEqual(
-      at("apps/templated-no-topbar/src/_components/AppShell", 0, "AppShell copy is missing _components/Topbar/index.tsx"),
+      at("apps/templated-no-topbar/src/_components/AppShell", 0, "AppShell copy is missing _components/Topbar/index.ts"),
     );
+  });
+
+  test("a React AppShell folder without the full .ds-shell markup is not an Effect UI copy", () => {
+    expect(check("templated-react", "shell").violations).toEqual([
+      at("apps/templated-react/src/_components/AppShell/index.tsx", 0, "AppShell copy is not an Effect UI copy of templates/effect-app-shell/src/_components/AppShell"),
+    ]);
   });
 
   test("an app copied from the Effect UI template renders a conforming shell", () => {
@@ -344,7 +349,7 @@ describe("shell", () => {
   // but it renders the complete .ds-shell markup.
   test("a template copy that no app file imports fails", () => {
     expect(check("templated-unused", "shell").violations).toEqual([
-      at("apps/templated-unused/src/_components/AppShell", 0, "AppShell copy is not imported by any file reachable from the entry (apps/templated-unused/src/main.tsx)"),
+      at("apps/templated-unused/src/_components/AppShell", 0, "AppShell copy is not imported by any file reachable from the entry (apps/templated-unused/src/main.ts)"),
     ]);
   });
 

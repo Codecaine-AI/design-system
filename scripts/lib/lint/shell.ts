@@ -7,10 +7,11 @@
  * mount or mountEffect.
  *
  * Either of these passes (a hand-written AppShell folder passes through the markup):
- * - an `AppShell` copied from the Effect UI or React template: a `_components/AppShell/`
- *   folder in the scan dirs holds every non-test file of the template (by path, not
- *   by bytes; apps may add files), still renders every ds-* class the template
- *   renders, and the entry reaches its index;
+ * - an `AppShell` copied from the Effect UI template (templates/effect-app-shell): a
+ *   `_components/AppShell/` folder in the scan dirs keeps the template's index.ts with
+ *   Effect UI views, holds every non-test file of the template (by path, not by bytes;
+ *   apps may add files), and a reachable BrowserHost mount renders every ds-* class the
+ *   template renders. A folder whose index is not an Effect UI index.ts is not a copy;
  * - `.ds-shell` markup: a reachable file renders ds-shell, and ds-sidebar,
  *   ds-sidebar-toggle, ds-workspace, ds-topbar and ds-main are rendered in its component
  *   subtree (the file and the modules it imports; for a script an HTML page loads, the
@@ -38,7 +39,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { lexJs } from "../../scan-literals";
 import { dsClassesIn } from "./design-system";
 import { effectMounts, effectViews } from "./effect-shell";
@@ -231,21 +232,22 @@ function checkCopy(
   sources: ReturnType<typeof renderedSources>, renderOf: (f: string) => RenderInfo,
 ): Finding[] {
   const index = INDEX_FILES.map((f) => realpathOrNull(join(dir, f))).find((p) => p !== null);
-  const effect = index?.endsWith("/index.ts") && effectViews(readText(index) ?? "").length > 0;
-  const template = effect ? ctx.ds.templates.effect : ctx.ds.templates.react;
-  const violations: Finding[] = [];
+  const template = ctx.ds.appShell;
   const dirRel = ctx.rel(dir);
+  // The only AppShell template is the Effect UI one: a copy keeps its index.ts and Effect UI views.
+  if (index && !(index.endsWith("/index.ts") && effectViews(readText(index) ?? "").length > 0)) {
+    return [{ file: `${dirRel}/${basename(index)}`, line: 0, message: `AppShell copy is not an Effect UI copy of ${template.path}; copy that folder, whose index.ts defines Effect UI views` }];
+  }
+  const violations: Finding[] = [];
   for (const f of template.files) {
     if (!existsSync(join(dir, f))) violations.push({ file: dirRel, line: 0, message: `AppShell copy is missing ${f} from ${template.path}` });
   }
   if (!index || !ctx.modules().reachable.has(index)) {
-    violations.push({ file: dirRel, line: 0, message: `AppShell copy is not imported by any file reachable from the entry (${entryRel}); render it from App.tsx or a RouterShell` });
+    violations.push({ file: dirRel, line: 0, message: `AppShell copy is not imported by any file reachable from the entry (${entryRel}); mount it with BrowserHost from the entry module` });
     return violations;
   }
 
-  const candidates = effect
-    ? sources.effects.filter((mount) => mount.has(index))
-    : [sources.legacy];
+  const candidates = sources.effects.filter((mount) => mount.has(index));
   if (!candidates.length) {
     return [...violations, renderViolation(ctx, index, renderOf(index), "No reachable BrowserHost mount references a view of this shell.")];
   }
@@ -258,11 +260,6 @@ function checkCopy(
   }).sort((a, b) => a.length - b.length)[0]!;
   for (const c of missing) {
     violations.push({ file: `${dirRel}/${template.index}`, line: 0, message: `AppShell copy no longer renders .${c} (the template does)` });
-  }
-  if (!effect && (ctx.app.run?.mode === "none" || sources.hasEffectMount)) {
-    const info = renderOf(index);
-    const why = sources.hasEffectMount ? "The legacy shell must be rendered from the entry." : undefined;
-    if (!info.rendered) violations.push(renderViolation(ctx, index, info, why));
   }
   return violations;
 }
@@ -350,7 +347,7 @@ export function checkShell(ctx: AppContext): CheckOutput {
   const where = app.scan?.paths?.[0] ?? app.root;
   const how = graph.roots.length ? `in a file reachable from ${entryRel}` : `(no module entry found from ${entryRel})`;
   return {
-    violations: [{ file: where, line: 0, message: `renders no .ds-shell markup ${how} and has no AppShell copied from templates/react-app-shell` }],
+    violations: [{ file: where, line: 0, message: `renders no .ds-shell markup ${how} and has no AppShell copied from templates/effect-app-shell` }],
     warnings: [],
   };
 }
