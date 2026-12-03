@@ -149,7 +149,9 @@ export function lintApps(opts: LintOptions): LintReport {
   clearModuleCaches();
   clearPresetThemeKeyCache();
   const ids = opts.apps.length ? opts.apps : opts.registry.apps.map((a) => a.id);
-  const apps = ids.map((id) => lintApp(Effect.runSync(registryApp(opts.registry, id)), opts));
+  const apps = Effect.runSync(
+    Effect.forEach(ids, (id) => Effect.map(registryApp(opts.registry, id), (app) => lintApp(app, opts))),
+  );
   return {
     root: opts.root,
     pass: opts.pass,
