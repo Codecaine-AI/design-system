@@ -268,6 +268,19 @@
           "insert": "The reference implementation is "
         },
         {
+          "insert": "templates/effect-app-shell/",
+          "attributes": {
+            "code": true,
+            "reference": {
+              "kind": "source",
+              "path": "templates/effect-app-shell/"
+            }
+          }
+        },
+        {
+          "insert": ", built with Effect UI. "
+        },
+        {
           "insert": "templates/react-app-shell/",
           "attributes": {
             "code": true,
@@ -278,7 +291,7 @@
           }
         },
         {
-          "insert": ". "
+          "insert": " is the legacy React reference. "
         },
         {
           "insert": "Layout",
@@ -337,63 +350,68 @@
       "props": {
         "entries": [
           {
-            "path": "templates/react-app-shell/src/App.tsx",
-            "note": "Entry file. Imports AppShell and Icon through their indexes."
+            "path": "templates/effect-app-shell/src/main.ts",
+            "note": "Entry file. Loads the fonts, tokens and layout CSS, then mounts App."
           },
           {
-            "path": "templates/react-app-shell/src/shared/_components/Icon/index.tsx"
+            "path": "templates/effect-app-shell/src/App.ts",
+            "note": "App component. Imports AppShell through its index."
           },
           {
-            "path": "templates/react-app-shell/src/_components/AppShell/index.tsx",
-            "note": "AppShell. Re-exports the nav types and resolveNav."
+            "path": "templates/effect-app-shell/src/shared/_components/Icon/index.ts"
           },
           {
-            "path": "templates/react-app-shell/src/_components/AppShell/index.test.tsx"
+            "path": "templates/effect-app-shell/src/_components/AppShell/index.ts",
+            "note": "AppShell and AppShellMessage. Re-exports the nav types, resolveNav and readShellPreferences."
           },
           {
-            "path": "templates/react-app-shell/src/_components/AppShell/useSidebarCollapsed.ts"
+            "path": "templates/effect-app-shell/src/_components/AppShell/index.test.ts"
           },
           {
-            "path": "templates/react-app-shell/src/_components/AppShell/constants.ts",
-            "note": "NARROW_VIEWPORT_QUERY"
+            "path": "templates/effect-app-shell/src/_components/AppShell/browser.ts",
+            "note": "StoreSidebarChoice, readShellPreferences, shellKeys"
           },
           {
-            "path": "templates/react-app-shell/src/_components/AppShell/utils.ts",
-            "note": "Shortcut helpers that the hook uses"
+            "path": "templates/effect-app-shell/src/_components/AppShell/constants.ts",
+            "note": "NARROW_VIEWPORT_QUERY, INSPECTOR_ID"
           },
           {
-            "path": "templates/react-app-shell/src/_components/AppShell/utils.test.ts"
+            "path": "templates/effect-app-shell/src/_components/AppShell/utils.ts",
+            "note": "isToggleShortcut, shortcutLabel, initialCollapsed"
           },
           {
-            "path": "templates/react-app-shell/src/_components/AppShell/_components/Sidebar/index.tsx",
+            "path": "templates/effect-app-shell/src/_components/AppShell/utils.test.ts"
+          },
+          {
+            "path": "templates/effect-app-shell/src/_components/AppShell/_components/Sidebar/index.ts",
             "note": "Sidebar. Re-exports its types and resolveNav."
           },
           {
-            "path": "templates/react-app-shell/src/_components/AppShell/_components/Sidebar/types.ts",
-            "note": "NavSection, NavItemConfig, ShellLinkProps"
+            "path": "templates/effect-app-shell/src/_components/AppShell/_components/Sidebar/types.ts",
+            "note": "NavSection, NavItemConfig"
           },
           {
-            "path": "templates/react-app-shell/src/_components/AppShell/_components/Sidebar/utils.ts",
+            "path": "templates/effect-app-shell/src/_components/AppShell/_components/Sidebar/utils.ts",
             "note": "resolveNav"
           },
           {
-            "path": "templates/react-app-shell/src/_components/AppShell/_components/Sidebar/utils.test.ts"
+            "path": "templates/effect-app-shell/src/_components/AppShell/_components/Sidebar/utils.test.ts"
           },
           {
-            "path": "templates/react-app-shell/src/_components/AppShell/_components/Sidebar/_components/SidebarToggle/index.tsx",
+            "path": "templates/effect-app-shell/src/_components/AppShell/_components/Sidebar/_components/SidebarToggle/index.ts",
             "note": "Gets the shortcut label as a prop"
           },
           {
-            "path": "templates/react-app-shell/src/_components/AppShell/_components/Sidebar/_components/NavItem/index.tsx"
+            "path": "templates/effect-app-shell/src/_components/AppShell/_components/Sidebar/_components/NavItem/index.ts"
           },
           {
-            "path": "templates/react-app-shell/src/_components/AppShell/_components/Sidebar/_components/SubNav/index.tsx"
+            "path": "templates/effect-app-shell/src/_components/AppShell/_components/Sidebar/_components/SubNav/index.ts"
           },
           {
-            "path": "templates/react-app-shell/src/_components/AppShell/_components/Topbar/index.tsx"
+            "path": "templates/effect-app-shell/src/_components/AppShell/_components/Topbar/index.ts"
           },
           {
-            "path": "templates/react-app-shell/src/_components/AppShell/_components/Inspector/index.tsx"
+            "path": "templates/effect-app-shell/src/_components/AppShell/_components/Inspector/index.ts"
           }
         ]
       },
@@ -464,7 +482,7 @@
       },
       "text": [
         {
-          "insert": "AppShell/index.tsx",
+          "insert": "AppShell/index.ts",
           "attributes": {
             "code": true
           }
@@ -473,7 +491,7 @@
           "insert": " re-exports the nav model, so "
         },
         {
-          "insert": "App.tsx",
+          "insert": "App.ts",
           "attributes": {
             "code": true
           }
