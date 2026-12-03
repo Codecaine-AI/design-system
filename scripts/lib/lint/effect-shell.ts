@@ -133,14 +133,13 @@ function member(syntax: Syntax, start: number, receiver: string, method: string)
   return syntax.unshadowed(receiver.split(".")[0]!, start) ? pattern.exec(syntax.code) : null;
 }
 
-const TAGS = "a|aside|button|div|h[1-6]|header|hr|main|nav|p|path|section|span|svg";
 const BUILDER_METHODS = /^(attrs?|children|class|id|key|on|onMount)$/;
 const BUILDER_CALL = /^\s*\.\s*([\w$]+)\s*(?:<[^<>\n]*(?:<[^<>\n]*>[^<>\n]*)*>\s*)?\(/;
 
 /** Only element chains rooted in the view's builder binding contribute classes. */
 function viewClasses(syntax: Syntax, parameter: string, usesParameter: (at: number) => boolean, fluent: boolean): Range[] {
   const classes: Range[] = [];
-  const builders = new RegExp(`(?<![\\w$.])${escape(parameter)}\\s*\\.\\s*(?:${TAGS})(?![\\w$])`, "g");
+  const builders = new RegExp(`(?<![\\w$.])${escape(parameter)}\\s*\\.\\s*${ID}(?![\\w$])`, "g");
   for (const base of syntax.code.matchAll(builders)) {
     if (!usesParameter(base.index)) continue;
     let at = syntax.skip(base.index + base[0].length);
@@ -322,7 +321,7 @@ function mountCalls(syntax: Syntax, hosts: string[]): string[] {
   const refs: string[] = [];
   for (const match of syntax.code.matchAll(/(?<![\w$.])[\w$]+/g)) {
     for (const host of hosts) {
-      const call = member(syntax, match.index, host, "mount");
+      const call = member(syntax, match.index, host, "mount(?:Effect)?");
       if (!call) continue;
       const open = match.index + call[0].length - 1;
       const argument = syntax.code.slice(open + 1).match(new RegExp(`^\\s*(${REF})\\s*(?=[,)])`));
@@ -336,7 +335,7 @@ function mountCalls(syntax: Syntax, hosts: string[]): string[] {
 
 type MountViews = Map<string, Set<EffectView>>;
 
-/** Follow static view references from each reachable BrowserHost.mount call. */
+/** Follow static view references from each reachable BrowserHost mount call. */
 export function effectMounts(graph: ModuleGraph): MountViews[] {
   const modules = new Map<string, EffectModule>();
   const sources = new Map<string, { syntax: Syntax; bindings: ReturnType<typeof importBindings> }>();

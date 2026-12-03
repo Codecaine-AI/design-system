@@ -3,7 +3,8 @@
  *
  * Shell evidence comes from reachable scan-dir files. Legacy markup uses the
  * class contexts in class-context.ts. Effect UI uses the builder classes in
- * views referenced by a reachable, value-imported BrowserHost mount.
+ * views referenced by a reachable call to a value-imported BrowserHost's
+ * mount or mountEffect.
  *
  * Either of these passes (a hand-written AppShell folder passes through the markup):
  * - an `AppShell` copied from the Effect UI or React template: a `_components/AppShell/`

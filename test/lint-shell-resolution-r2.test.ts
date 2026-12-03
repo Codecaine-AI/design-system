@@ -226,6 +226,8 @@ describe("shell: composition and rendering (N11)", () => {
 
   test.each([
     { variant: "direct", status: "pass" },
+    { variant: "mount-effect", status: "pass" },
+    { variant: "article-root", status: "pass" },
     { variant: "renamed", status: "pass" },
     { variant: "stored-shell", status: "pass" },
     { variant: "two-barrels", status: "pass" },
@@ -247,14 +249,16 @@ describe("shell: composition and rendering (N11)", () => {
       host,
       'import { Effect, Layer } from "effect";',
       wrapper ? 'import { App } from "./App";' : 'import { AppShell as App } from "./AppShell";',
-      'Layer.launch(Host.mount(App, {}, document.body)).pipe(Effect.runFork);',
+      variant === "mount-effect"
+        ? 'Effect.scoped(Effect.andThen(Host.mountEffect(App, {}, document.body), Effect.never)).pipe(Effect.runFork);'
+        : 'Layer.launch(Host.mount(App, {}, document.body)).pipe(Effect.runFork);',
     ].join("\n"));
     write(join(src, "AppShell.ts"), [
       'import { Html } from "@effect/ui/html";',
       reactPreview ? 'import "./Preview";' : '',
       'const Definition = Html.component({ name: "Shell" });',
       'export const AppShell = Definition.make({',
-      '  view: (h) => h.div(',
+      variant === "article-root" ? '  view: (h) => h.article(' : '  view: (h) => h.div(',
       reactPreview
         ? '    h.aside(h.button("Toggle")).class("ds-sidebar"),'
         : '    h.aside(h.button("Toggle").class("ds-sidebar-toggle")).class("ds-sidebar"),',
@@ -383,6 +387,21 @@ describe("resolution: every shipped file the app loads (N14, N1)", () => {
 
   test("a copied app passes when every copied file and font matches the build", () => {
     expect(copied("r2r-copied-ok")).toMatchObject({ status: "pass", violations: [] });
+  });
+
+  test("a React app resolves a copy of main's layout.css", () => {
+    const id = "r2r-react-copied-layout";
+    const root = `apps/${id}`;
+    const app = join(ws.root, root);
+    cpSync(join(ws.root, "apps/templated"), app, { recursive: true });
+    // Preserve the published stylesheet bytes from 0f6fe2e independently of the build under test.
+    const layout = Bun.gunzipSync(readFileSync(join(PKG, "test/fixtures/lint/layout-0f6fe2e.css.gz")));
+    copiedApp(id, { "tokens.css": build("dist/css/tokens.css"), "layout.css": Buffer.from(layout) });
+    const entryStylesheet = `${root}/src/main.tsx`;
+    const main = join(ws.root, entryStylesheet);
+    write(main, 'import "./index.css";\n' + readFileSync(main, "utf8"));
+    const entry = appEntry({ id, root, entryStylesheet, consume: { via: "copy", detail: "ds/*.css" } });
+    expect(checkEntry(ws, ds, entry, "resolution")).toMatchObject({ status: "pass", violations: [] });
   });
 
   test("a stale copied layout.css is a violation", () => {
