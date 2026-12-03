@@ -227,12 +227,21 @@ describe("shell: composition and rendering (N11)", () => {
     { variant: "run-effect", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "pass" },
     { variant: "imported-react-toggle", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "fail" },
     { variant: "unmounted-react-shell", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "fail" },
+    { variant: "conditional-devtools", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "pass" },
+    { variant: "returned-start", parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "pass" },
+    ...[
+      "dev-only", "else-only", "ternary", "and", "or", "nullish", "switch", "try", "catch", "loop",
+      "event", "timer", "then", "conditional-start", "conditional-body", "conditional-effect", "conditional-launch", "early-return",
+    ].map((variant) => ({ variant, parameter: "h", mounted: "AppShell", launch: true, detached: false, status: "fail" })),
   ])("Effect shell rendering through BrowserHost: $variant", ({ variant, parameter, mounted, launch, detached, status }) => {
     const root = `apps/r2h-effect-${variant}`;
     const src = join(ws.root, root, "src");
     const mount = `Host.mount(${mounted}, {}, document.body)`;
     const reactPreview = variant === "imported-react-toggle" || variant === "unmounted-react-shell";
     const launched = `const app = ${mount}.pipe(Layer.provide(Layer.empty));\nLayer.launch(app).pipe(Effect.runFork);`;
+    const run = `Effect.runFork(Layer.launch(${mount}))`;
+    const dev = "import.meta.env.DEV";
+    const program = `const program = Effect.gen(function* () { yield* Layer.launch(${mount}); });`;
     const entry = {
       "uncalled-start": `function start() { ${launched} }`,
       "called-start": `function start() { ${launched} }\nstart();`,
@@ -242,6 +251,30 @@ describe("shell: composition and rendering (N11)", () => {
       "run-effect": `const program = Effect.gen(function* () { yield* Layer.launch(${mount}); });\nEffect.runFork(program);`,
       "provided-mount": `const app = ${mount};\nLayer.launch(Layer.empty.pipe(Layer.provide(app))).pipe(Effect.runFork);`,
       "assigned-mount": `const app = ${mount};`,
+      "dev-only": `if (${dev})\n  ${run};\nelse renderFallback();`,
+      "else-only": `if (${dev}) renderFallback(); else { ${run}; }`,
+      ternary: `${dev} ? renderFallback() : (${run});`,
+      and: `${dev} &&\n  ${run};`,
+      or: `${dev} || ${run};`,
+      nullish: `${dev} ?? ${run};`,
+      switch: `switch (${dev}) { case true: ${run}; break; }`,
+      try: `try { ${run}; } catch { renderFallback(); }`,
+      catch: `try { renderFallback(); } catch (error) { ${run}; }`,
+      loop: `while (${dev}) { ${run}; break; }`,
+      event: `document.addEventListener("DOMContentLoaded", () => { ${run}; });`,
+      timer: `setTimeout(() => ${run}, 0);`,
+      then: `Promise.resolve().then(() => ${run});`,
+      "conditional-start": `function start() { ${launched} }\nif (${dev}) start();`,
+      "conditional-body": `function start() { if (${dev}) { ${launched} } }\nstart();`,
+      "conditional-effect": `${program}\nif (${dev}) Effect.runFork(program);`,
+      "conditional-launch": `const app = ${mount};\nif (${dev}) Layer.launch(app).pipe(Effect.runFork);`,
+      "early-return": `function start() { if (${dev}) return; ${launched} }\nstart();`,
+      "returned-start": `function start() { return ${mount}; }\nEffect.runFork(Layer.launch(start()));`,
+      "conditional-devtools": [
+        `const devtools = ${dev} ? (await import("@effect/ui-devtools")).DevTools.layer({}) : Layer.empty;`,
+        `const app = ${mount}.pipe(Layer.provide(devtools));`,
+        "Layer.launch(app).pipe(Effect.runFork);",
+      ].join("\n"),
     }[variant] ?? (launch ? launched : mount);
     const hostFile = variant === "called-import" ? "start.ts" : "main.ts";
     write(join(src, hostFile), [

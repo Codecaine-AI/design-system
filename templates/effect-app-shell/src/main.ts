@@ -12,8 +12,7 @@ const devtools = import.meta.env.DEV
   })
   : Layer.empty;
 
-const root = document.getElementById('root');
-if (root !== null) {
-  const app = BrowserHost.mount(App, readAppProps(), root).pipe(Layer.provide(devtools));
-  Layer.launch(app).pipe(Effect.runFork);
-}
+// index.html provides the mount element.
+const root = document.getElementById('root')!;
+const app = BrowserHost.mount(App, readAppProps(), root).pipe(Layer.provide(devtools));
+Layer.launch(app).pipe(Effect.runFork);

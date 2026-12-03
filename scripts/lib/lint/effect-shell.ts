@@ -16,6 +16,7 @@ class Syntax {
   readonly outer: Int32Array;
   readonly functionBodies = new Map<number, { start: number; end: number; name: string | undefined; generator: boolean }>();
   private readonly shadows: Array<{ names: Set<string>; range: Range }> = [];
+  private controls: Range[] | undefined;
 
   constructor(readonly source: string) {
     this.outer = new Int32Array(source.length);
@@ -103,18 +104,81 @@ class Syntax {
     return start;
   }
 
+  private continuesLine(line: number, start: number): boolean {
+    const before = this.code.slice(start, line).trimEnd().at(-1) ?? "";
+    const after = this.code[this.skip(line + 1)] ?? "";
+    return /[?:+&|.=]/.test(before) || /[?:+&|.]/.test(after);
+  }
+
   end(start: number): number {
     for (let i = start; i < this.code.length; i++) {
       const char = this.code[i]!;
       if (",;)}]".includes(char)) return i;
-      if (char === "\n") {
-        const before = this.code.slice(start, i).trimEnd().at(-1) ?? "";
-        const after = this.code[this.skip(i + 1)] ?? "";
-        if (!/[?:+&|.=]/.test(before) && !/[?:+&|.]/.test(after)) return i;
-      }
+      if (char === "\n" && !this.continuesLine(i, start)) return i;
       if ("({[".includes(char)) i = this.pairs.get(i) ?? i;
     }
     return this.code.length;
+  }
+
+  /** Ranges controlled by a statement, including bodies without braces. */
+  private controlRanges(): Range[] {
+    const ranges: Range[] = [];
+    const keyword = /(?<![\w$.])(?:if|else|switch|try|catch|finally|for|while|do|with)\b/g;
+    for (const match of this.code.matchAll(keyword)) {
+      const word = match[0];
+      let body = this.skip(match.index + word.length);
+      if (word === "for" && this.code.startsWith("await", body)) body = this.skip(body + "await".length);
+      if (/^(if|switch|for|while|with)$/.test(word) || (word === "catch" && this.code[body] === "(")) {
+        const test = this.code[body] === "(" ? this.pairs.get(body) : undefined;
+        if (test === undefined) continue;
+        body = this.skip(test + 1);
+      } else if (word !== "else" && word !== "do" && this.code[body] !== "{") continue;
+      if (/[:;,]/.test(this.code[body] ?? "")) continue;
+      const end = this.code[body] === "{" ? this.pairs.get(body) : this.end(body);
+      if (end !== undefined) ranges.push([match.index, end]);
+    }
+    return ranges;
+  }
+
+  private conditionalExpression(at: number, floor: number): boolean {
+    // Scan sibling tokens and then repeat in each enclosing expression. A
+    // conditional value inside a sibling argument cannot guard this site.
+    let start = at;
+    for (let i = at - 1; i >= floor; i--) {
+      const char = this.code[i]!;
+      if (",;".includes(char) || (char === "\n" && !this.continuesLine(i, floor))) break;
+      if (")}]".includes(char)) i = this.pairs.get(i) ?? i;
+      start = i;
+    }
+    const end = this.end(start);
+    for (let i = start; i < end; i++) {
+      const char = this.code[i]!;
+      if ("({[".includes(char)) i = this.pairs.get(i) ?? i;
+      else if (char === "?" || this.code.startsWith("&&", i) || this.code.startsWith("||", i)) return true;
+    }
+    return false;
+  }
+
+  unconditionalAt(at: number): boolean {
+    this.controls ??= this.controlRanges();
+    if (this.controls.some(([start, end]) => start <= at && at < end)) return false;
+    for (const [body, fn] of this.functionBodies) if (fn.start <= at && at < body) return false;
+
+    const owner = this.functionAt(at);
+    const floor = owner === undefined ? 0 : owner + (this.code[owner] === "{" ? 1 : 0);
+    for (const exit of this.code.slice(floor, at).matchAll(/(?<![\w$.])(?:return|throw)(?=\s|[;}(])/g)) {
+      const offset = floor + exit.index;
+      if (this.functionAt(offset) !== owner) continue;
+      const after = offset + exit[0].length;
+      const value = this.skip(after);
+      const earlier = this.code.slice(after, value).includes("\n") || this.end(value) <= at;
+      if (earlier) return false;
+    }
+    for (let child = at; child >= floor; child = this.outer[child]!) {
+      const parent = this.outer[child]!;
+      if (this.conditionalExpression(child, Math.max(floor, parent + 1))) return false;
+    }
+    return true;
   }
 
   unshadowed(name: string, at: number, boundAfter = -1): boolean {
@@ -466,6 +530,7 @@ function moduleExecution(
 
   const checking = new Set<number>();
   function executes(at: number): boolean {
+    if (!syntax.unconditionalAt(at)) return false;
     const body = syntax.functionAt(at);
     if (body === undefined) return true;
     if (checking.has(body)) return false;
@@ -477,6 +542,7 @@ function moduleExecution(
   }
 
   function used(start: number, end: number): boolean {
+    if (!syntax.unconditionalAt(start)) return false;
     const key = `${start}:${end}`;
     if (seen.has(key)) return false;
     seen.add(key);
