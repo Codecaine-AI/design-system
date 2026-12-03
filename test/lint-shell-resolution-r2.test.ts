@@ -126,6 +126,186 @@ describe("shell: composition and rendering (N11)", () => {
   const forms = (entry: string, extra: Partial<AppEntry> = {}) =>
     checkEntry(ws, ds, appEntry({ id: `forms-${entry}`, root: FORMS, entryStylesheet: `${FORMS}/src/${entry}.tsx`, ...extra }), "shell");
 
+  test.each([
+    { fixture: "templated", ext: "tsx", classes: '"ds-shell-icon-button ds-sidebar-toggle"', replacement: '"ds-shell-icon-button"' },
+    { fixture: "templated-effect", ext: "ts", classes: "ds-shell-icon-button ds-sidebar-toggle", replacement: "ds-shell-icon-button" },
+  ])("a logging call cannot replace the sidebar toggle class in $fixture", ({ fixture, ext, classes, replacement }) => {
+    const root = `apps/${fixture}-logged-toggle`;
+    cpSync(join(ws.root, "apps", fixture), join(ws.root, root), { recursive: true });
+    const toggle = join(ws.root, root, `src/_components/AppShell/_components/Sidebar/_components/SidebarToggle/index.${ext}`);
+    const source = readFileSync(toggle, "utf8").replace(classes, replacement);
+    write(toggle, source + '\nconst logger = { class: (name: string) => console.log(name) };\nlogger.class("ds-sidebar-toggle");\n');
+    const result = checkEntry(ws, ds, appEntry({ id: `${fixture}-logged-toggle`, root, entryStylesheet: `${root}/src/main.${ext}` }), "shell");
+    expect(result.status).toBe("fail");
+    expect(result.violations).toContainEqual(at(
+      `${root}/src/_components/AppShell/index.${ext}`, 0, "no longer renders .ds-sidebar-toggle",
+    ));
+  });
+
+  test("a local BrowserHost.mount that logs an imported shell does not render it", () => {
+    const root = "apps/r2h-logged-mount";
+    cpSync(join(ws.root, "apps/templated"), join(ws.root, root), { recursive: true });
+    write(join(ws.root, root, "src/main.tsx"), [
+      'import { AppShell } from "./_components/AppShell";',
+      'const BrowserHost = { mount: (component: unknown, _props: object) => console.log(component) };',
+      'BrowserHost.mount(AppShell, {});',
+      'export function App() { return null; }',
+    ].join("\n"));
+    const result = checkEntry(ws, ds, appEntry({ id: "r2h-logged-mount", root }), "shell");
+    expect(result.status).toBe("fail");
+    expect(result.violations).toContainEqual(at(`${root}/src/main.tsx`, 1, "imports AppShell"));
+  });
+
+  test.each([
+    {
+      variant: "type-only-logger",
+      source: [
+        'import type { Html } from "@effect/ui/html";',
+        'const h = { div: () => ({ class: (name: string) => console.log(name) }) };',
+        'h.div().class("ds-sidebar-toggle");',
+      ],
+    },
+    {
+      variant: "shadowed-view-builder",
+      source: [
+        'import { Html } from "@effect/ui/html";',
+        'const logger = () => ({ div: () => ({ class: (name: string) => console.log(name) }) });',
+        'export const Report = Html.component({ name: "Report" }).make({',
+        '  view: (h) => h.div([logger()].map((h = logger()) => h.div().class("ds-sidebar-toggle"))),',
+        '});',
+      ],
+    },
+  ])("a logger cannot replace the React sidebar toggle: $variant", ({ variant, source }) => {
+    const root = `apps/r2h-${variant}`;
+    cpSync(join(ws.root, "apps/templated"), join(ws.root, root), { recursive: true });
+    const toggle = join(ws.root, root, "src/_components/AppShell/_components/Sidebar/_components/SidebarToggle/index.tsx");
+    const markup = readFileSync(toggle, "utf8").replace('"ds-shell-icon-button ds-sidebar-toggle"', '"ds-shell-icon-button"');
+    write(toggle, [markup, ...source].join("\n"));
+    const result = checkEntry(ws, ds, appEntry({ id: `r2h-${variant}`, root }), "shell");
+    expect(result.status).toBe("fail");
+    expect(result.violations).toContainEqual(at(
+      `${root}/src/_components/AppShell/index.tsx`, 0, "no longer renders .ds-sidebar-toggle",
+    ));
+  });
+
+  test.each(["unreferenced", "imported"])("an %s Effect preview cannot supply a React sidebar toggle", (previewMode) => {
+    const root = `apps/r2h-react-with-${previewMode}-effect-preview`;
+    cpSync(join(ws.root, "apps/templated"), join(ws.root, root), { recursive: true });
+    const src = join(ws.root, root, "src");
+    const toggle = join(src, "_components/AppShell/_components/Sidebar/_components/SidebarToggle/index.tsx");
+    write(toggle, readFileSync(toggle, "utf8").replace('"ds-shell-icon-button ds-sidebar-toggle"', '"ds-shell-icon-button"'));
+    write(join(src, "_components/AppShell/Preview.ts"), [
+      'import { Html } from "@effect/ui/html";',
+      'export const Preview = Html.component({ name: "Preview" }).make({',
+      previewMode === "imported"
+        ? '  view: (html) => html.button.attrs({ class: "ds-sidebar-toggle" }).children("Preview"),'
+        : '  view: (html) => html.button.class("ds-sidebar-toggle").children("Preview"),',
+      '});',
+    ].join("\n"));
+    if (previewMode === "imported") {
+      const index = join(src, "_components/AppShell/index.tsx");
+      write(index, 'import "./Preview";\n' + readFileSync(index, "utf8"));
+    }
+    const result = checkEntry(ws, ds, appEntry({ id: `r2h-react-${previewMode}-preview`, root }), "shell");
+    expect(result.status).toBe("fail");
+    expect(result.violations).toContainEqual(at(
+      `${root}/src/_components/AppShell/index.tsx`, 0, "no longer renders .ds-sidebar-toggle",
+    ));
+  });
+
+  test("the Effect template README mounts its shell behind a null guard", () => {
+    const root = "apps/r2h-effect-readme";
+    cpSync(join(ws.root, "apps/templated-effect"), join(ws.root, root), { recursive: true });
+    const readme = readFileSync(join(PKG, "templates/effect-app-shell/README.md"), "utf8");
+    const entry = readme.match(/```ts\n([\s\S]*?)\n```/)?.[1];
+    if (!entry) throw new Error("Missing TypeScript mount example in the Effect template README");
+    write(join(ws.root, root, "src/main.ts"), entry);
+    const result = checkEntry(ws, ds, appEntry({ id: "r2h-effect-readme", root, entryStylesheet: `${root}/src/main.ts` }), "shell");
+    expect(result).toMatchObject({ status: "pass", violations: [] });
+  });
+
+  test.each([
+    { variant: "direct", status: "pass" },
+    { variant: "mount-effect", status: "pass" },
+    { variant: "article-root", status: "pass" },
+    { variant: "renamed", status: "pass" },
+    { variant: "stored-shell", status: "pass" },
+    { variant: "two-barrels", status: "pass" },
+    { variant: "detached-shell", status: "fail" },
+    { variant: "foreign-host", status: "fail" },
+    { variant: "type-only-host", status: "fail" },
+    { variant: "imported-react-toggle", status: "fail" },
+    { variant: "unmounted-react-shell", status: "fail" },
+  ])("Effect shell rendering through BrowserHost: $variant", ({ variant, status }) => {
+    const root = `apps/r2h-effect-${variant}`;
+    const src = join(ws.root, root, "src");
+    const wrapper = ["renamed", "stored-shell", "detached-shell", "two-barrels"].includes(variant);
+    const reactPreview = variant === "imported-react-toggle" || variant === "unmounted-react-shell";
+    const host = {
+      "foreign-host": 'import { BrowserHost as Host } from "@example/other-host";',
+      "type-only-host": 'import type { BrowserHost as Host } from "@effect/ui/html";',
+    }[variant] ?? 'import { BrowserHost as Host } from "@effect/ui/html";';
+    write(join(src, "main.ts"), [
+      host,
+      'import { Effect, Layer } from "effect";',
+      wrapper ? 'import { App } from "./App";' : 'import { AppShell as App } from "./AppShell";',
+      variant === "mount-effect"
+        ? 'Effect.scoped(Effect.andThen(Host.mountEffect(App, {}, document.body), Effect.never)).pipe(Effect.runFork);'
+        : 'Layer.launch(Host.mount(App, {}, document.body)).pipe(Effect.runFork);',
+    ].join("\n"));
+    write(join(src, "AppShell.ts"), [
+      'import { Html } from "@effect/ui/html";',
+      reactPreview ? 'import "./Preview";' : '',
+      'const Definition = Html.component({ name: "Shell" });',
+      'export const AppShell = Definition.make({',
+      variant === "article-root" ? '  view: (h) => h.article(' : '  view: (h) => h.div(',
+      reactPreview
+        ? '    h.aside(h.button("Toggle")).class("ds-sidebar"),'
+        : '    h.aside(h.button("Toggle").class("ds-sidebar-toggle")).class("ds-sidebar"),',
+      '    h.div(h.header("Title").class("ds-topbar"), h.main("Page").class("ds-main")).class("ds-workspace"),',
+      '  ).class("ds-shell"),',
+      '});',
+    ].join("\n"));
+    if (reactPreview) {
+      const classes = variant === "unmounted-react-shell"
+        ? "ds-shell ds-sidebar ds-sidebar-toggle ds-workspace ds-topbar ds-main" : "ds-sidebar-toggle";
+      write(join(src, "Preview.tsx"), `export const Preview = () => <button className="${classes}">Preview</button>;`);
+    }
+    if (wrapper) {
+      const view = {
+        "renamed": '(html) => html.div.children(AppShell(html, {}))',
+        "stored-shell": '(h) => { const shell = AppShell(h, {}); return shell; }',
+        "detached-shell": '(h) => h.div("Empty")',
+        "two-barrels": '(h) => AppShell(h, {})',
+      }[variant];
+      if (variant === "two-barrels") {
+        write(join(src, "ui.ts"), 'export { AppShell as Shell } from "./AppShell";');
+        write(join(src, "pages.ts"), 'export { Shell as AppShell } from "./ui";');
+      }
+      write(join(src, "App.ts"), [
+        'import { Html } from "@effect/ui/html";',
+        variant === "two-barrels" ? 'import { AppShell } from "./pages";' : 'import { AppShell } from "./AppShell";',
+        variant === "detached-shell" ? 'declare const h: unknown;\nAppShell(h, {});' : '',
+        'export const App = Html.component({ name: "App" }).make({',
+        `  view: ${view},`,
+        '});',
+      ].join("\n"));
+    }
+    const config = variant === "unmounted-react-shell" ? { run: RUNNABLE } : {};
+    const result = checkEntry(ws, ds, appEntry({ id: `r2h-effect-${variant}`, root, entryStylesheet: `${root}/src/main.ts`, ...config }), "shell");
+    expect(result.status).toBe(status);
+    if (variant === "unmounted-react-shell") {
+      expect(result.violations).toContainEqual(at(`${root}/src/AppShell.ts`, 2, "but never renders it"));
+    } else if (reactPreview) {
+      expect(result.violations).toContainEqual(at(`${root}/src/AppShell.ts`, 8, "no .ds-sidebar-toggle"));
+    } else if (status === "fail") {
+      const detached = variant === "detached-shell";
+      expect(result.violations).toContainEqual(at(
+        `${root}/src/${detached ? "App.ts" : "main.ts"}`, detached ? 2 : 3, "but never renders it",
+      ));
+    } else expect(result.violations).toEqual([]);
+  });
+
   test("parts a module passes into the shell's slots count: App renders <Shell sidebar={<Sidebar />}>", () => {
     expect(checkEntry(ws, ds, appEntry({ id: "r2h-slot", root: "apps/r2h-slot" }), "shell")).toMatchObject({ status: "pass", violations: [] });
   });
@@ -207,6 +387,21 @@ describe("resolution: every shipped file the app loads (N14, N1)", () => {
 
   test("a copied app passes when every copied file and font matches the build", () => {
     expect(copied("r2r-copied-ok")).toMatchObject({ status: "pass", violations: [] });
+  });
+
+  test("a React app resolves a copy of main's layout.css", () => {
+    const id = "r2r-react-copied-layout";
+    const root = `apps/${id}`;
+    const app = join(ws.root, root);
+    cpSync(join(ws.root, "apps/templated"), app, { recursive: true });
+    // Preserve the published stylesheet bytes from 0f6fe2e independently of the build under test.
+    const layout = Bun.gunzipSync(readFileSync(join(PKG, "test/fixtures/lint/layout-0f6fe2e.css.gz")));
+    copiedApp(id, { "tokens.css": build("dist/css/tokens.css"), "layout.css": Buffer.from(layout) });
+    const entryStylesheet = `${root}/src/main.tsx`;
+    const main = join(ws.root, entryStylesheet);
+    write(main, 'import "./index.css";\n' + readFileSync(main, "utf8"));
+    const entry = appEntry({ id, root, entryStylesheet, consume: { via: "copy", detail: "ds/*.css" } });
+    expect(checkEntry(ws, ds, entry, "resolution")).toMatchObject({ status: "pass", violations: [] });
   });
 
   test("a stale copied layout.css is a violation", () => {

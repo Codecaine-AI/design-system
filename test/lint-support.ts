@@ -20,6 +20,7 @@ import { PKG } from "./support";
 
 const FIXTURE = join(import.meta.dir, "fixtures/lint/workspace");
 const APPSHELL_TEMPLATE = join(PKG, "templates/react-app-shell/src/_components/AppShell");
+const EFFECT_APPSHELL_SOURCE = join(PKG, "templates/effect-app-shell/src");
 /** The real build's tokens.css: the file vendored and copied apps must match. */
 export const REAL_TOKENS_CSS = join(PKG, "dist/css/tokens.css");
 
@@ -107,6 +108,7 @@ export const APPS: AppEntry[] = [
   appEntry({ id: "host-contract-paired", root: WIRING, scan: { paths: [WIRING], exclude: [] }, entryStylesheet: `${WIRING}/host-contract-paired.css`, theme: { rule: "dark-first" } }),
   appEntry({ id: "shell-no-topbar", root: "apps/shell-no-topbar", scan: { paths: ["apps/shell-no-topbar"], exclude: [] } }),
   appEntry({ id: "templated", root: "apps/templated" }),
+  appEntry({ id: "templated-effect", root: "apps/templated-effect", entryStylesheet: "apps/templated-effect/src/main.ts" }),
   appEntry({ id: "templated-no-topbar", root: "apps/templated-no-topbar" }),
   appEntry({ id: "own-shell", root: "apps/own-shell" }),
   appEntry({
@@ -277,6 +279,10 @@ export function materialize(): Workspace {
   write(join(root, "libs/widgets/src/big.ts"), linesOfCode(401));
 
   copyAppShell(join(root, "apps/templated"));
+  cpSync(EFFECT_APPSHELL_SOURCE, join(root, "apps/templated-effect/src"), {
+    recursive: true,
+    filter: (src) => !/\.(test|spec)\.[jt]sx?$/.test(src),
+  });
   copyAppShell(join(root, "apps/templated-no-topbar"));
   unlinkSync(join(root, "apps/templated-no-topbar/src/_components/AppShell/_components/Topbar/index.tsx"));
   copyAppShell(join(root, "apps/templated-unused"), false);

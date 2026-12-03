@@ -336,6 +336,10 @@ describe("shell", () => {
     );
   });
 
+  test("an app copied from the Effect UI template renders a conforming shell", () => {
+    expect(check("templated-effect", "shell")).toMatchObject({ status: "pass", violations: [] });
+  });
+
   // shell.ts: "Either of these passes". A hand-written _components/AppShell is not a template copy,
   // but it renders the complete .ds-shell markup.
   test("a template copy that no app file imports fails", () => {

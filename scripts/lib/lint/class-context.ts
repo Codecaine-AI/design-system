@@ -215,7 +215,7 @@ export function htmlClassAttrSpans(text: string): Span[] {
 /** Class contexts of one file. */
 export function classContexts(src: string, kind: FileKind): ClassContexts {
   const spans: Span[] = [];
-  if (kind === "js") spans.push(...jsClassSpans(src));
+  if (kind === "js") spans.push(...jsClassSpans(src, lexJs(src)));
   else if (kind === "css" || kind === "scss") {
     const text = stripCss(src, kind === "scss");
     for (const m of text.matchAll(/@apply\s+([^;{}]+)/g)) {

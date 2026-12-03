@@ -2,7 +2,7 @@
  * The current design-system build the linter compares apps against: the checkout
  * the script runs from (DESIGN_SYSTEM_ROOT). Its generated CSS defines the valid
  * --ds-* names, dist/json/tokens.json the valid JS token paths, and
- * templates/react-app-shell the AppShell structure. A dist/ that differs from what
+ * the Effect UI and React templates the AppShell structure. A dist/ that differs from what
  * tokens/ builds today (build.ts staleFiles) is refused: the linter would compare
  * apps against names and hashes that are not current.
  */
@@ -14,8 +14,9 @@ import { join, relative } from "node:path";
 import { SYSTEM_BIN, SYSTEM_PATH } from "../system-bin";
 import { staleFiles } from "../../build";
 import { DESIGN_SYSTEM_ROOT } from "../registry";
-import type { FileKind } from "../../scan-literals";
-import { classContexts } from "./class-context";
+import { lexJs, type FileKind } from "../../scan-literals";
+import { classContexts, ClassContexts } from "./class-context";
+import { effectViews, type EffectView } from "./effect-shell";
 import { isDir, isFile, toPosix } from "./workspace";
 import { Schema, Effect, Data } from "effect"
 
@@ -41,8 +42,7 @@ export interface DesignSystemBuild {
   prefixes: Set<string>;
   /** dist/json/tokens.json. */
   tree: Record<TokenGroup, any>;
-  /** The AppShell template: its non-test files (relative to the AppShell folder) and the ds-* classes it renders (class contexts only). */
-  template: { files: string[]; classes: Set<string> };
+  templates: { react: ShellTemplate; effect: ShellTemplate };
 }
 
 export const sha256 = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
@@ -73,17 +73,51 @@ function git(dir: string, args: string[]): string | null {
   return r.status === 0 ? r.stdout.trim() : null;
 }
 
-export const TEMPLATE_APPSHELL = "templates/react-app-shell/src/_components/AppShell";
+interface ShellTemplate {
+  path: string;
+  index: string;
+  files: string[];
+  classes: Set<string>;
+}
+
+const REACT_APPSHELL = "templates/react-app-shell/src/_components/AppShell";
+const EFFECT_APPSHELL = "templates/effect-app-shell/src/_components/AppShell";
 const TEST_FILE = /\.(test|spec)\.[a-z0-9]+$/i;
 /** A ds-* class token: not a CSS selector (.ds-x), a custom property (--ds-x) or a fragment (#ds-x). */
 export const DS_CLASS = /(?<![\w.#-])ds-[a-z0-9]+(?:-[a-z0-9]+)*(?![\w-])/g;
 
-/** The ds-* classes a source renders: tokens in its class contexts (class-context.ts), each at its first offset. */
-export function dsClassesIn(src: string, kind: FileKind): Map<string, number> {
-  const contexts = classContexts(src, kind);
+/** The ds-* classes in one framework's rendered class contexts. */
+export function dsClassesIn(src: string, kind: FileKind, views?: Iterable<EffectView>): Map<string, number> {
+  const effect = kind === "js" ? (views ?? effectViews(src)) : [];
+  const builderClasses = new ClassContexts([...effect].flatMap((view) => view.classArguments));
+  const legacy = views === undefined ? classContexts(src, kind) : undefined;
+  const quoted = legacy ? undefined : lexJs(src).inStr;
   const found = new Map<string, number>();
-  for (const m of src.matchAll(DS_CLASS)) if (contexts.has(m.index!) && !found.has(m[0])) found.set(m[0], m.index!);
+  for (const m of src.matchAll(DS_CLASS)) {
+    const builder = builderClasses.has(m.index);
+    const rendered = legacy ? legacy.has(m.index) && !builder : builder && quoted?.[m.index];
+    if (rendered && !found.has(m[0])) found.set(m[0], m.index);
+  }
   return found;
+}
+
+/** Read the non-test files and rendered classes that make up a template copy. */
+function loadShellTemplate(dir: string, path: string, index: string): ShellTemplate {
+  const templateDir = join(dir, path);
+  const files: string[] = [];
+  const classes = new Set<string>();
+  for (const f of walk(templateDir)) {
+    const rel = toPosix(relative(templateDir, f));
+    if (TEST_FILE.test(rel)) continue;
+    files.push(rel);
+    if (/\.[jt]sx?$/.test(f)) {
+      const source = readFileSync(f, "utf8");
+      const views = path === EFFECT_APPSHELL ? effectViews(source) : undefined;
+      for (const c of dsClassesIn(source, "js", views).keys()) classes.add(c);
+    }
+  }
+  files.sort();
+  return { path, index, files, classes };
 }
 
 export function loadDesignSystem(dir: string = DESIGN_SYSTEM_ROOT): DesignSystemBuild {
@@ -120,17 +154,6 @@ export function loadDesignSystem(dir: string = DESIGN_SYSTEM_ROOT): DesignSystem
     };
     for (const g of ["base", "light", "dark"] as const) flatten(tree[g] ?? {}, [], g);
 
-    const templateDir = join(dir, TEMPLATE_APPSHELL);
-    const files: string[] = [];
-    const classes = new Set<string>();
-    for (const f of walk(templateDir)) {
-      const rel = toPosix(relative(templateDir, f));
-      if (TEST_FILE.test(rel)) continue;
-      files.push(rel);
-      if (/\.[jt]sx?$/.test(f)) for (const c of dsClassesIn(readFileSync(f, "utf8"), "js").keys()) classes.add(c);
-    }
-    files.sort();
-
     const status = git(dir, ["status", "--porcelain"]);
     return {
       dir,
@@ -142,7 +165,10 @@ export function loadDesignSystem(dir: string = DESIGN_SYSTEM_ROOT): DesignSystem
       paths,
       prefixes,
       tree,
-      template: { files, classes },
+      templates: {
+        react: loadShellTemplate(dir, REACT_APPSHELL, "index.tsx"),
+        effect: loadShellTemplate(dir, EFFECT_APPSHELL, "index.ts"),
+      },
     };
   }));
 }

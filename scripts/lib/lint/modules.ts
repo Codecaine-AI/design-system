@@ -319,6 +319,9 @@ export function buildModuleGraph(opts: ModuleGraphOptions): ModuleGraph {
 // ---------------------------------------------------------------------------
 // Import bindings
 
+/** Number of re-export modules followed by the shell lint. */
+export const MAX_BARRELS = 2;
+
 /** One import (or re-export) statement of a module and the local names it binds. */
 export const ImportBinding = Schema.Struct({
   /** The specifier as written (a key of `ModuleGraph.resolved`). */
