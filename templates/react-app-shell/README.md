@@ -1,5 +1,7 @@
 # React app shell template
 
+Legacy, React. New apps start from templates/effect-app-shell.
+
 The reference React implementation of the default app shell ([docs/30-guide/20-layout](../../docs/30-guide/20-layout)), organized as vertical slices ([docs/30-guide/30-code-structure](../../docs/30-guide/30-code-structure)). Copy it into an app. It is not a package and has no dependencies besides React.
 
 ## Tree

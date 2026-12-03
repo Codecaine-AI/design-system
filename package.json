@@ -68,7 +68,7 @@
   "scripts": {
     "build": "bun scripts/build.ts",
     "check": "bun scripts/build.ts --check",
-    "test": "bun test ./test",
+    "test": "bun test ./test ./templates",
     "typecheck": "tsc --noEmit -p .",
     "registry:check": "bun scripts/registry-check.ts",
     "lint:apps": "bun scripts/lint-apps.ts",
@@ -83,7 +83,8 @@
     "use:app": "bun scripts/use-app.ts",
     "design:score": "bun scripts/design-score/cli.ts",
     "design:judge-calibrate": "bun scripts/design-score/judge-calibrate.ts",
-    "prepack": "bun run build"
+    "prepack": "bun run build",
+    "mirror": "gh release download effect-ui-9a74c82 -R Codecaine-AI/stack-port -D .mirror --skip-existing && shasum -a 256 -c mirror.sha256"
   },
   "publishConfig": {
     "access": "public"
@@ -91,9 +92,20 @@
   "devDependencies": {
     "@effect/platform-bun": "4.1.6",
     "@effect/tsgo": "0.73.4",
+    "@effect/ui": "file:.mirror/effect-ui-0.0.0-9a74c82.tgz",
+    "@effect/ui-devtools": "file:.mirror/effect-ui-devtools-0.0.0-9a74c82.tgz",
+    "@effect/ui-kit": "file:.mirror/effect-ui-kit-0.0.0-9a74c82.tgz",
     "@types/bun": "latest",
     "axe-core": "4.14.1",
     "effect": "4.1.6",
-    "typescript": "7.0.2"
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "typescript": "7.0.2",
+    "vite": "8.3.6"
+  },
+  "overrides": {
+    "@effect/ui": "file:.mirror/effect-ui-0.0.0-9a74c82.tgz",
+    "@effect/ui-devtools": "file:.mirror/effect-ui-devtools-0.0.0-9a74c82.tgz",
+    "@effect/ui-kit": "file:.mirror/effect-ui-kit-0.0.0-9a74c82.tgz"
   }
 }

@@ -7,3 +7,6 @@ design-score/fixtures/*/shots/
 # Docs system working state: the backlink index and the edit changesets.
 docs/.index/
 docs/.changesets/
+
+# Pinned Effect UI release archives.
+.mirror/
