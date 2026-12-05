@@ -1112,6 +1112,7 @@ describe("launchBrowser", () => {
       { mode: 0o755 },
     );
     const stray = Bun.serve({ hostname: "127.0.0.1", port: 46939, fetch: () => new Response("stray") });
+    const browsersPath = process.env.PLAYWRIGHT_BROWSERS_PATH;
     process.env.GITHUB_TOKEN = "ghp_planted";
     process.env.PLAYWRIGHT_BROWSERS_PATH = cache;
     let message = "";
@@ -1122,7 +1123,9 @@ describe("launchBrowser", () => {
       );
     } finally {
       delete process.env.GITHUB_TOKEN;
-      delete process.env.PLAYWRIGHT_BROWSERS_PATH;
+      // Put back the caller's browser cache: later browser tests in this process read it.
+      if (browsersPath === undefined) delete process.env.PLAYWRIGHT_BROWSERS_PATH;
+      else process.env.PLAYWRIGHT_BROWSERS_PATH = browsersPath;
       stray.stop(true);
     }
     const lines = message.split("\n").map((line) => line.replace(/^.*\[err\] /, ""));
