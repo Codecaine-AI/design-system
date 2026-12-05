@@ -39,6 +39,7 @@ import { realHome } from "../scripts/lib/safe-paths.ts";
 import { SYSTEM_BIN } from "../scripts/lib/system-bin.ts";
 import { loadRegistry, type AppEntry, type Registry } from "../scripts/lib/registry.ts";
 import { finishScratch } from "./leaks.ts";
+import { toolRoot } from "./support.ts";
 
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), "ds-runner-test-")));
 const outDir = join(scratch, "out");
@@ -1089,7 +1090,7 @@ describe("launchBrowser", () => {
   test("starts Chromium inside the OS sandbox (the run's ports only, writes only its own dirs) with the sanitized env and a temp HOME it removes afterwards", async () => {
     // A stand-in headless shell (found through PLAYWRIGHT_BROWSERS_PATH) that reports its environment, its
     // arguments, whether it may write outside its own dirs and reach a port the run does not hold, then fails.
-    const root = process.env.DS_MIRROR ?? "/Users/Ford/workspace-ds";
+    const root = process.env.DS_MIRROR ?? toolRoot();
     const revision = JSON.parse(readFileSync(join(dirname(createRequire(join(dirname(createRequire(playwrightAnchor(root)).resolve("playwright/package.json")), "package.json")).resolve("playwright-core/package.json")), "browsers.json"), "utf8")).browsers.find(
       (browser: { name: string }) => browser.name === "chromium-headless-shell",
     ).revision;

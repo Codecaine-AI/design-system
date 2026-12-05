@@ -14,7 +14,8 @@ import { AREAS, appAreas, appScore, pageAreas, pageScore, statusOf } from "../sc
 import { diffShift, dropScrollbarMoves, keepScroll, stateShiftPass, type ShiftBox } from "../scripts/design-score/state-shift";
 import { runStaticChecks } from "../scripts/design-score/static-checks";
 import type { PageCheck, PageResult, RawFinding } from "../scripts/design-score/types";
-import { DESIGN_SYSTEM_ROOT, workspaceRoot } from "../scripts/lib/registry";
+import { DESIGN_SYSTEM_ROOT } from "../scripts/lib/registry";
+import { toolRoot } from "./support";
 
 function staticFindings(files: Record<string, string>) {
   const dir = mkdtempSync(join(tmpdir(), "ds-score-"));
@@ -133,7 +134,7 @@ describe("design:score v2 logic", () => {
     try {
       const page = { id: "home", path: "/", waitFor: "main", waitForTimeoutMs: bad as number };
       const run = runScore({
-        root: workspaceRoot(),
+        root: toolRoot(),
         designSystem: DESIGN_SYSTEM_ROOT,
         configPath: join(out, "bad-wait.json"),
         config: { app: "bad-wait", sourceDirs: [], themes: { light: {} }, pages: [page] },
@@ -241,7 +242,7 @@ describe.skipIf(!!process.env.DS_SKIP_BROWSER)("design:score v2 in a browser", (
   let browser: any;
   let page: any;
   beforeAll(async () => {
-    browser = (await launch(workspaceRoot())).browser;
+    browser = (await launch(toolRoot())).browser;
     page = await browser.newPage({ viewport: { width: 800, height: 600 } });
   });
   afterAll(async () => {
@@ -260,7 +261,7 @@ describe.skipIf(!!process.env.DS_SKIP_BROWSER)("design:score v2 in a browser", (
     writeFileSync(join(out, "wait-test.json"), JSON.stringify(config));
     try {
       const { scorecard } = await runScore({
-        root: workspaceRoot(),
+        root: toolRoot(),
         designSystem: DESIGN_SYSTEM_ROOT,
         configPath: join(out, "wait-test.json"),
         config,
