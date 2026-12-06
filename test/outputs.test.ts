@@ -151,6 +151,17 @@ describe("dist/js", () => {
   });
 });
 
+describe("dist/js/place", () => {
+  test("ships the place helpers and their types from scripts/lib/place", async () => {
+    const place = await import("../dist/js/place.js");
+    expect(Object.keys(place).sort()).toEqual(["checkPlaceIds", "placeAttrs", "placeOf"]);
+    expect(place.placeOf({ kind: "session", id: "ses_1" })).toEqual({ id: "session:ses_1" });
+    const dts = readText("dist/js/place.d.ts");
+    for (const name of ["placeAttrs", "placeOf", "checkPlaceIds"]) expect(dts).toMatch(new RegExp(`export declare function ${name}\\(`));
+    expect(dts).toMatch(/export type PlaceAttrs\b/);
+  });
+});
+
 describe("dist/tailwind/theme.css", () => {
   test("maps Tailwind keys onto --ds-* variables in one @theme inline block, each key once", () => {
     const main = parseStylesheet(readText("dist/tailwind/theme.css")).blocks.filter((b) => b.prelude === "@theme inline");
@@ -271,6 +282,7 @@ describe("package.json", () => {
     expect(Object.keys(pkg.exports)).toEqual(
       expect.arrayContaining([
         ".",
+        "./place",
         "./fonts.css",
         "./fonts/*",
         "./tokens.css",
@@ -292,6 +304,8 @@ describe("package.json", () => {
     expect(targets(pkg.exports).filter((target) => !onDisk(target))).toEqual([]);
     expect(resolveExport("")).toBe("dist/js/index.js");
     expect(relative(PKG, join(PKG, pkg.exports["."].types))).toBe("dist/js/index.d.ts");
+    expect(resolveExport("/place")).toBe("dist/js/place.js");
+    expect(relative(PKG, join(PKG, pkg.exports["./place"].types))).toBe("dist/js/place.d.ts");
     expect(resolveExport("/tokens.css")).toBe("dist/css/tokens.css");
     expect(resolveExport("/layout.css")).toBe("css/layout.css");
     expect(resolveExport("/tailwind.css")).toBe("dist/tailwind/theme.css");

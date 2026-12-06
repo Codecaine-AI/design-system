@@ -1,7 +1,8 @@
-import { Html } from '@effect/ui/html';
+import { checkPlaceIds } from '@codecaine-ai/design-system/place';
+import { Html, HtmlServer } from '@effect/ui/html';
 import { HtmlLocator, HtmlPlay } from '@effect/ui/html/testing';
 import { Locator, TestHost } from '@effect/ui/testing';
-import { describe, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { Effect, Schema } from 'effect';
 import { AppShell, type NavSection } from '.';
 
@@ -19,8 +20,10 @@ const sections: ReadonlyArray<NavSection> = [{
       children: [
         { id: 'review', label: 'Review', href: '/transactions/review', current: true },
         { id: 'rules', label: 'Rules', href: '/transactions/rules' },
+        { id: 'savings', label: 'Savings', href: '/accounts/acct_savings', place: { kind: 'account', id: 'acct_savings' } },
       ],
     },
+    { id: 'checking', label: 'Checking', href: '/accounts/acct_checking', place: { kind: 'account', id: 'acct_checking' } },
     {
       id: 'reports',
       label: 'Reports',
@@ -79,5 +82,16 @@ describe('AppShell', () => {
 
       const open = yield* HtmlPlay.make(Fixture, { inspector: { ...inspector, open: true } });
       yield* open.expect(shell).toHaveAttribute('data-inspector', 'open');
+    }).pipe(Effect.scoped, Effect.provide(TestHost.layer()))));
+
+  test('gives a row that opens a record its place id, and a view row none', () =>
+    Effect.runPromise(Effect.gen(function*() {
+      const play = yield* HtmlPlay.make(Fixture, {});
+      yield* play.expect(HtmlLocator.role('link', { name: 'Checking' })).toHaveAttribute('id', 'account:acct_checking');
+      yield* play.expect(HtmlLocator.role('link', { name: 'Savings' })).toHaveAttribute('id', 'account:acct_savings');
+      const { html, failures } = yield* HtmlServer.renderToHtml(Fixture, {}, { static: true });
+      expect(failures).toEqual([]);
+      expect(html.match(/ id="[a-z][a-z0-9-]*:[^"]*"/g)).toEqual([' id="account:acct_savings"', ' id="account:acct_checking"']);
+      expect(checkPlaceIds(html)).toEqual([]);
     }).pipe(Effect.scoped, Effect.provide(TestHost.layer()))));
 });

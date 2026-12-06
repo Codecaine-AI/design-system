@@ -11,7 +11,9 @@
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["bun", "vite/client"]
+    "types": ["bun", "vite/client"],
+    // In place, the template reads the design system from this repo. In an app, delete `paths`.
+    "paths": { "@codecaine-ai/design-system/place": ["../../dist/js/place"] }
   },
   "include": ["src", "browser", "vite.config.ts"]
 }
