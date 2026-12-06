@@ -3,7 +3,7 @@
  * destination that reaches the owner's tree by any spelling must be refused.
  */
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -19,6 +19,8 @@ mkdirSync(join(owner, "design-system"), { recursive: true });
 mkdirSync(mirror);
 symlinkSync(join(owner, "design-system"), join(mirror, "linked"));
 symlinkSync(join(owner, "not-yet"), join(mirror, "dangling"));
+/** macOS volumes ignore case, so another case of the owner's tree is the same dir. A case-sensitive volume (Linux) has no such variant. */
+const caseInsensitive = existsSync(join(scratch, "WORKSPACE"));
 
 describe("canonicalPath", () => {
   test("resolves the nearest existing ancestor and keeps the part that does not exist yet", () => {
@@ -36,9 +38,9 @@ describe("safeOutputPath", () => {
     ["a dir inside it", join(owner, "design-system", "out")],
     ["a symlink into it", join(mirror, "linked", "out")],
     ["a dangling symlink into it", join(mirror, "dangling")],
-    ["a case variant", join(scratch, "WORKSPACE", "Design-System")],
+    ...(caseInsensitive ? [["a case variant", join(scratch, "WORKSPACE", "Design-System")] as const] : []),
     ["a traversal", join(mirror, "..", "workspace", "x")],
-  ])("refuses %s", (_, dest) => {
+  ] as const)("refuses %s", (_, dest) => {
     expect(() => safeOutputPath(dest, { ownerTree: owner, label: "--out-dir" })).toThrow(UnsafePathError);
   });
 
@@ -47,7 +49,7 @@ describe("safeOutputPath", () => {
   });
 
   test("allows the owner's tree when --root is that tree", () => {
-    expect(safeOutputPath(join(owner, "out"), { ownerTree: owner, root: join(scratch, "WORKSPACE") })).toBe(join(owner, "out"));
+    expect(safeOutputPath(join(owner, "out"), { ownerTree: owner, root: caseInsensitive ? join(scratch, "WORKSPACE") : owner })).toBe(join(owner, "out"));
     expect(() => safeOutputPath(join(owner, "out"), { ownerTree: owner, root: mirror })).toThrow(UnsafePathError);
   });
 
@@ -66,7 +68,8 @@ describe("safeOutputPath", () => {
     expect(() => safeOutputPath(join(codebases, "out"), { ownerTree: owner, root: join(codebases, "apps") })).toThrow(/owner's tree/);
   });
 
-  test("the default owner tree is refused by its firmlink spelling and in another case (metadata reads only)", () => {
+  // The firmlink and the case-insensitive /Users volume are macOS only.
+  test.skipIf(process.platform !== "darwin")("the default owner tree is refused by its firmlink spelling and in another case (metadata reads only)", () => {
     for (const dest of ["/Users/Ford/workspace/ds-out", "/System/Volumes/Data/Users/Ford/workspace/ds-out", "/users/ford/WORKSPACE/ds-out"]) {
       expect(() => safeOutputPath(dest, { root: mirror })).toThrow(/owner's tree/);
     }

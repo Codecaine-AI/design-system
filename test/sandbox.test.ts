@@ -657,7 +657,9 @@ test("realHome reads the user database, not $HOME", () => {
   });
   expect(probe.stdout.trim()).toBe(realHome());
   expect(probe.stdout.trim()).not.toBe(fake);
-  expect(realHome()).toMatch(/^\/Users\/[^/]+$/);
+  // The user database's own answer: a /Users home on macOS, the passwd entry's home field elsewhere.
+  if (process.platform === "darwin") expect(realHome()).toMatch(/^\/Users\/[^/]+$/);
+  else expect(realHome()).toBe(spawnSync("getent", ["passwd", String(process.getuid?.())], { encoding: "utf8" }).stdout.split(":")[5]);
 });
 
 test("fails closed when sandbox-exec is missing", () => {

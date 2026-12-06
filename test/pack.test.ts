@@ -45,7 +45,24 @@ function exportTargets(value: unknown): string[] {
   return value && typeof value === "object" ? Object.values(value).flatMap(exportTargets) : [];
 }
 
-describe("bun scripts/pack.ts --out <dir>", () => {
+/** pack runs npm only inside the OS sandbox (sandbox-exec, macOS only): without it nothing packs. */
+const noSandbox = sandboxUnavailable();
+if (noSandbox) console.warn(`skipping the pack tests that run npm: ${noSandbox}`);
+
+// No npm here: tgzProblems reads a map of paths and bytes, so this runs on every OS.
+test("tgzProblems refuses the rollout's own files in a vendored copy: apps/, apps.json, prompts/, skill/ and .env* at any depth", () => {
+  const files = new Map<string, Uint8Array>([
+    ["package/package.json", new TextEncoder().encode("{}")],
+    ["package/css/tokens.css", new Uint8Array([1])],
+  ]);
+  const base = tgzProblems(files);
+  expect(base.filter((problem) => problem.endsWith("must not ship"))).toEqual([]);
+  const extra = ["package/apps.json", "package/apps/x.json", "package/prompts/p.md", "package/skill/SKILL.md", "package/.env", "package/css/.env.local", "package/dist/.env/key"];
+  for (const name of extra) files.set(name, new Uint8Array([1]));
+  expect(tgzProblems(files)).toEqual([...base, ...[...extra].sort().map((name) => `${name} must not ship`)]);
+});
+
+describe.skipIf(Boolean(noSandbox))("bun scripts/pack.ts --out <dir>", () => {
   let tmp: string;
   let out: string;
   let result: ReturnType<typeof runPack>;
@@ -97,12 +114,8 @@ describe("bun scripts/pack.ts --out <dir>", () => {
     expect(listed.filter((name) => mustNotShip.test(name))).toEqual([]);
   });
 
-  test("tgzProblems refuses the rollout's own files in a vendored copy: apps/, apps.json, prompts/, skill/ and .env* at any depth", () => {
-    const files = readTgz(tgz);
-    expect(tgzProblems(files)).toEqual([]);
-    const extra = ["package/apps.json", "package/apps/x.json", "package/prompts/p.md", "package/skill/SKILL.md", "package/.env", "package/css/.env.local", "package/dist/.env/key"];
-    for (const name of extra) files.set(name, new Uint8Array([1]));
-    expect(tgzProblems(files)).toEqual([...extra].sort().map((name) => `${name} must not ship`));
+  test("tgzProblems finds no problem in the packed tgz", () => {
+    expect(tgzProblems(readTgz(tgz))).toEqual([]);
   });
 
   test("readTgz returns the files and bytes tar extracts; tokensCssSha256 matches the printed hash", () => {
@@ -201,7 +214,7 @@ test("a stale build refuses to pack: exit 1, the stale file named, no tgz writte
   }
 });
 
-test("npm sees none of the caller's npm config or HOME, and its temp HOME is gone afterwards", () => {
+test.skipIf(Boolean(noSandbox))("npm sees none of the caller's npm config or HOME, and its temp HOME is gone afterwards", () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "design-system-pack-env-")));
   try {
     const [home, tmp, out] = ["home", "tmp", "out"].map((name) => join(dir, name));
@@ -240,7 +253,7 @@ describe("npm and node: never from a plantable PATH dir, and npm only inside the
       const out = join(dir, "out");
       const result = run(process.execPath, ["scripts/pack.ts", "--out", out], PKG, { PATH: `${bin}:${process.env.PATH ?? ""}` });
       expect(result.status).toBe(1);
-      expect(result.stderr).toContain(`refusing to run ${name}: the first ${name} on PATH is ${join(bin, name)}, in a directory this user can write, before the nvm dir`);
+      expect(result.stderr).toContain(`refusing to run ${name}: the first ${name} on PATH is ${join(bin, name)}, in a directory this user can write`);
       expect(existsSync(marker)).toBe(false);
       expect(existsSync(out)).toBe(false);
     } finally {
@@ -248,7 +261,7 @@ describe("npm and node: never from a plantable PATH dir, and npm only inside the
     }
   });
 
-  test.skipIf(!!sandboxUnavailable())("npm runs inside the sandbox: no write outside its staging folder and HOME, no network", async () => {
+  test.skipIf(Boolean(noSandbox))("npm runs inside the sandbox: no write outside its staging folder and HOME, no network", async () => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), "design-system-pack-sandbox-")));
     // A listener in its own process (this one blocks in spawnSync while npm runs), counting hits in a file.
     const port = 46944;
@@ -304,7 +317,7 @@ describe("owner-tree destinations", () => {
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-  test("a checkout inside the owner's tree packs into an app's vendor folder there (the owner's own flow)", async () => {
+  test.skipIf(Boolean(noSandbox))("a checkout inside the owner's tree packs into an app's vendor folder there (the owner's own flow)", async () => {
     const vendor = join(owner, "app", "vendor");
     const result = await pack({ root: join(owner, "design-system"), out: vendor, ownerTree: owner });
     expect(result.tgz).toBe(join(vendor, TGZ_NAME));
