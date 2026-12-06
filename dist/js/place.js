@@ -219,8 +219,11 @@ export function placeOf(record, role) {
   return placeAttrs(record.kind, record.id, role);
 }
 
-/** Attributes whose whole value is one element id (an HTML IDREF): white space in it is part of the id. */
-const ID_REFERENCE = ["for", "form", "list", "popovertarget", "commandfor", "aria-activedescendant"];
+/**
+ * Attributes whose whole value is one element id (an HTML IDREF): white space in it is part of the id.
+ * `for` is one id on `label`, and a list on `output`.
+ */
+const ID_REFERENCE = ["for", "form", "list", "popovertarget", "commandfor", "interestfor", "anchor", "aria-activedescendant"];
 /** Attributes whose value is a list of element ids, split on ASCII white space as HTML does. */
 const ID_REFERENCE_LIST = [
   "headers",
@@ -235,21 +238,21 @@ const ID_REFERENCE_LIST = [
 ];
 const ASCII_WHITE_SPACE = /[\t\n\f\r ]+/;
 
-/** Each element under `root`, and `root` itself, as an attribute reader. */
+/** Each element under `root`, and `root` itself, as its tag name and an attribute reader. */
 function elementsOf(root) {
   if (typeof root === "string") {
     throw new TypeError("checkPlaceIds takes a DOM node or an Effect UI test element (play.root.container), not an HTML string.");
   }
   if (root !== null && typeof root === "object" && typeof root.querySelectorAll === "function") {
     const nodes = [...(root.nodeType === 1 ? [root] : []), ...root.querySelectorAll("*")];
-    return nodes.map((node) => (name) => node.getAttribute(name));
+    return nodes.map((node) => ({ tag: String(node.localName ?? node.tagName ?? "").toLowerCase(), attr: (name) => node.getAttribute(name) }));
   }
   // An Effect UI test element: { attrs, children }, with text nodes among the children.
   const found = [];
   const visit = (node) => {
     if (node === null || typeof node !== "object" || node.attrs === null || typeof node.attrs !== "object") return;
     const attrs = node.attrs;
-    found.push((name) => (typeof attrs[name] === "string" ? attrs[name] : null));
+    found.push({ tag: String(node.tag ?? "").toLowerCase(), attr: (name) => (typeof attrs[name] === "string" ? attrs[name] : null) });
     for (const child of node.children ?? []) visit(child);
   };
   visit(root);
@@ -266,7 +269,7 @@ export function checkPlaceIds(root) {
     problems.push({ id, reason, message });
   };
   const elements = elementsOf(root);
-  for (const attr of elements) {
+  for (const { tag, attr } of elements) {
     const id = attr("id");
     if (id !== null && placeKind(id) !== undefined && (WHITE_SPACE.test(id) || !isPlaceId(id))) {
       add(id, "refused", `Annotator refuses the place id "${id}" and stops its climb, so no parent place is read. Set it with placeOf or placeAttrs.`);
@@ -274,7 +277,8 @@ export function checkPlaceIds(root) {
     for (const name of [...ID_REFERENCE, ...ID_REFERENCE_LIST]) {
       const value = attr(name);
       if (value === null) continue;
-      for (const target of ID_REFERENCE.includes(name) ? [value] : value.split(ASCII_WHITE_SPACE)) {
+      const oneId = ID_REFERENCE.includes(name) && !(name === "for" && tag === "output");
+      for (const target of oneId ? [value] : value.split(ASCII_WHITE_SPACE)) {
         if (target !== "" && placeKind(target) !== undefined) {
           add(target, "referenced", `${name} points at "${target}", which has the place id shape. One record can show twice on a page, so give the target its own unique id.`);
         }

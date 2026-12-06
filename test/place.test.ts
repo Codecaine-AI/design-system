@@ -143,11 +143,13 @@ describe("checkPlaceIds", () => {
       el("label", { for: "session:one two" }),
       el("td", { headers: "h1 place:row-1" }),
       el("div", { "aria-labelledby": "part\u00a0session:one" }),
-      el("button", { popovertarget: "menu-1", form: "f1" }));
+      el("button", { popovertarget: "menu-1", form: "f1" }),
+      el("output", { for: "plain recipe:ingredient" }));
     expect(checkPlaceIds(root).map((p) => [p.reason, p.id])).toEqual([
       ["referenced", "recipe:choices"],
       ["referenced", "session:one two"],
       ["referenced", "place:row-1"],
+      ["referenced", "recipe:ingredient"],
     ]);
   });
 
@@ -158,13 +160,20 @@ describe("checkPlaceIds", () => {
     const dom = (n: Node): ParentNode =>
       ({
         nodeType: n.nodeType,
+        localName: n.attrs["data-tag"] ?? "div",
         getAttribute: (name: string) => n.attrs[name] ?? null,
         querySelectorAll: () => all(n).map((k) => dom(k)),
       }) as unknown as ParentNode;
-    const tree = dn({ id: "recipe:a b" }, [dn({ id: "session:ok" }), dn({}, [dn({ "aria-controls": "tab:x" })])]);
+    const tree = dn({ id: "recipe:a b" }, [
+      dn({ id: "session:ok" }),
+      dn({}, [dn({ "aria-controls": "tab:x" })]),
+      dn({ "data-tag": "output", for: "plain recipe:out" }),
+      dn({ "data-tag": "label", for: "plain recipe:lab" }),
+    ]);
     expect(checkPlaceIds(dom(tree)).map((p) => [p.reason, p.id])).toEqual([
       ["refused", "recipe:a b"],
       ["referenced", "tab:x"],
+      ["referenced", "recipe:out"],
     ]);
   });
 
