@@ -219,10 +219,12 @@ export function placeOf(record, role) {
   return placeAttrs(record.kind, record.id, role);
 }
 
-/** Attributes whose value is a list of element ids that another element points at. */
-const ID_REFERENCES = [
-  "for",
-  "aria-activedescendant",
+/** Attributes whose whole value is one element id (an HTML IDREF): white space in it is part of the id. */
+const ID_REFERENCE = ["for", "form", "list", "popovertarget", "commandfor", "aria-activedescendant"];
+/** Attributes whose value is a list of element ids, split on ASCII white space as HTML does. */
+const ID_REFERENCE_LIST = [
+  "headers",
+  "itemref",
   "aria-controls",
   "aria-describedby",
   "aria-details",
@@ -231,6 +233,7 @@ const ID_REFERENCES = [
   "aria-labelledby",
   "aria-owns",
 ];
+const ASCII_WHITE_SPACE = /[\t\n\f\r ]+/;
 
 /** Each element under `root`, and `root` itself, as an attribute reader. */
 function elementsOf(root) {
@@ -268,10 +271,10 @@ export function checkPlaceIds(root) {
     if (id !== null && placeKind(id) !== undefined && (WHITE_SPACE.test(id) || !isPlaceId(id))) {
       add(id, "refused", `Annotator refuses the place id "${id}" and stops its climb, so no parent place is read. Set it with placeOf or placeAttrs.`);
     }
-    for (const name of ID_REFERENCES) {
+    for (const name of [...ID_REFERENCE, ...ID_REFERENCE_LIST]) {
       const value = attr(name);
       if (value === null) continue;
-      for (const target of value.split(/\s+/)) {
+      for (const target of ID_REFERENCE.includes(name) ? [value] : value.split(ASCII_WHITE_SPACE)) {
         if (target !== "" && placeKind(target) !== undefined) {
           add(target, "referenced", `${name} points at "${target}", which has the place id shape. One record can show twice on a page, so give the target its own unique id.`);
         }

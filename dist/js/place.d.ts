@@ -11,7 +11,8 @@ export type PlaceIdProblem = {
   readonly id: string;
   /**
    * `refused`: the id has a place kind but Annotator refuses it, which stops its climb.
-   * `referenced`: `for` or an `aria-*` id list points at an id of the place shape.
+   * `referenced`: an id reference (`for`, `list`, `form`, `headers`, `aria-labelledby` and the other
+   *   IDREF attributes) points at an id of the place shape.
    */
   readonly reason: "refused" | "referenced";
   readonly message: string;
@@ -38,8 +39,8 @@ export type PlaceTestElement = {
 };
 
 /**
- * Every place-shaped id that a screen-capture tool refuses, and every `for` or `aria-*` reference
- * to a place-shaped id, in `root` and everything under it: a DOM node, or an Effect UI test element
+ * Every place-shaped id that a screen-capture tool refuses, and every id reference (`for`, `list`,
+ * `aria-labelledby` and the rest) to a place-shaped id, in `root` and everything under it: a DOM node, or an Effect UI test element
  * such as `play.root.container`. One place id on two elements is allowed.
  * It throws on an HTML string: parse it into a DOM first.
  * A test asserts `expect(checkPlaceIds(play.root.container)).toEqual([])`.

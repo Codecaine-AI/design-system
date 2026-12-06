@@ -136,6 +136,21 @@ describe("checkPlaceIds", () => {
     ]);
   });
 
+  test("reads each id reference as HTML does: one whole id, or a list split on ASCII white space", () => {
+    const root = el("#root", {},
+      el("input", { list: "recipe:choices" }),
+      el("datalist", { id: "recipe:choices" }),
+      el("label", { for: "session:one two" }),
+      el("td", { headers: "h1 place:row-1" }),
+      el("div", { "aria-labelledby": "part\u00a0session:one" }),
+      el("button", { popovertarget: "menu-1", form: "f1" }));
+    expect(checkPlaceIds(root).map((p) => [p.reason, p.id])).toEqual([
+      ["referenced", "recipe:choices"],
+      ["referenced", "session:one two"],
+      ["referenced", "place:row-1"],
+    ]);
+  });
+
   test("reads a DOM node and everything under it", () => {
     type Node = { nodeType: number; attrs: Record<string, string>; kids: Node[] };
     const dn = (attrs: Record<string, string>, kids: Node[] = []): Node => ({ nodeType: 1, attrs, kids });
