@@ -235,6 +235,8 @@ const ID_REFERENCE_LIST = [
   "aria-owns",
 ];
 const ASCII_WHITE_SPACE = /[\t\n\f\r ]+/;
+/** Chromium splits the aria-* id lists on vertical tab too. */
+const ARIA_LIST_SPACE = /[\t\n\v\f\r ]+/;
 
 /** Each element under `root`, and `root` itself, as its tag name and an attribute reader. */
 function elementsOf(root) {
@@ -276,7 +278,8 @@ export function checkPlaceIds(root) {
       const value = attr(name);
       if (value === null) continue;
       const oneId = ID_REFERENCE.includes(name) && !(name === "for" && tag === "output");
-      for (const target of oneId ? [value] : value.split(ASCII_WHITE_SPACE)) {
+      const split = name.startsWith("aria-") ? ARIA_LIST_SPACE : ASCII_WHITE_SPACE;
+      for (const target of oneId ? [value] : value.split(split)) {
         if (target !== "" && placeKind(target) !== undefined) {
           add(target, "referenced", `${name} points at "${target}", which has the place id shape. One record can show twice on a page, so give the target its own unique id.`);
         }

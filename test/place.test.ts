@@ -144,12 +144,15 @@ describe("checkPlaceIds", () => {
       el("td", { headers: "h1 place:row-1" }),
       el("div", { "aria-labelledby": "part\u00a0session:one" }),
       el("button", { popovertarget: "menu-1", form: "f1" }),
-      el("output", { for: "plain recipe:ingredient" }));
+      el("output", { for: "plain recipe:ingredient" }),
+      el("output", { for: "plain\u000brecipe:no" }),
+      el("div", { "aria-describedby": "plain\u000brecipe:vt" }));
     expect(checkPlaceIds(root).map((p) => [p.reason, p.id])).toEqual([
       ["referenced", "recipe:choices"],
       ["referenced", "session:one two"],
       ["referenced", "place:row-1"],
       ["referenced", "recipe:ingredient"],
+      ["referenced", "recipe:vt"],
     ]);
   });
 
