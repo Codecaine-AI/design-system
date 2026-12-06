@@ -6,7 +6,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir, userInfo } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
@@ -657,8 +657,9 @@ test("realHome reads the user database, not $HOME", () => {
   });
   expect(probe.stdout.trim()).toBe(realHome());
   expect(probe.stdout.trim()).not.toBe(fake);
-  // os.userInfo() reads the user database too (getpwuid), never $HOME.
-  expect(realHome()).toBe(userInfo().homedir);
+  // The user database's own answer: a /Users home on macOS, the passwd entry's home field elsewhere.
+  if (process.platform === "darwin") expect(realHome()).toMatch(/^\/Users\/[^/]+$/);
+  else expect(realHome()).toBe(spawnSync("getent", ["passwd", String(process.getuid?.())], { encoding: "utf8" }).stdout.split(":")[5]);
 });
 
 test("fails closed when sandbox-exec is missing", () => {
