@@ -10,7 +10,8 @@ import { join } from "node:path";
 
 import { CHECK_IDS } from "../scripts/design-score/checks";
 import { expectedBad, fixtureIds, runFixture } from "../scripts/design-score/fixture";
-import { DESIGN_SYSTEM_ROOT, workspaceRoot } from "../scripts/lib/registry";
+import { DESIGN_SYSTEM_ROOT } from "../scripts/lib/registry";
+import { toolRoot } from "./support";
 
 const ids = fixtureIds(DESIGN_SYSTEM_ROOT);
 const missing = CHECK_IDS.filter((id) => !ids.includes(id));
@@ -29,7 +30,7 @@ describe.skipIf(skipBrowser)("design:score check fixtures", () => {
 
   for (const id of ids) {
     test(`${id}: bad gets ${expectedBad(id)}, good passes`, async () => {
-      const res = await runFixture(id, { designSystem: DESIGN_SYSTEM_ROOT, root: workspaceRoot(), outRoot, writeShots: false });
+      const res = await runFixture(id, { designSystem: DESIGN_SYSTEM_ROOT, root: toolRoot(), outRoot, writeShots: false });
       const summary = (v: "good" | "bad") => {
         const r = res[v];
         return r ? { status: r.status, findings: r.findings.length > 0, errors: r.errors } : null;

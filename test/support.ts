@@ -4,9 +4,11 @@
  * The CSS parser accepts exactly what the build writes (flat blocks of declarations, plus comments)
  * and throws on anything else, so a format change fails loudly instead of slipping past a test.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Schema, Effect, Data } from "effect"
+import { workspaceRoot as checkoutTree } from "../scripts/lib/registry";
 
 /** A failure of support.ts: the message names what went wrong. */
 class TestSupportError extends Data.TaggedError("TestSupportError")<{ readonly message: string }> {}
@@ -22,6 +24,26 @@ export const PKG = join(import.meta.dir, "..");
 export function workspaceRoot(): string | null {
   const candidates = [resolve(PKG, ".."), process.env.DS_MIRROR].filter((dir): dir is string => Boolean(dir));
   return candidates.find((dir) => existsSync(join(dir, "codecaine/core/package.json"))) ?? null;
+}
+
+let scratchTree: string | null = null;
+
+/**
+ * The --root the browser tests hand the tools (Playwright resolves from <root>/codecaine/core): the tree
+ * around this checkout when it holds codecaine/core (the owner's tree), else a scratch tree whose
+ * codecaine/core links to the Core checkout that holds this package (a fresh clone of Core anywhere).
+ * The scratch tree is removed when the test process exits.
+ */
+export function toolRoot(): string {
+  const tree = checkoutTree();
+  if (existsSync(join(tree, "codecaine/core/package.json"))) return tree;
+  if (scratchTree) return scratchTree;
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), "ds-root-")));
+  mkdirSync(join(scratch, "codecaine"));
+  symlinkSync(resolve(PKG, ".."), join(scratch, "codecaine", "core"));
+  process.once("exit", () => rmSync(scratch, { recursive: true, force: true }));
+  scratchTree = scratch;
+  return scratch;
 }
 
 export const THEMES = ["light", "dark"] as const;

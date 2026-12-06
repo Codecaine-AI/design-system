@@ -26,7 +26,9 @@ import {
 } from "../scripts/lib/sandbox.ts";
 import { designSystemIn } from "../scripts/lib/registry.ts";
 
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), "ds-sandbox-")));
+// Under /tmp, not tmpdir(): macOS caps a Unix socket path at 104 bytes, and a deep TMPDIR (a CI or zero-key run)
+// pushes the run tmp sockets past it.
+const scratch = realpathSync(mkdtempSync("/tmp/ds-sb-"));
 const home = join(scratch, "home");
 const owner = join(home, "workspace");
 const root = join(home, "workspace-ds");
