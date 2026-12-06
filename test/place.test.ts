@@ -96,59 +96,49 @@ describe("placeAttrs keeps Annotator's rule", () => {
 });
 
 describe("checkPlaceIds", () => {
-  test("passes good place ids, plain ids and one place id on two elements", () => {
-    const html =
-      '<ul><li id="session:ses_1"><a href="/s">One</a></li><li id="session:ses_1">Again</li>' +
-      '<li id="App-row-3">scoped</li><li id="a--b:c">bad kind, skipped</li><p id="doc:p1"></p></ul>';
-    expect(checkPlaceIds(html)).toEqual([]);
+  type El = { _tag: "Element"; tag: string; attrs: Record<string, string>; children: Array<El | { _tag: "Text"; text: string }> };
+  /** An Effect UI test element, such as play.root.container holds. */
+  const el = (tag: string, attrs: Record<string, string> = {}, ...children: El["children"]): El => ({ _tag: "Element", tag, attrs, children });
+  const text = (value: string) => ({ _tag: "Text" as const, text: value });
+
+  test("passes good place ids, plain ids, bad kinds and one place id on two elements", () => {
+    const root = el("#root", {},
+      el("ul", {},
+        el("li", { id: "session:ses_1" }, el("a", { href: "/s" }, text("One"))),
+        el("li", { id: "session:ses_1" }, text("Again")),
+        el("li", { id: "App-row-3" }, text("scoped")),
+        el("li", { id: "a--b:c" }, text("bad kind, skipped")),
+        el("p", { id: "doc:p1" })));
+    expect(checkPlaceIds(root)).toEqual([]);
   });
 
-  test("refuses a valid kind with a value Annotator refuses, once per id", () => {
-    const html =
-      `<div id="recipe:a?b=1"><span id="session:"></span><i id='recipe:${fake("sk-", "proj-", "abcdefghij0123456789abcdefghij0123")}'></i>` +
-      '<b id="session:a&#x20;b"></b><b id="session:a&#x20;b"></b></div>';
-    expect(checkPlaceIds(html).map((p) => [p.reason, p.id])).toEqual([
+  test("refuses a valid kind with a value Annotator refuses, at any depth, once per id", () => {
+    const key = fake("sk-", "proj-", "abcdefghij0123456789abcdefghij0123");
+    const root = el("#root", { id: "recipe:a?b=1" },
+      el("div", {}, el("span", { id: "session:" }), el("i", { id: `recipe:${key}` })),
+      el("b", { id: "session:a b" }), el("b", { id: "session:a b" }), text("<p id=\"session:\">"));
+    expect(checkPlaceIds(root).map((p) => [p.reason, p.id])).toEqual([
       ["refused", "recipe:a?b=1"],
       ["refused", "session:"],
-      ["refused", `recipe:${fake("sk-", "proj-", "abcdefghij0123456789abcdefghij0123")}`],
+      ["refused", `recipe:${key}`],
       ["refused", "session:a b"],
     ]);
   });
 
-  test("refuses for and aria references to a place id, and reads a quoted >", () => {
-    const html =
-      '<div title="a > b" aria-labelledby="label-1 session:ses_1"></div>' +
-      '<label for="recipe:42">x</label><span id="label-1">ok</span>';
-    expect(checkPlaceIds(html).map((p) => [p.reason, p.id])).toEqual([
+  test("refuses for and aria references to a place id", () => {
+    const root = el("#root", {},
+      el("div", { "aria-labelledby": "label-1 session:ses_1" }),
+      el("label", { for: "recipe:42" }, text("x")),
+      el("span", { id: "label-1" }, text("ok")));
+    expect(checkPlaceIds(root).map((p) => [p.reason, p.id])).toEqual([
       ["referenced", "session:ses_1"],
       ["referenced", "recipe:42"],
     ]);
   });
 
-  test("never misses a live element: comments, CDATA, raw text and svg hide nothing after them", () => {
-    // Each live <p id="session:"> follows markup that once hid it from a context-aware scan.
-    for (const before of [
-      '<script>if (a <!--b) x()</script>',
-      "<svg><title/></svg>",
-      "<svg><![CDATA[><script>]]></svg>",
-      "<svg><title><![CDATA[><script>]]></title></svg>",
-      "<svg><title><![CDATA[><textarea>]]></title></svg>",
-      "<iframe><div></iframe>",
-      '<p id="a" "b" =c>',
-    ]) {
-      const html = `${before}<p id="session:"></p>`;
-      expect([html, checkPlaceIds(html).map((p) => p.id)]).toEqual([html, ["session:"]]);
-    }
-  });
-
-  test("reads tag-shaped text in raw text and comments too, so it reports more and never less", () => {
-    const html = '<textarea><b id="recipe:a?b=1"></b></textarea><!-- <i id="session:"> --><span id="session:ok"></span>';
-    expect(checkPlaceIds(html).map((p) => p.id)).toEqual(["recipe:a?b=1", "session:"]);
-  });
-
   test("reads a DOM node and everything under it", () => {
     type Node = { nodeType: number; attrs: Record<string, string>; kids: Node[] };
-    const el = (attrs: Record<string, string>, kids: Node[] = []): Node => ({ nodeType: 1, attrs, kids });
+    const dn = (attrs: Record<string, string>, kids: Node[] = []): Node => ({ nodeType: 1, attrs, kids });
     const all = (n: Node): Node[] => n.kids.flatMap((k) => [k, ...all(k)]);
     const dom = (n: Node): ParentNode =>
       ({
@@ -156,10 +146,14 @@ describe("checkPlaceIds", () => {
         getAttribute: (name: string) => n.attrs[name] ?? null,
         querySelectorAll: () => all(n).map((k) => dom(k)),
       }) as unknown as ParentNode;
-    const tree = el({ id: "recipe:a b" }, [el({ id: "session:ok" }), el({}, [el({ "aria-controls": "tab:x" })])]);
+    const tree = dn({ id: "recipe:a b" }, [dn({ id: "session:ok" }), dn({}, [dn({ "aria-controls": "tab:x" })])]);
     expect(checkPlaceIds(dom(tree)).map((p) => [p.reason, p.id])).toEqual([
       ["refused", "recipe:a b"],
       ["referenced", "tab:x"],
     ]);
+  });
+
+  test("throws on an HTML string, which it would have to parse", () => {
+    expect(() => checkPlaceIds('<p id="session:"></p>' as unknown as ParentNode)).toThrow(/not an HTML string/);
   });
 });

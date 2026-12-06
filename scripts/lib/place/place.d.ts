@@ -29,11 +29,17 @@ export declare function placeAttrs(kind: string, value: string, role?: "group"):
 /** `placeAttrs(record.kind, record.id, role)`. */
 export declare function placeOf(record: PlaceRecord, role?: "group"): PlaceAttrs;
 
+/** An Effect UI test element, such as `play.root.container`: its attributes and its child nodes. */
+export type PlaceTestElement = {
+  readonly attrs: Readonly<Record<string, string>>;
+  readonly children: ReadonlyArray<unknown>;
+};
+
 /**
  * Every place-shaped id that a screen-capture tool refuses, and every `for` or `aria-*` reference
- * to a place-shaped id, in `root`: serialized HTML (such as `HtmlServer.renderToHtml` gives) or a
- * DOM node and everything under it. One place id on two elements is allowed. In HTML it reads every
- * start tag, so tag-shaped text inside a script, comment or CDATA is read too: it never misses one.
- * A test asserts `expect(checkPlaceIds(html)).toEqual([])`.
+ * to a place-shaped id, in `root` and everything under it: a DOM node, or an Effect UI test element
+ * such as `play.root.container`. One place id on two elements is allowed.
+ * It throws on an HTML string: parse it into a DOM first.
+ * A test asserts `expect(checkPlaceIds(play.root.container)).toEqual([])`.
  */
-export declare function checkPlaceIds(root: string | ParentNode): ReadonlyArray<PlaceIdProblem>;
+export declare function checkPlaceIds(root: ParentNode | PlaceTestElement): ReadonlyArray<PlaceIdProblem>;

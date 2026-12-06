@@ -483,16 +483,16 @@
           }
         },
         {
-          "insert": ". It takes serialized HTML, such as "
+          "insert": ". It walks an Effect UI test element, such as "
         },
         {
-          "insert": "HtmlServer.renderToHtml",
+          "insert": "play.root.container",
           "attributes": {
             "code": true
           }
         },
         {
-          "insert": " gives, or a DOM node."
+          "insert": ", or a DOM node. It throws on an HTML string, because it parses no HTML."
         }
       ],
       "children": []
@@ -505,7 +505,7 @@
       },
       "text": [
         {
-          "insert": "import { checkPlaceIds } from \"@codecaine-ai/design-system/place\"\n\nconst { html } = yield* HtmlServer.renderToHtml(Story, {}, { static: true })\nexpect(html).toContain('id=\"account:acct_checking\"')\nexpect(checkPlaceIds(html)).toEqual([])"
+          "insert": "import { checkPlaceIds } from \"@codecaine-ai/design-system/place\"\n\nconst play = yield* HtmlPlay.make(Story, {})\nyield* play.expect(HtmlLocator.role(\"link\", { name: \"Checking\" })).toHaveAttribute(\"id\", \"account:acct_checking\")\nexpect(checkPlaceIds(play.root.container)).toEqual([])"
         }
       ],
       "children": []

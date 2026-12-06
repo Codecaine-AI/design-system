@@ -232,72 +232,25 @@ const ID_REFERENCES = [
   "aria-owns",
 ];
 
-/** The named character references an HTML serializer writes in an attribute value. */
-const ENTITIES = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", nbsp: "\u00a0" };
-
-function decodeEntities(value) {
-  return value.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (whole, ref) => {
-    if (ref[0] === "#") {
-      const code = ref[1] === "x" || ref[1] === "X" ? parseInt(ref.slice(2), 16) : parseInt(ref.slice(1), 10);
-      return code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-    }
-    return ENTITIES[ref.toLowerCase()] ?? whole;
-  });
-}
-
-const isTagNameStart = (c) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
-const isHtmlSpace = (c) => c === 9 || c === 10 || c === 12 || c === 13 || c === 32;
-
-/**
- * The attributes of every start tag in serialized HTML, such as `HtmlServer.renderToHtml` gives.
- * It reads a tag at each `<` and a letter, with the attribute rules of the HTML tokenizer, and skips
- * no context: comments, CDATA and raw text are read too. So it never misses a live element. Text
- * shaped like a tag inside a script, comment or CDATA can add a report, and never hides one.
- */
-function attributesOfHtml(html) {
-  const elements = [];
-  const n = html.length;
-  for (let lt = html.indexOf("<"); lt >= 0; lt = html.indexOf("<", lt + 1)) {
-    if (!isTagNameStart(html.charCodeAt(lt + 1))) continue;
-    let i = lt + 1;
-    while (i < n && !isHtmlSpace(html.charCodeAt(i)) && html[i] !== "/" && html[i] !== ">") i++;
-    const attrs = new Map();
-    while (i < n && html[i] !== ">") {
-      if (isHtmlSpace(html.charCodeAt(i)) || html[i] === "/") {
-        i++;
-        continue;
-      }
-      // An attribute name runs to white space, "/", ">" or "=", and its first character can be "=".
-      const nameStart = i++;
-      while (i < n && !isHtmlSpace(html.charCodeAt(i)) && html[i] !== "/" && html[i] !== ">" && html[i] !== "=") i++;
-      const name = html.slice(nameStart, i).toLowerCase();
-      while (i < n && isHtmlSpace(html.charCodeAt(i))) i++;
-      let value = "";
-      if (html[i] === "=") {
-        i++;
-        while (i < n && isHtmlSpace(html.charCodeAt(i))) i++;
-        const quote = html[i];
-        if (quote === '"' || quote === "'") {
-          const close = html.indexOf(quote, i + 1);
-          const end = close < 0 ? n : close;
-          value = html.slice(i + 1, end);
-          i = end + 1;
-        } else {
-          const valueStart = i;
-          while (i < n && !isHtmlSpace(html.charCodeAt(i)) && html[i] !== ">") i++;
-          value = html.slice(valueStart, i);
-        }
-      }
-      if (!attrs.has(name)) attrs.set(name, decodeEntities(value));
-    }
-    elements.push((attr) => attrs.get(attr) ?? null);
+/** Each element under `root`, and `root` itself, as an attribute reader. */
+function elementsOf(root) {
+  if (typeof root === "string") {
+    throw new TypeError("checkPlaceIds takes a DOM node or an Effect UI test element (play.root.container), not an HTML string.");
   }
-  return elements;
-}
-
-function attributesOfNode(root) {
-  const nodes = [...(root.nodeType === 1 ? [root] : []), ...root.querySelectorAll("*")];
-  return nodes.map((node) => (name) => node.getAttribute(name));
+  if (root !== null && typeof root === "object" && typeof root.querySelectorAll === "function") {
+    const nodes = [...(root.nodeType === 1 ? [root] : []), ...root.querySelectorAll("*")];
+    return nodes.map((node) => (name) => node.getAttribute(name));
+  }
+  // An Effect UI test element: { attrs, children }, with text nodes among the children.
+  const found = [];
+  const visit = (node) => {
+    if (node === null || typeof node !== "object" || node.attrs === null || typeof node.attrs !== "object") return;
+    const attrs = node.attrs;
+    found.push((name) => (typeof attrs[name] === "string" ? attrs[name] : null));
+    for (const child of node.children ?? []) visit(child);
+  };
+  visit(root);
+  return found;
 }
 
 export function checkPlaceIds(root) {
@@ -309,7 +262,7 @@ export function checkPlaceIds(root) {
     seen.add(key);
     problems.push({ id, reason, message });
   };
-  const elements = typeof root === "string" ? attributesOfHtml(root) : attributesOfNode(root);
+  const elements = elementsOf(root);
   for (const attr of elements) {
     const id = attr("id");
     if (id !== null && placeKind(id) !== undefined && (WHITE_SPACE.test(id) || !isPlaceId(id))) {

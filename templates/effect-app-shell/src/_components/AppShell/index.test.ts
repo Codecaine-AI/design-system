@@ -1,5 +1,5 @@
 import { checkPlaceIds } from '@codecaine-ai/design-system/place';
-import { Html, HtmlServer } from '@effect/ui/html';
+import { Html } from '@effect/ui/html';
 import { HtmlLocator, HtmlPlay } from '@effect/ui/html/testing';
 import { Locator, TestHost } from '@effect/ui/testing';
 import { describe, expect, test } from 'bun:test';
@@ -89,9 +89,12 @@ describe('AppShell', () => {
       const play = yield* HtmlPlay.make(Fixture, {});
       yield* play.expect(HtmlLocator.role('link', { name: 'Checking' })).toHaveAttribute('id', 'account:acct_checking');
       yield* play.expect(HtmlLocator.role('link', { name: 'Savings' })).toHaveAttribute('id', 'account:acct_savings');
-      const { html, failures } = yield* HtmlServer.renderToHtml(Fixture, {}, { static: true });
-      expect(failures).toEqual([]);
-      expect(html.match(/ id="[a-z][a-z0-9-]*:[^"]*"/g)).toEqual([' id="account:acct_savings"', ' id="account:acct_checking"']);
-      expect(checkPlaceIds(html)).toEqual([]);
+      // A row for a view, such as Reports, carries no id.
+      const all = (node: TestHost.TestNode): TestHost.TestNode[] =>
+        node._tag === 'Element' ? [node, ...node.children.flatMap(all)] : [node];
+      const reports = all(play.root.container).find((node) => node._tag === 'Element' && node.attrs.href === '/reports');
+      expect(reports?._tag).toBe('Element');
+      expect(reports?._tag === 'Element' ? reports.attrs : {}).not.toHaveProperty('id');
+      expect(checkPlaceIds(play.root.container)).toEqual([]);
     }).pipe(Effect.scoped, Effect.provide(TestHost.layer()))));
 });
