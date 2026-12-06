@@ -25,8 +25,11 @@ const KIND = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 /** Rust `char::is_whitespace` (Unicode White_Space) and JS `\s`, together. */
 const WHITE_SPACE = /[\s\u0085]/u;
 
-/** Rust `char::is_alphanumeric`: Alphabetic or Numeric. */
-const ALPHANUMERIC = /^[\p{Alphabetic}\p{N}]$/u;
+/**
+ * Rust `char::is_alphanumeric`: Alphabetic or Numeric. A code point this JS engine does not know
+ * (`Cn`) counts too: Rust's Unicode tables can be newer, and reading it as alphanumeric only refuses more.
+ */
+const ALPHANUMERIC = /^[\p{Alphabetic}\p{N}\p{Cn}]$/u;
 
 const isAsciiAlnum = (c) => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
 const isAsciiDigit = (c) => c >= 48 && c <= 57;
@@ -242,19 +245,56 @@ function decodeEntities(value) {
   });
 }
 
-/** The attributes of each start tag in serialized HTML, such as `HtmlServer.renderToHtml` gives. */
+/** Elements whose content is raw text, not markup: a `<` inside them starts no element. */
+const RAW_TEXT = new Set(["script", "style", "textarea", "title", "iframe", "noembed", "noframes", "noscript", "xmp"]);
+const START_TAG = /<([a-zA-Z][^\s/>]*)((?:\s+[^\s"'=<>\/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>/y;
+const ATTRIBUTE = /([^\s"'=<>\/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+
+/**
+ * The attributes of each live start tag in serialized HTML, such as `HtmlServer.renderToHtml` gives,
+ * in document order. Comments, end tags, doctypes and the content of raw-text elements are skipped.
+ */
 function attributesOfHtml(html) {
-  const text = html.replace(/<!--[\s\S]*?-->/g, "");
-  const tags = /<[a-zA-Z][^\s/>]*((?:\s+[^\s"'=<>\/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>/g;
-  const attribute = /([^\s"'=<>\/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
   const elements = [];
-  for (const tag of text.matchAll(tags)) {
+  let at = 0;
+  while (at < html.length) {
+    const lt = html.indexOf("<", at);
+    if (lt < 0) break;
+    if (html.startsWith("<!--", lt)) {
+      if (html.startsWith("<!-->", lt)) at = lt + 5;
+      else if (html.startsWith("<!--->", lt)) at = lt + 6;
+      else {
+        const end = html.indexOf("-->", lt + 4);
+        at = end < 0 ? html.length : end + 3;
+      }
+      continue;
+    }
+    if (html[lt + 1] === "!" || html[lt + 1] === "?" || html[lt + 1] === "/") {
+      const end = html.indexOf(">", lt + 2);
+      at = end < 0 ? html.length : end + 1;
+      continue;
+    }
+    START_TAG.lastIndex = lt;
+    const tag = START_TAG.exec(html);
+    if (tag === null) {
+      at = lt + 1;
+      continue;
+    }
     const attrs = new Map();
-    for (const [, name, double, single, bare] of (tag[1] ?? "").matchAll(attribute)) {
+    for (const [, name, double, single, bare] of (tag[2] ?? "").matchAll(ATTRIBUTE)) {
       const key = name.toLowerCase();
       if (!attrs.has(key)) attrs.set(key, decodeEntities(double ?? single ?? bare ?? ""));
     }
     elements.push((name) => attrs.get(name) ?? null);
+    at = START_TAG.lastIndex;
+    const name = tag[1].toLowerCase();
+    if (name === "plaintext") break;
+    if (RAW_TEXT.has(name)) {
+      const close = new RegExp(`</${name}[\\s/>]`, "ig");
+      close.lastIndex = at;
+      const found = close.exec(html);
+      at = found === null ? html.length : found.index;
+    }
   }
   return elements;
 }

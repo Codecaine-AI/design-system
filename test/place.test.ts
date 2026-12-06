@@ -63,6 +63,13 @@ describe("placeAttrs keeps Annotator's rule", () => {
     expect(placeAttrs("recipe", "😀".repeat(194))).toEqual({});
   });
 
+  test("a code point this engine does not know counts as a letter, so a dotted name keeps its refusal", () => {
+    // Rust's Unicode tables can know a letter this engine does not: then "<letter>.a#x" reads as an address there.
+    expect(placeAttrs("session", "\u0378.a#section")).toEqual({});
+    expect(accepts("session", "x.a#section")).toBe(false);
+    expect(accepts("session", "\u2026.a#section")).toBe(true);
+  });
+
   test("the kinds doc and block are the docs viewer's", () => {
     expect(placeAttrs("doc", "p1")).toEqual({});
     expect(placeAttrs("block", "intro")).toEqual({});
@@ -116,6 +123,14 @@ describe("checkPlaceIds", () => {
       ["referenced", "session:ses_1"],
       ["referenced", "recipe:42"],
     ]);
+  });
+
+  test("reads only live elements: raw-text content is text, and a comment hides nothing after it", () => {
+    const html =
+      '<iframe srcdoc="x"><div id="session:"></div></iframe><textarea><b id="recipe:a?b=1"></b></textarea>' +
+      '<script>if (a <!--b) x("<i id=\'session:\'>")</script><p id="recipe:a b"></p><!-- <i id="session:"> -->' +
+      '<SCRIPT>"</scriptx>"</SCRIPT ><span id="session:ok"></span><title><a id="session:"></a></title>';
+    expect(checkPlaceIds(html).map((p) => [p.reason, p.id])).toEqual([["refused", "recipe:a b"]]);
   });
 
   test("reads a DOM node and everything under it", () => {
