@@ -133,6 +133,19 @@ describe("checkPlaceIds", () => {
     expect(checkPlaceIds(html).map((p) => [p.reason, p.id])).toEqual([["refused", "recipe:a b"]]);
   });
 
+  test("reads svg and math as foreign content: self-closing tags, CDATA, no raw text, HTML again in foreignObject", () => {
+    const cases: Array<[string, string[]]> = [
+      ['<svg><title/></svg><p id="session:"></p>', ["session:"]],
+      ['<svg><![CDATA[><script>]]></svg><p id="session:"></p>', ["session:"]],
+      ['<svg><style><g id="session:"></g></style></svg>', ["session:"]],
+      ['<svg><foreignObject><textarea><b id="session:"></b></textarea><i id="recipe:a b"></i></foreignObject></svg>', ["recipe:a b"]],
+      ['<math><mi><script><b id="session:"></b></script></mi></math><p id="recipe:a b"></p>', ["recipe:a b"]],
+      ['<svg><g><div></div><textarea><b id="session:"></b></textarea></g></svg><p id="recipe:a b"></p>', ["recipe:a b"]],
+      ['<svg><title><b id="recipe:a b"></b></title></svg>', ["recipe:a b"]],
+    ];
+    for (const [html, refused] of cases) expect([html, checkPlaceIds(html).map((p) => p.id)]).toEqual([html, refused]);
+  });
+
   test("reads a DOM node and everything under it", () => {
     type Node = { nodeType: number; attrs: Record<string, string>; kids: Node[] };
     const el = (attrs: Record<string, string>, kids: Node[] = []): Node => ({ nodeType: 1, attrs, kids });

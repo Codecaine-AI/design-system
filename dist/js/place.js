@@ -245,17 +245,34 @@ function decodeEntities(value) {
   });
 }
 
-/** Elements whose content is raw text, not markup: a `<` inside them starts no element. */
-const RAW_TEXT = new Set(["script", "style", "textarea", "title", "iframe", "noembed", "noframes", "noscript", "xmp"]);
-const START_TAG = /<([a-zA-Z][^\s/>]*)((?:\s+[^\s"'=<>\/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>/y;
+/**
+ * Elements whose content is raw text, not markup, in HTML content: a `<` inside them starts no element.
+ * noscript is left out: with scripting off its content is markup, and reading it can only report more.
+ */
+const RAW_TEXT = new Set(["script", "style", "textarea", "title", "iframe", "noembed", "noframes", "xmp"]);
+/** SVG and MathML elements whose content is HTML again (HTML integration and text integration points). */
+const HTML_INSIDE_FOREIGN = new Set(["foreignobject", "desc", "title", "mi", "mo", "mn", "ms", "mtext"]);
+/** HTML start tags that end foreign content, as the HTML parser does. */
+const BREAKOUT = new Set([
+  "b", "big", "blockquote", "body", "br", "center", "code", "dd", "div", "dl", "dt", "em", "embed", "h1", "h2", "h3", "h4",
+  "h5", "h6", "head", "hr", "i", "img", "li", "listing", "menu", "meta", "nobr", "ol", "p", "pre", "ruby", "s", "small",
+  "span", "strong", "strike", "sub", "sup", "table", "tt", "u", "ul", "var",
+]);
+const START_TAG = /<([a-zA-Z][^\s/>]*)((?:\s+[^\s"'=<>\/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>/y;
+const END_TAG = /<\/([a-zA-Z][^\s/>]*)[^>]*>/y;
 const ATTRIBUTE = /([^\s"'=<>\/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 
 /**
  * The attributes of each live start tag in serialized HTML, such as `HtmlServer.renderToHtml` gives,
- * in document order. Comments, end tags, doctypes and the content of raw-text elements are skipped.
+ * in document order. Comments, end tags, doctypes and the content of HTML raw-text elements are
+ * skipped. Inside `svg` and `math` a tag can close itself, `<![CDATA[` runs to `]]>` and no element
+ * is raw text, until an integration point such as `foreignObject` holds HTML again.
  */
 function attributesOfHtml(html) {
   const elements = [];
+  // The open elements that change how content reads: svg, math, the elements in them, and integration points.
+  const open = [];
+  const foreign = () => open.length > 0 && open[open.length - 1].foreign;
   let at = 0;
   while (at < html.length) {
     const lt = html.indexOf("<", at);
@@ -269,7 +286,25 @@ function attributesOfHtml(html) {
       }
       continue;
     }
-    if (html[lt + 1] === "!" || html[lt + 1] === "?" || html[lt + 1] === "/") {
+    if (foreign() && html.startsWith("<![CDATA[", lt)) {
+      const end = html.indexOf("]]>", lt + 9);
+      at = end < 0 ? html.length : end + 3;
+      continue;
+    }
+    if (html[lt + 1] === "/") {
+      END_TAG.lastIndex = lt;
+      const tag = END_TAG.exec(html);
+      if (tag === null) {
+        at = lt + 1;
+        continue;
+      }
+      const name = tag[1].toLowerCase();
+      const index = open.map((entry) => entry.name).lastIndexOf(name);
+      if (index >= 0) open.length = index;
+      at = END_TAG.lastIndex;
+      continue;
+    }
+    if (html[lt + 1] === "!" || html[lt + 1] === "?") {
       const end = html.indexOf(">", lt + 2);
       at = end < 0 ? html.length : end + 1;
       continue;
@@ -280,14 +315,26 @@ function attributesOfHtml(html) {
       at = lt + 1;
       continue;
     }
+    const name = tag[1].toLowerCase();
+    const selfClosing = tag[3] === "/";
     const attrs = new Map();
-    for (const [, name, double, single, bare] of (tag[2] ?? "").matchAll(ATTRIBUTE)) {
-      const key = name.toLowerCase();
+    for (const [, attr, double, single, bare] of (tag[2] ?? "").matchAll(ATTRIBUTE)) {
+      const key = attr.toLowerCase();
       if (!attrs.has(key)) attrs.set(key, decodeEntities(double ?? single ?? bare ?? ""));
     }
-    elements.push((name) => attrs.get(name) ?? null);
+    elements.push((attr) => attrs.get(attr) ?? null);
     at = START_TAG.lastIndex;
-    const name = tag[1].toLowerCase();
+    if (foreign() && (BREAKOUT.has(name) || (name === "font" && ["color", "face", "size"].some((a) => attrs.has(a))))) {
+      while (foreign()) open.pop();
+    }
+    if (foreign()) {
+      if (!selfClosing) open.push({ name, foreign: !HTML_INSIDE_FOREIGN.has(name) });
+      continue;
+    }
+    if (name === "svg" || name === "math") {
+      if (!selfClosing) open.push({ name, foreign: true });
+      continue;
+    }
     if (name === "plaintext") break;
     if (RAW_TEXT.has(name)) {
       const close = new RegExp(`</${name}[\\s/>]`, "ig");
