@@ -49,6 +49,19 @@ function exportTargets(value: unknown): string[] {
 const noSandbox = sandboxUnavailable();
 if (noSandbox) console.warn(`skipping the pack tests that run npm: ${noSandbox}`);
 
+// No npm here: tgzProblems reads a map of paths and bytes, so this runs on every OS.
+test("tgzProblems refuses the rollout's own files in a vendored copy: apps/, apps.json, prompts/, skill/ and .env* at any depth", () => {
+  const files = new Map<string, Uint8Array>([
+    ["package/package.json", new TextEncoder().encode("{}")],
+    ["package/css/tokens.css", new Uint8Array([1])],
+  ]);
+  const base = tgzProblems(files);
+  expect(base.filter((problem) => problem.endsWith("must not ship"))).toEqual([]);
+  const extra = ["package/apps.json", "package/apps/x.json", "package/prompts/p.md", "package/skill/SKILL.md", "package/.env", "package/css/.env.local", "package/dist/.env/key"];
+  for (const name of extra) files.set(name, new Uint8Array([1]));
+  expect(tgzProblems(files)).toEqual([...base, ...[...extra].sort().map((name) => `${name} must not ship`)]);
+});
+
 describe.skipIf(Boolean(noSandbox))("bun scripts/pack.ts --out <dir>", () => {
   let tmp: string;
   let out: string;
@@ -101,12 +114,8 @@ describe.skipIf(Boolean(noSandbox))("bun scripts/pack.ts --out <dir>", () => {
     expect(listed.filter((name) => mustNotShip.test(name))).toEqual([]);
   });
 
-  test("tgzProblems refuses the rollout's own files in a vendored copy: apps/, apps.json, prompts/, skill/ and .env* at any depth", () => {
-    const files = readTgz(tgz);
-    expect(tgzProblems(files)).toEqual([]);
-    const extra = ["package/apps.json", "package/apps/x.json", "package/prompts/p.md", "package/skill/SKILL.md", "package/.env", "package/css/.env.local", "package/dist/.env/key"];
-    for (const name of extra) files.set(name, new Uint8Array([1]));
-    expect(tgzProblems(files)).toEqual([...extra].sort().map((name) => `${name} must not ship`));
+  test("tgzProblems finds no problem in the packed tgz", () => {
+    expect(tgzProblems(readTgz(tgz))).toEqual([]);
   });
 
   test("readTgz returns the files and bytes tar extracts; tokensCssSha256 matches the printed hash", () => {
