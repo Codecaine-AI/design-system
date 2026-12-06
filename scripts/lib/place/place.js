@@ -243,103 +243,52 @@ function decodeEntities(value) {
   });
 }
 
-/**
- * Elements whose content is raw text, not markup, in HTML content: a `<` inside them starts no element.
- * noscript is left out: with scripting off its content is markup, and reading it can only report more.
- */
-const RAW_TEXT = new Set(["script", "style", "textarea", "title", "iframe", "noembed", "noframes", "xmp"]);
-/** SVG and MathML elements whose content is HTML again (HTML integration and text integration points). */
-const HTML_INSIDE_FOREIGN = new Set(["foreignobject", "desc", "title", "mi", "mo", "mn", "ms", "mtext"]);
-/** HTML start tags that end foreign content, as the HTML parser does. */
-const BREAKOUT = new Set([
-  "b", "big", "blockquote", "body", "br", "center", "code", "dd", "div", "dl", "dt", "em", "embed", "h1", "h2", "h3", "h4",
-  "h5", "h6", "head", "hr", "i", "img", "li", "listing", "menu", "meta", "nobr", "ol", "p", "pre", "ruby", "s", "small",
-  "span", "strong", "strike", "sub", "sup", "table", "tt", "u", "ul", "var",
-]);
-const START_TAG = /<([a-zA-Z][^\s/>]*)((?:\s+[^\s"'=<>\/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>/y;
-const END_TAG = /<\/([a-zA-Z][^\s/>]*)[^>]*>/y;
-const ATTRIBUTE = /([^\s"'=<>\/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+const isTagNameStart = (c) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+const isHtmlSpace = (c) => c === 9 || c === 10 || c === 12 || c === 13 || c === 32;
 
 /**
- * The attributes of each live start tag in serialized HTML, such as `HtmlServer.renderToHtml` gives,
- * in document order. Comments, end tags, doctypes and the content of HTML raw-text elements are
- * skipped. Inside `svg` and `math` a tag can close itself, `<![CDATA[` runs to `]]>` and no element
- * is raw text, until an integration point such as `foreignObject` holds HTML again.
+ * The attributes of every start tag in serialized HTML, such as `HtmlServer.renderToHtml` gives.
+ * It reads a tag at each `<` and a letter, with the attribute rules of the HTML tokenizer, and skips
+ * no context: comments, CDATA and raw text are read too. So it never misses a live element. Text
+ * shaped like a tag inside a script, comment or CDATA can add a report, and never hides one.
  */
 function attributesOfHtml(html) {
   const elements = [];
-  // The open elements that change how content reads: svg, math, the elements in them, and integration points.
-  const open = [];
-  const foreign = () => open.length > 0 && open[open.length - 1].foreign;
-  let at = 0;
-  while (at < html.length) {
-    const lt = html.indexOf("<", at);
-    if (lt < 0) break;
-    if (html.startsWith("<!--", lt)) {
-      if (html.startsWith("<!-->", lt)) at = lt + 5;
-      else if (html.startsWith("<!--->", lt)) at = lt + 6;
-      else {
-        const end = html.indexOf("-->", lt + 4);
-        at = end < 0 ? html.length : end + 3;
-      }
-      continue;
-    }
-    if (foreign() && html.startsWith("<![CDATA[", lt)) {
-      const end = html.indexOf("]]>", lt + 9);
-      at = end < 0 ? html.length : end + 3;
-      continue;
-    }
-    if (html[lt + 1] === "/") {
-      END_TAG.lastIndex = lt;
-      const tag = END_TAG.exec(html);
-      if (tag === null) {
-        at = lt + 1;
+  const n = html.length;
+  for (let lt = html.indexOf("<"); lt >= 0; lt = html.indexOf("<", lt + 1)) {
+    if (!isTagNameStart(html.charCodeAt(lt + 1))) continue;
+    let i = lt + 1;
+    while (i < n && !isHtmlSpace(html.charCodeAt(i)) && html[i] !== "/" && html[i] !== ">") i++;
+    const attrs = new Map();
+    while (i < n && html[i] !== ">") {
+      if (isHtmlSpace(html.charCodeAt(i)) || html[i] === "/") {
+        i++;
         continue;
       }
-      const name = tag[1].toLowerCase();
-      const index = open.map((entry) => entry.name).lastIndexOf(name);
-      if (index >= 0) open.length = index;
-      at = END_TAG.lastIndex;
-      continue;
-    }
-    if (html[lt + 1] === "!" || html[lt + 1] === "?") {
-      const end = html.indexOf(">", lt + 2);
-      at = end < 0 ? html.length : end + 1;
-      continue;
-    }
-    START_TAG.lastIndex = lt;
-    const tag = START_TAG.exec(html);
-    if (tag === null) {
-      at = lt + 1;
-      continue;
-    }
-    const name = tag[1].toLowerCase();
-    const selfClosing = tag[3] === "/";
-    const attrs = new Map();
-    for (const [, attr, double, single, bare] of (tag[2] ?? "").matchAll(ATTRIBUTE)) {
-      const key = attr.toLowerCase();
-      if (!attrs.has(key)) attrs.set(key, decodeEntities(double ?? single ?? bare ?? ""));
+      // An attribute name runs to white space, "/", ">" or "=", and its first character can be "=".
+      const nameStart = i++;
+      while (i < n && !isHtmlSpace(html.charCodeAt(i)) && html[i] !== "/" && html[i] !== ">" && html[i] !== "=") i++;
+      const name = html.slice(nameStart, i).toLowerCase();
+      while (i < n && isHtmlSpace(html.charCodeAt(i))) i++;
+      let value = "";
+      if (html[i] === "=") {
+        i++;
+        while (i < n && isHtmlSpace(html.charCodeAt(i))) i++;
+        const quote = html[i];
+        if (quote === '"' || quote === "'") {
+          const close = html.indexOf(quote, i + 1);
+          const end = close < 0 ? n : close;
+          value = html.slice(i + 1, end);
+          i = end + 1;
+        } else {
+          const valueStart = i;
+          while (i < n && !isHtmlSpace(html.charCodeAt(i)) && html[i] !== ">") i++;
+          value = html.slice(valueStart, i);
+        }
+      }
+      if (!attrs.has(name)) attrs.set(name, decodeEntities(value));
     }
     elements.push((attr) => attrs.get(attr) ?? null);
-    at = START_TAG.lastIndex;
-    if (foreign() && (BREAKOUT.has(name) || (name === "font" && ["color", "face", "size"].some((a) => attrs.has(a))))) {
-      while (foreign()) open.pop();
-    }
-    if (foreign()) {
-      if (!selfClosing) open.push({ name, foreign: !HTML_INSIDE_FOREIGN.has(name) });
-      continue;
-    }
-    if (name === "svg" || name === "math") {
-      if (!selfClosing) open.push({ name, foreign: true });
-      continue;
-    }
-    if (name === "plaintext") break;
-    if (RAW_TEXT.has(name)) {
-      const close = new RegExp(`</${name}[\\s/>]`, "ig");
-      close.lastIndex = at;
-      const found = close.exec(html);
-      at = found === null ? html.length : found.index;
-    }
   }
   return elements;
 }

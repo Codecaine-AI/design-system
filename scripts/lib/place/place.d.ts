@@ -32,7 +32,8 @@ export declare function placeOf(record: PlaceRecord, role?: "group"): PlaceAttrs
 /**
  * Every place-shaped id that a screen-capture tool refuses, and every `for` or `aria-*` reference
  * to a place-shaped id, in `root`: serialized HTML (such as `HtmlServer.renderToHtml` gives) or a
- * DOM node and everything under it. One place id on two elements is allowed.
+ * DOM node and everything under it. One place id on two elements is allowed. In HTML it reads every
+ * start tag, so tag-shaped text inside a script, comment or CDATA is read too: it never misses one.
  * A test asserts `expect(checkPlaceIds(html)).toEqual([])`.
  */
 export declare function checkPlaceIds(root: string | ParentNode): ReadonlyArray<PlaceIdProblem>;

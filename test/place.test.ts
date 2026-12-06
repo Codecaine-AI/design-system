@@ -4,15 +4,15 @@ import { join } from "node:path";
 import { checkPlaceIds, placeAttrs, placeOf } from "../dist/js/place.js";
 
 type Case = { set: "real-shape" | "crafted" | "fuzz"; kind: string; value: string; annotator: boolean };
-type StoredCase = Omit<Case, "value"> & { value64: string };
+type StoredCase = Omit<Case, "value"> & { codes: number[] };
 
 /**
  * Synthetic ids in the shapes of stored record ids, crafted edge shapes and seeded fuzz, each with
  * the verdict of Annotator's own is_place_id (src/ax.rs and src/privacy.rs, built unchanged).
- * Values are stored in base64, so the fake key shapes never trip a secret scanner.
+ * Values are stored as code points, so neither a fake key shape nor a random run trips a secret scanner.
  */
 const cases: Case[] = (JSON.parse(readFileSync(join(import.meta.dir, "fixtures/place-ids.json"), "utf8")) as StoredCase[]).map(
-  ({ value64, ...rest }) => ({ ...rest, value: Buffer.from(value64, "base64").toString("utf8") }),
+  ({ codes, ...rest }) => ({ ...rest, value: String.fromCodePoint(...codes) }),
 );
 
 /** A fake key of a listed shape, built from parts so the source holds no key shape. */
@@ -115,9 +115,9 @@ describe("checkPlaceIds", () => {
     ]);
   });
 
-  test("refuses for and aria references to a place id, and reads quoted > and comments", () => {
+  test("refuses for and aria references to a place id, and reads a quoted >", () => {
     const html =
-      '<!-- <i id="recipe:a?b=1"> --><div title="a > b" aria-labelledby="label-1 session:ses_1"></div>' +
+      '<div title="a > b" aria-labelledby="label-1 session:ses_1"></div>' +
       '<label for="recipe:42">x</label><span id="label-1">ok</span>';
     expect(checkPlaceIds(html).map((p) => [p.reason, p.id])).toEqual([
       ["referenced", "session:ses_1"],
@@ -125,25 +125,25 @@ describe("checkPlaceIds", () => {
     ]);
   });
 
-  test("reads only live elements: raw-text content is text, and a comment hides nothing after it", () => {
-    const html =
-      '<iframe srcdoc="x"><div id="session:"></div></iframe><textarea><b id="recipe:a?b=1"></b></textarea>' +
-      '<script>if (a <!--b) x("<i id=\'session:\'>")</script><p id="recipe:a b"></p><!-- <i id="session:"> -->' +
-      '<SCRIPT>"</scriptx>"</SCRIPT ><span id="session:ok"></span><title><a id="session:"></a></title>';
-    expect(checkPlaceIds(html).map((p) => [p.reason, p.id])).toEqual([["refused", "recipe:a b"]]);
+  test("never misses a live element: comments, CDATA, raw text and svg hide nothing after them", () => {
+    // Each live <p id="session:"> follows markup that once hid it from a context-aware scan.
+    for (const before of [
+      '<script>if (a <!--b) x()</script>',
+      "<svg><title/></svg>",
+      "<svg><![CDATA[><script>]]></svg>",
+      "<svg><title><![CDATA[><script>]]></title></svg>",
+      "<svg><title><![CDATA[><textarea>]]></title></svg>",
+      "<iframe><div></iframe>",
+      '<p id="a" "b" =c>',
+    ]) {
+      const html = `${before}<p id="session:"></p>`;
+      expect([html, checkPlaceIds(html).map((p) => p.id)]).toEqual([html, ["session:"]]);
+    }
   });
 
-  test("reads svg and math as foreign content: self-closing tags, CDATA, no raw text, HTML again in foreignObject", () => {
-    const cases: Array<[string, string[]]> = [
-      ['<svg><title/></svg><p id="session:"></p>', ["session:"]],
-      ['<svg><![CDATA[><script>]]></svg><p id="session:"></p>', ["session:"]],
-      ['<svg><style><g id="session:"></g></style></svg>', ["session:"]],
-      ['<svg><foreignObject><textarea><b id="session:"></b></textarea><i id="recipe:a b"></i></foreignObject></svg>', ["recipe:a b"]],
-      ['<math><mi><script><b id="session:"></b></script></mi></math><p id="recipe:a b"></p>', ["recipe:a b"]],
-      ['<svg><g><div></div><textarea><b id="session:"></b></textarea></g></svg><p id="recipe:a b"></p>', ["recipe:a b"]],
-      ['<svg><title><b id="recipe:a b"></b></title></svg>', ["recipe:a b"]],
-    ];
-    for (const [html, refused] of cases) expect([html, checkPlaceIds(html).map((p) => p.id)]).toEqual([html, refused]);
+  test("reads tag-shaped text in raw text and comments too, so it reports more and never less", () => {
+    const html = '<textarea><b id="recipe:a?b=1"></b></textarea><!-- <i id="session:"> --><span id="session:ok"></span>';
+    expect(checkPlaceIds(html).map((p) => p.id)).toEqual(["recipe:a?b=1", "session:"]);
   });
 
   test("reads a DOM node and everything under it", () => {
