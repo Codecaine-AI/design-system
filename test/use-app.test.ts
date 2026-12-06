@@ -17,6 +17,7 @@ import { DESIGN_SYSTEM_ROOT } from "../scripts/lib/registry.ts";
 import { decodePng } from "../scripts/lib/png.ts";
 import { judge, stampOf, type Visit, visitPlan } from "../scripts/lib/use-app/log.ts";
 import { type ElementInfo, hoverTargets, stepRefusal } from "../scripts/lib/use-app/safety.ts";
+import { sandboxUnavailable } from "../scripts/lib/sandbox.ts";
 import { main } from "../scripts/use-app.ts";
 import { finishScratch } from "./leaks.ts";
 import { snapshotApp, writeRegistry } from "./snapshot-support.ts";
@@ -185,7 +186,8 @@ describe("refusals", () => {
   });
 });
 
-test("a run that changes the app's checkout fails, with what changed; HEAD and status are logged before and after", () => {
+// startApp refuses to run without the OS sandbox (sandbox-exec, macOS only), so the start command never writes.
+test.skipIf(Boolean(sandboxUnavailable()))("a run that changes the app's checkout fails, with what changed; HEAD and status are logged before and after", () => {
   const root = tree();
   expect(Bun.spawnSync(["git", "init", "-q", join(root, "app")]).exitCode).toBe(0);
   const out = join(scratch, "write-out");

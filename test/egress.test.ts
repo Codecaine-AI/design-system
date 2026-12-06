@@ -3,8 +3,10 @@
  * outbound connection counts as its own only while a run process listens on the target port.
  */
 import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 
 import { egressConnections, lsofConnections, lsofResult, parseLsof } from "../scripts/lib/egress.ts";
+import { SYSTEM_BIN } from "../scripts/lib/system-bin.ts";
 
 const HEADER = "COMMAND   PID USER   FD   TYPE             DEVICE SIZE/OFF NODE NAME";
 const ESTABLISHED = "bun     101 Ford   22u  IPv4 0xed9c65a12aae4e7f      0t0  TCP 127.0.0.1:49700->127.0.0.1:47020 (ESTABLISHED)";
@@ -40,7 +42,8 @@ describe("egressConnections", () => {
 });
 
 describe("lsofConnections", () => {
-  test("a sample that runs past its timeout is killed and counts as failed, never as no connections", async () => {
+  // lsof by its macOS path (/usr/sbin/lsof): elsewhere it may live in another dir, or be missing.
+  test.skipIf(!existsSync(SYSTEM_BIN.lsof))("a sample that runs past its timeout is killed and counts as failed, never as no connections", async () => {
     const result = await lsofConnections([process.pid], "-iTCP", 1);
     expect(result).toEqual({ ok: false, reason: "lsof timed out after 1 ms" });
   });

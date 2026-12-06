@@ -36,10 +36,16 @@ import { adoptStyleSheet, DETERMINISM_CSS } from "../scripts/lib/capture.ts";
 import { pinRepos, resetPinsForTests } from "../scripts/lib/git.ts";
 import { loadPlaywright, playwrightAnchor, playwrightUnavailable } from "../scripts/lib/playwright.ts";
 import { realHome } from "../scripts/lib/safe-paths.ts";
+import { sandboxUnavailable } from "../scripts/lib/sandbox.ts";
 import { SYSTEM_BIN } from "../scripts/lib/system-bin.ts";
 import { loadRegistry, type AppEntry, type Registry } from "../scripts/lib/registry.ts";
 import { finishScratch } from "./leaks.ts";
 import { toolRoot } from "./support.ts";
+
+/** startApp and launchBrowser refuse to run anything outside the OS sandbox (sandbox-exec, macOS only): tests that start a run or a browser skip without it. */
+const noSandbox = sandboxUnavailable();
+if (noSandbox) console.warn(`skipping the app-runner tests that start a run or a browser: ${noSandbox}`);
+const withSandbox = test.skipIf(Boolean(noSandbox));
 
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), "ds-runner-test-")));
 const outDir = join(scratch, "out");
@@ -270,7 +276,7 @@ describe("killRun", () => {
 });
 
 describe("startApp", () => {
-  test("serves from the printed URL, runs with the sanitized env, and stop() frees every port the run bound", async () => {
+  withSandbox("serves from the printed URL, runs with the sanitized env, and stop() frees every port the run bound", async () => {
     process.env.GITHUB_TOKEN = "ghp_planted";
     // The server starts in app/ but serves app/web (like docs-workbench: cwd docs-system, Vite root web/).
     const root = makeRoot();
@@ -297,12 +303,12 @@ describe("startApp", () => {
     expect(existsSync(running.tmp)).toBe(false);
   });
 
-  test("rejects when the start command exits before it is ready, naming the log", async () => {
+  withSandbox("rejects when the start command exits before it is ready, naming the log", async () => {
     const app = fixtureApp({ ui: 46913, helper: 46914 }, {}, { start: "echo boom; exit 3" });
     await expect(startApp(app, { root: makeRoot(), outDir, timeoutMs: 10_000 })).rejects.toThrow(/exited \(code 3\).*see .*\.log/);
   });
 
-  test("refuses a ready URL that is not on one of its profile ports, before contacting it", async () => {
+  withSandbox("refuses a ready URL that is not on one of its profile ports, before contacting it", async () => {
     let hits = 0;
     const other = Bun.serve({ hostname: "127.0.0.1", port: 46939, fetch: () => (hits++, new Response("not the app")) });
     try {
@@ -348,7 +354,7 @@ describe("startApp", () => {
     expect(existsSync(join(root, "spawned"))).toBe(false);
   });
 
-  test("static mode builds, then serves staticDir with an SPA fallback", async () => {
+  withSandbox("static mode builds, then serves staticDir with an SPA fallback", async () => {
     const secret = join(mkdtempSync(join(scratch, "outside-")), "owner-data.json");
     writeFileSync(secret, '{"token":"planted"}');
     const app = fixtureApp(
@@ -384,7 +390,7 @@ describe("startApp", () => {
     expect(existsSync(join(root, "spawned"))).toBe(false);
   });
 
-  test("runs its processes in the OS sandbox: no non-loopback egress, no .env reads, and bun still starts next to a .env", async () => {
+  withSandbox("runs its processes in the OS sandbox: no non-loopback egress, no .env reads, and bun still starts next to a .env", async () => {
     const root = makeRoot();
     writeFileSync(join(root, "app/.env"), "FIXTURE_SECRET=planted\n");
     // TEST-NET-1 (192.0.2.1) is unroutable: the sandbox refuses the connect before a packet leaves.
@@ -396,7 +402,7 @@ describe("startApp", () => {
     expect(JSON.parse(readFileSync(join(running.tmp, "env.json"), "utf8")).FIXTURE_SECRET).toBeUndefined();
   });
 
-  test("the sandbox keeps run processes to their own block, out of the real home and out of the tool's out dir", async () => {
+  withSandbox("the sandbox keeps run processes to their own block, out of the real home and out of the tool's out dir", async () => {
     // A live listener the run did not start (46939, outside its block 46900-46909): treated as an owner service.
     let strayHits = 0;
     const stray = Bun.serve({ hostname: "127.0.0.1", port: 46939, fetch: () => (strayHits++, new Response("stray")) });
@@ -425,7 +431,7 @@ describe("startApp", () => {
     expect(existsSync(join(root, "built"))).toBe(false);
   });
 
-  test("records a server-side connection to a loopback port the run does not own as a violation", async () => {
+  withSandbox("records a server-side connection to a loopback port the run does not own as a violation", async () => {
     // 46909 is in the run's block (46900-46909), so the sandbox lets the connection through. A listener there
     // before the start refuses the run (next test); one that appears while it runs (another service started
     // meanwhile) is reachable, and the run neither listens there nor names it, so the egress sampling flags it.
@@ -445,7 +451,7 @@ describe("startApp", () => {
     }
   });
 
-  test("a run that listens beyond loopback (0.0.0.0) is a violation and is stopped at once", async () => {
+  withSandbox("a run that listens beyond loopback (0.0.0.0) is a violation and is stopped at once", async () => {
     // The sandbox's `localhost:<port>` bind rule matches every local address (reviewer R3-A P1).
     const app = fixtureApp({ ui: 46903, helper: 46904 });
     app.runProfile.env = { ...app.runProfile.env, FIXTURE_HOST: "0.0.0.0" };
@@ -453,7 +459,7 @@ describe("startApp", () => {
     expect(await portOpen(46903)).toBe(false);
   });
 
-  test("refuses to start while any port of its block or allowedLocalPorts has a listener, named or not", async () => {
+  withSandbox("refuses to start while any port of its block or allowedLocalPorts has a listener, named or not", async () => {
     // Codex R3 P0 1: only the named ports were checked; the sandbox then let the run reach an unnamed block
     // port held by a service the run did not start.
     const root = makeRoot();
@@ -469,7 +475,7 @@ describe("startApp", () => {
     expect(await portOpen(46903)).toBe(false);
   });
 
-  test("a checkout the run may write whose .git entry, or the dir itself, changed by the time it stopped is a violation (Opus R4 P0-1)", async () => {
+  withSandbox("a checkout the run may write whose .git entry, or the dir itself, changed by the time it stopped is a violation (Opus R4 P0-1)", async () => {
     // The sandbox keeps a run from doing either; this stands in for a gap in it. The test (unsandboxed)
     // makes the change while the run is up, and stop() must report it so verify, snapshot and
     // registry-prove fail the run.
@@ -913,21 +919,21 @@ async function portsClosed(ports: number[], ms = 5_000): Promise<boolean> {
 }
 
 describe("a tool that ends without stopping its apps", () => {
-  test("process.exit: the exit hook kills the run's processes", async () => {
+  withSandbox("process.exit: the exit hook kills the run's processes", async () => {
     const { tool, tmp } = await lifecycle("exit", [46920, 46921]);
     expect(tmp).toBeDefined();
     expect(await tool.exited).toBe(3);
     expect(await portsClosed([46920, 46921])).toBe(true);
   }, 40_000);
 
-  test("an uncaught exception: the handlers stop the apps, then exit 1", async () => {
+  withSandbox("an uncaught exception: the handlers stop the apps, then exit 1", async () => {
     const { tool, tmp } = await lifecycle("throw", [46922, 46923]);
     expect(await tool.exited).toBe(1);
     expect(await portsClosed([46922, 46923], 1_000)).toBe(true);
     expect(existsSync(tmp!)).toBe(false);
   }, 40_000);
 
-  test("a signal: a run started during shutdown is refused", async () => {
+  withSandbox("a signal: a run started during shutdown is refused", async () => {
     const { tool, read } = await lifecycle("restart", [46927, 46928, 46932, 46933]);
     tool.kill("SIGINT");
     expect(await read("REFUSED", 15_000)).toMatch(/REFUSED .*shutting down/);
@@ -935,7 +941,7 @@ describe("a tool that ends without stopping its apps", () => {
     expect(await portsClosed([46927, 46928, 46932, 46933], 1_000)).toBe(true);
   }, 40_000);
 
-  test("a signal while the tool's own stop() is in flight: the handler waits for it, nothing is left", async () => {
+  withSandbox("a signal while the tool's own stop() is in flight: the handler waits for it, nothing is left", async () => {
     const { tool, tmp } = await lifecycle("stop-race", [46934, 46935]);
     expect(tmp).toBeDefined();
     expect(await tool.exited).toBe(130);
@@ -943,7 +949,7 @@ describe("a tool that ends without stopping its apps", () => {
     expect(existsSync(tmp!)).toBe(false);
   }, 40_000);
 
-  test("a signal while startApp waits for the ready line: the spawned server is stopped", async () => {
+  withSandbox("a signal while startApp waits for the ready line: the spawned server is stopped", async () => {
     const tool = Bun.spawn(["bun", join(import.meta.dir, "fixtures/runner/lifecycle.ts"), "before-ready", makeRoot(), outDir, "46936", "46938"], {
       stdout: "ignore",
       stderr: "ignore",
@@ -956,7 +962,7 @@ describe("a tool that ends without stopping its apps", () => {
     expect(await portsClosed([46936, 46938], 1_000)).toBe(true);
   }, 40_000);
 
-  test("SIGKILL: no hook runs, yet the watchdog takes the run's process group down with the tool", async () => {
+  withSandbox("SIGKILL: no hook runs, yet the watchdog takes the run's process group down with the tool", async () => {
     const records = join(scratch, "sigkill-out");
     const { tool, tmp } = await lifecycle("kill", [46907, 46908], records);
     tool.kill("SIGKILL");
@@ -1008,7 +1014,7 @@ describe("a tool that ends without stopping its apps", () => {
     }
   }, 20_000);
 
-  test.each([
+  withSandbox.each([
     ["SIGTERM", 143],
     ["SIGHUP", 129],
   ] as const)("%s to a tool that installed no handlers itself: startApp's handlers stop the app cleanly, then exit %d", async (sig, code) => {
@@ -1023,7 +1029,7 @@ describe("a tool that ends without stopping its apps", () => {
     expect(existsSync(join(records, "runs", "lifecycle-fixture.json"))).toBe(false);
   }, 40_000);
 
-  test("a second signal while the graceful stop waits on an app that ignores SIGTERM: everything is SIGKILLed at once", async () => {
+  withSandbox("a second signal while the graceful stop waits on an app that ignores SIGTERM: everything is SIGKILLed at once", async () => {
     const { tool, tmp } = await lifecycle("stubborn", [46922, 46923]);
     expect(tmp).toBeDefined();
     tool.kill("SIGINT");
@@ -1038,7 +1044,7 @@ describe("a tool that ends without stopping its apps", () => {
 });
 
 describe("system tools", () => {
-  test("ps and lsof run by absolute path, never through PATH (a planted ps on PATH is not run)", async () => {
+  withSandbox("ps and lsof run by absolute path, never through PATH (a planted ps on PATH is not run)", async () => {
     const planted = join(scratch, "planted-bin");
     mkdirSync(planted, { recursive: true });
     const marker = join(scratch, "planted-ran");
@@ -1057,7 +1063,7 @@ describe("system tools", () => {
 });
 
 describe("stop() when ps fails", () => {
-  test("kills the run's root groups, but does not claim the stop: it rejects and keeps the run record", async () => {
+  withSandbox("kills the run's root groups, but does not claim the stop: it rejects and keeps the run record", async () => {
     const records = join(scratch, "ps-fails");
     const running = await startApp(fixtureApp({ ui: 46924, helper: 46927 }), { root: makeRoot(), outDir: records, timeoutMs: 20_000 });
     const failingPs = join(scratch, "failing-ps");
@@ -1087,7 +1093,7 @@ describe("registry-prove", () => {
 });
 
 describe("launchBrowser", () => {
-  test("starts Chromium inside the OS sandbox (the run's ports only, writes only its own dirs) with the sanitized env and a temp HOME it removes afterwards", async () => {
+  withSandbox("starts Chromium inside the OS sandbox (the run's ports only, writes only its own dirs) with the sanitized env and a temp HOME it removes afterwards", async () => {
     // A stand-in headless shell (found through PLAYWRIGHT_BROWSERS_PATH) that reports its environment, its
     // arguments, whether it may write outside its own dirs and reach a port the run does not hold, then fails.
     const root = process.env.DS_MIRROR ?? toolRoot();

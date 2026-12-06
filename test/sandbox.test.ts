@@ -6,7 +6,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
@@ -657,7 +657,8 @@ test("realHome reads the user database, not $HOME", () => {
   });
   expect(probe.stdout.trim()).toBe(realHome());
   expect(probe.stdout.trim()).not.toBe(fake);
-  expect(realHome()).toMatch(/^\/Users\/[^/]+$/);
+  // os.userInfo() reads the user database too (getpwuid), never $HOME.
+  expect(realHome()).toBe(userInfo().homedir);
 });
 
 test("fails closed when sandbox-exec is missing", () => {

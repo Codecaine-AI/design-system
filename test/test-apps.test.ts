@@ -222,7 +222,8 @@ function testApps(args: string[]) {
     cwd: PKG,
     encoding: "utf8",
     env: { ...process.env, DS_TEST_SECRET: "must-not-cross" },
-    timeout: 120_000,
+    // One run of the main set takes about 110 s on an idle Mac (a sandbox profile per command); a busy one needs more.
+    timeout: 360_000,
   });
   let reports: Record<string, any> = {};
   if (args.includes("--json") && result.stdout.trim().startsWith("["))
@@ -282,7 +283,7 @@ describe.skipIf(!!noSandbox)("bun run test:apps", () => {
   beforeAll(() => {
     main = testApps(["--json", ...ids]);
     typecheck = testApps(["--json", "--no-tests", "--commands", "typecheck,build", "tsc"]);
-  }, 180_000);
+  }, 600_000);
   const result = (id: string) => (id === "tsc" ? typecheck : main).reports[id]?.commands?.[0];
 
   test("exits 1 when any command fails its baseline or writes unexpectedly", () => {
