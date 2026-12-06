@@ -1,0 +1,702 @@
+{
+  "schemaVersion": 1,
+  "id": "doc-babbefa640baa14cc8f20706ddfa338c",
+  "title": "Place Ids",
+  "root": "root",
+  "blocks": {
+    "root": {
+      "id": "root",
+      "type": "paragraph",
+      "props": {},
+      "children": [
+        "intro",
+        "path",
+        "h-use",
+        "use-lead",
+        "use-code",
+        "use-rules-lead",
+        "use-1",
+        "use-2",
+        "use-3",
+        "use-4",
+        "h-rules",
+        "rules-lead",
+        "rules-table",
+        "role",
+        "abort",
+        "h-check",
+        "check-lead",
+        "check-code",
+        "check-out-lead",
+        "check-1",
+        "check-2",
+        "template"
+      ]
+    },
+    "intro": {
+      "id": "intro",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "A place id is a stable "
+        },
+        {
+          "insert": "kind:value",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " HTML id that names one stored record, such as "
+        },
+        {
+          "insert": "account:acct_checking",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ". A screen-capture tool such as Annotator reads it and tells an agent the exact record you pointed at. This page shows how an app sets place ids with the "
+        },
+        {
+          "insert": "./place",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " subpath, and the rules the helpers keep."
+        }
+      ],
+      "children": []
+    },
+    "path": {
+      "id": "path",
+      "type": "process-outline",
+      "props": {
+        "steps": [
+          {
+            "text": "From a Record Key to a Capture",
+            "steps": [
+              {
+                "text": "Render",
+                "steps": [
+                  {
+                    "text": "The shared renderer calls `placeOf(record)` on the item root"
+                  },
+                  {
+                    "text": "`placeOf` gives `{ id: \"kind:value\" }`, or `{}` for an unsafe id"
+                  }
+                ]
+              },
+              {
+                "text": "Capture",
+                "steps": [
+                  {
+                    "text": "Chromium exposes the HTML id as `AXDOMIdentifier`"
+                  },
+                  {
+                    "kind": "note",
+                    "text": "Chromium never exposes data-* attributes"
+                  },
+                  {
+                    "text": "Annotator climbs from the clicked element through up to 64 parents"
+                  },
+                  {
+                    "text": "Annotator keeps the nearest place id in the capture"
+                  },
+                  {
+                    "text": "The agent opens the record that the place id names"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "children": []
+    },
+    "h-use": {
+      "id": "h-use",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "Set a Place Id"
+        }
+      ],
+      "children": []
+    },
+    "use-lead": {
+      "id": "use-lead",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "Set the id once, in the shared renderer that already gets the record. Every page that uses the renderer then carries the id with no change."
+        }
+      ],
+      "children": []
+    },
+    "use-code": {
+      "id": "use-code",
+      "type": "code",
+      "props": {
+        "language": "ts"
+      },
+      "text": [
+        {
+          "insert": "import { placeOf, placeAttrs } from \"@codecaine-ai/design-system/place\"\n\n// placeOf takes { kind: string; id: string }. kind is the stored record kind.\nexport const ListItem = (h, { record, children }) =>\n  h.li.attrs(record ? placeOf(record) : {}).children(children)\n// -> <li id=\"session:ses_0042\">\n\n// An app with no kind field uses one stable noun for what the list shows.\nh.li.key(recipe.id).attrs(placeAttrs(\"recipe\", recipe.id))\n\n// Keep other attributes beside the place id.\nh.a.attrs({ ...placeOf(account), class: \"ds-nav-item\", href })\n\n// An unsafe id, or the reserved kinds doc and block, give {}."
+        }
+      ],
+      "children": []
+    },
+    "use-rules-lead": {
+      "id": "use-rules-lead",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "Four rules decide which element gets an id and which kind it uses."
+        }
+      ],
+      "children": []
+    },
+    "use-1": {
+      "id": "use-1",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "Give an id to each row, card, list item, tree node and tab that shows or opens one record. A view tab, a nav row for a view and an icon get none."
+        }
+      ],
+      "children": []
+    },
+    "use-2": {
+      "id": "use-2",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "Give one record one kind on every page. If the record has a stored kind, use it."
+        }
+      ],
+      "children": []
+    },
+    "use-3": {
+      "id": "use-3",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "If one record shows twice on a page, give both elements the same place id. Never point "
+        },
+        {
+          "insert": "for",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": "list",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " or an "
+        },
+        {
+          "insert": "aria-*",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " id reference at a place id."
+        }
+      ],
+      "children": []
+    },
+    "use-4": {
+      "id": "use-4",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "On a record tab, put the place id on the "
+        },
+        {
+          "insert": "role=\"tab\"",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " element. Keep a unique id on its label for "
+        },
+        {
+          "insert": "aria-labelledby",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": "."
+        }
+      ],
+      "children": []
+    },
+    "h-rules": {
+      "id": "h-rules",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "Rules the Helpers Keep"
+        }
+      ],
+      "children": []
+    },
+    "rules-lead": {
+      "id": "rules-lead",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "The helpers give "
+        },
+        {
+          "insert": "{}",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " for an id that Annotator cannot keep as it is. The rules match "
+        },
+        {
+          "insert": "is_place_id",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " in Annotator "
+        },
+        {
+          "insert": "src/ax.rs",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " and its privacy filter in "
+        },
+        {
+          "insert": "src/privacy.rs",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": "."
+        }
+      ],
+      "children": []
+    },
+    "rules-table": {
+      "id": "rules-table",
+      "type": "structured-table",
+      "props": {
+        "columns": [
+          "Part",
+          "Rule",
+          "Refused example"
+        ],
+        "rows": [
+          [
+            "Kind",
+            [
+              {
+                "insert": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+                "attributes": {
+                  "code": true
+                }
+              }
+            ],
+            [
+              {
+                "insert": "a--b:c",
+                "attributes": {
+                  "code": true
+                }
+              }
+            ]
+          ],
+          [
+            "Kind",
+            "Not doc or block. The docs viewer owns them.",
+            [
+              {
+                "insert": "doc:p1",
+                "attributes": {
+                  "code": true
+                }
+              }
+            ]
+          ],
+          [
+            "Value",
+            "Not empty",
+            [
+              {
+                "insert": "session:",
+                "attributes": {
+                  "code": true
+                }
+              }
+            ]
+          ],
+          [
+            "Value",
+            "No white space, for the HTML id rules",
+            [
+              {
+                "insert": "recipe:a b",
+                "attributes": {
+                  "code": true
+                }
+              }
+            ]
+          ],
+          [
+            "Value",
+            "No URL query, fragment or login",
+            [
+              {
+                "insert": "session:a?b=1",
+                "attributes": {
+                  "code": true
+                }
+              }
+            ]
+          ],
+          [
+            "Value",
+            "No key shape",
+            [
+              {
+                "insert": "recipe:sk-proj-…",
+                "attributes": {
+                  "code": true
+                }
+              }
+            ]
+          ],
+          [
+            "Whole id",
+            "At most 200 Unicode characters",
+            "201 characters"
+          ]
+        ],
+        "title": "What the helpers refuse"
+      },
+      "children": []
+    },
+    "role": {
+      "id": "role",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "Pass "
+        },
+        {
+          "insert": "\"group\"",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " as the role only on a plain "
+        },
+        {
+          "insert": "div",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " or "
+        },
+        {
+          "insert": "span",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ". The role keeps the element in the accessibility tree."
+        }
+      ],
+      "children": []
+    },
+    "abort": {
+      "id": "abort",
+      "type": "callout",
+      "props": {
+        "tone": "warning"
+      },
+      "text": [
+        {
+          "insert": "Annotator skips an id with a bad kind, but a good kind with a bad value stops its whole climb. One hand-written bad id hides the place of every parent."
+        }
+      ],
+      "children": []
+    },
+    "h-check": {
+      "id": "h-check",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "Check the Rendered Page"
+        }
+      ],
+      "children": []
+    },
+    "check-lead": {
+      "id": "check-lead",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "Each renderer test asserts the exact place id and runs "
+        },
+        {
+          "insert": "checkPlaceIds",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ". It walks an Effect UI test element, such as "
+        },
+        {
+          "insert": "play.root.container",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", or a DOM node. It throws on an HTML string, because it parses no HTML."
+        }
+      ],
+      "children": []
+    },
+    "check-code": {
+      "id": "check-code",
+      "type": "code",
+      "props": {
+        "language": "ts"
+      },
+      "text": [
+        {
+          "insert": "import { checkPlaceIds } from \"@codecaine-ai/design-system/place\"\n\nconst play = yield* HtmlPlay.make(Story, {})\nyield* play.expect(HtmlLocator.role(\"link\", { name: \"Checking\" })).toHaveAttribute(\"id\", \"account:acct_checking\")\nexpect(checkPlaceIds(play.root.container)).toEqual([])"
+        }
+      ],
+      "children": []
+    },
+    "check-out-lead": {
+      "id": "check-out-lead",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "Each problem has the id, a reason and a message. The check allows one place id on two elements."
+        }
+      ],
+      "children": []
+    },
+    "check-1": {
+      "id": "check-1",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "The reason "
+        },
+        {
+          "insert": "refused",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " means the id has a place kind, but Annotator refuses it or it holds white space."
+        }
+      ],
+      "children": []
+    },
+    "check-2": {
+      "id": "check-2",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "The reason "
+        },
+        {
+          "insert": "referenced",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " means an id reference points at an id of the place shape. The check reads "
+        },
+        {
+          "insert": "for",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": "form",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": "list",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": "headers",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": "itemref",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": "popovertarget",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": "commandfor",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " and the "
+        },
+        {
+          "insert": "aria-*",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " id attributes."
+        }
+      ],
+      "children": []
+    },
+    "template": {
+      "id": "template",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "The "
+        },
+        {
+          "insert": "effect-app-shell",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " template shows the call. A nav row with a "
+        },
+        {
+          "insert": "place",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " field, such as "
+        },
+        {
+          "insert": "{ kind: \"account\", id: \"acct_1\" }",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", gets its place id in "
+        },
+        {
+          "insert": "NavItem",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " and "
+        },
+        {
+          "insert": "SubNav",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": "."
+        }
+      ],
+      "children": []
+    }
+  }
+}

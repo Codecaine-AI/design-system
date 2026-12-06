@@ -1,7 +1,8 @@
+import { checkPlaceIds } from '@codecaine-ai/design-system/place';
 import { Html } from '@effect/ui/html';
 import { HtmlLocator, HtmlPlay } from '@effect/ui/html/testing';
 import { Locator, TestHost } from '@effect/ui/testing';
-import { describe, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { Effect, Schema } from 'effect';
 import { AppShell, type NavSection } from '.';
 
@@ -19,8 +20,10 @@ const sections: ReadonlyArray<NavSection> = [{
       children: [
         { id: 'review', label: 'Review', href: '/transactions/review', current: true },
         { id: 'rules', label: 'Rules', href: '/transactions/rules' },
+        { id: 'savings', label: 'Savings', href: '/accounts/acct_savings', place: { kind: 'account', id: 'acct_savings' } },
       ],
     },
+    { id: 'checking', label: 'Checking', href: '/accounts/acct_checking', place: { kind: 'account', id: 'acct_checking' } },
     {
       id: 'reports',
       label: 'Reports',
@@ -79,5 +82,19 @@ describe('AppShell', () => {
 
       const open = yield* HtmlPlay.make(Fixture, { inspector: { ...inspector, open: true } });
       yield* open.expect(shell).toHaveAttribute('data-inspector', 'open');
+    }).pipe(Effect.scoped, Effect.provide(TestHost.layer()))));
+
+  test('gives a row that opens a record its place id, and a view row none', () =>
+    Effect.runPromise(Effect.gen(function*() {
+      const play = yield* HtmlPlay.make(Fixture, {});
+      yield* play.expect(HtmlLocator.role('link', { name: 'Checking' })).toHaveAttribute('id', 'account:acct_checking');
+      yield* play.expect(HtmlLocator.role('link', { name: 'Savings' })).toHaveAttribute('id', 'account:acct_savings');
+      // A row for a view, such as Reports, carries no id.
+      const all = (node: TestHost.TestNode): TestHost.TestNode[] =>
+        node._tag === 'Element' ? [node, ...node.children.flatMap(all)] : [node];
+      const reports = all(play.root.container).find((node) => node._tag === 'Element' && node.attrs.href === '/reports');
+      expect(reports?._tag).toBe('Element');
+      expect(reports?._tag === 'Element' ? reports.attrs : {}).not.toHaveProperty('id');
+      expect(checkPlaceIds(play.root.container)).toEqual([]);
     }).pipe(Effect.scoped, Effect.provide(TestHost.layer()))));
 });

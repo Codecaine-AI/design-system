@@ -164,7 +164,8 @@ describe("refusals", () => {
   test.each([
     ["no --app", args(), 2, /--app is required/],
     ["an unknown option", args("--app", "idle", "--bogus"), 2, /unknown option --bogus/],
-    ["an --out-dir inside a git checkout", ["--app", "idle", "--registry", registry, "--out-dir", join(DESIGN_SYSTEM_ROOT, "use-app-out")], 2, /inside the git checkout/],
+    // Under the owner's tree (a checkout in ~/workspace) that refusal comes first. Either one refuses the path.
+    ["an --out-dir inside a git checkout", ["--app", "idle", "--registry", registry, "--out-dir", join(DESIGN_SYSTEM_ROOT, "use-app-out")], 2, /inside the git checkout|resolves into the owner's tree/],
     ["an app the registry does not list", args("--app", "nope"), 2, /no app "nope"/],
     ["an Electron app without the opt-in", args("--app", "desk"), 2, /desk: Electron runs are refused/],
     ["run mode none", args("--app", "idle"), 0, /idle: run mode none \(a library\): nothing to run/],

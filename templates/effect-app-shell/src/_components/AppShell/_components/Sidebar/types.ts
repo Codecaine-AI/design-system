@@ -9,6 +9,8 @@ export const NavItemConfig: Schema.Codec<NavItemConfig> = Schema.Struct({
   current: Schema.optionalKey(Schema.Boolean),
   active: Schema.optionalKey(Schema.Boolean),
   dividerAfter: Schema.optionalKey(Schema.Boolean),
+  /** The record the row opens, such as `{ kind: 'account', id: 'acct_1' }`. A row for a view has none. */
+  place: Schema.optionalKey(Schema.Struct({ kind: Schema.String, id: Schema.String })),
   children: Schema.optionalKey(Schema.Array(Schema.suspend(() => NavItemConfig))),
 });
 
@@ -20,6 +22,7 @@ export interface NavItemConfig {
   readonly current?: boolean;
   readonly active?: boolean;
   readonly dividerAfter?: boolean;
+  readonly place?: { readonly kind: string; readonly id: string };
   readonly children?: ReadonlyArray<NavItemConfig>;
 }
 

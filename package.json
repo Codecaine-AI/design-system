@@ -1,6 +1,6 @@
 {
   "name": "@codecaine-ai/design-system",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -15,6 +15,10 @@
     ".": {
       "types": "./dist/js/index.d.ts",
       "default": "./dist/js/index.js"
+    },
+    "./place": {
+      "types": "./dist/js/place.d.ts",
+      "default": "./dist/js/place.js"
     },
     "./fonts.css": {
       "style": "./css/fonts.css",
