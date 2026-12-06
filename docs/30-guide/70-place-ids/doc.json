@@ -202,6 +202,15 @@
           }
         },
         {
+          "insert": ", "
+        },
+        {
+          "insert": "list",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
           "insert": " or an "
         },
         {
@@ -211,7 +220,7 @@
           }
         },
         {
-          "insert": " id list at a place id."
+          "insert": " id reference at a place id."
         }
       ],
       "children": []
@@ -556,7 +565,7 @@
           }
         },
         {
-          "insert": " means "
+          "insert": " means an id reference points at an id of the place shape. The check reads "
         },
         {
           "insert": "for",
@@ -565,7 +574,61 @@
           }
         },
         {
-          "insert": " or an "
+          "insert": ", "
+        },
+        {
+          "insert": "form",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": "list",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": "headers",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": "itemref",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": "popovertarget",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", "
+        },
+        {
+          "insert": "commandfor",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " and the "
         },
         {
           "insert": "aria-*",
@@ -574,7 +637,7 @@
           }
         },
         {
-          "insert": " id list points at an id of the place shape."
+          "insert": " id attributes."
         }
       ],
       "children": []
