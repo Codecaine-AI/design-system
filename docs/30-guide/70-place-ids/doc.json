@@ -19,6 +19,7 @@
         "use-2",
         "use-3",
         "use-4",
+        "use-5",
         "h-rules",
         "rules-lead",
         "rules-table",
@@ -160,7 +161,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Four rules decide which element gets an id and which kind it uses."
+          "insert": "Five rules decide which element gets an id and which kind it uses."
         }
       ],
       "children": []
@@ -231,7 +232,7 @@
       "props": {},
       "text": [
         {
-          "insert": "On a record tab, put the place id on the "
+          "insert": "On a record tab with no id of its own, put the place id on the "
         },
         {
           "insert": "role=\"tab\"",
@@ -240,7 +241,7 @@
           }
         },
         {
-          "insert": " element. Keep a unique id on its label for "
+          "insert": " element. If a tabpanel names the tab through "
         },
         {
           "insert": "aria-labelledby",
@@ -249,7 +250,18 @@
           }
         },
         {
-          "insert": "."
+          "insert": ", keep the tab's id and put the place id on its parent."
+        }
+      ],
+      "children": []
+    },
+    "use-5": {
+      "id": "use-5",
+      "type": "list-item",
+      "props": {},
+      "text": [
+        {
+          "insert": "Never replace an id that code or ARIA uses. Keep that id, and put the place id on a parent or a child element."
         }
       ],
       "children": []
