@@ -9,8 +9,8 @@ Sources: the rules paraphrase Jakub Krehel's agent skills (https://github.com/ja
 - `decisions.json` holds Ford's decisions, the source catalogs and the dropped rules.
 - `scripts/design-score/rules.ts` (`loadRules`) reads the folder.
 
-- 311 rules. All 419 source ids are covered: 402 merge into a rule's `sources`, and 17 are dropped (mobile only). 8 later rules (5 layout, 2 typography, 1 color) come from no catalog and name their own id in `sources`.
-- 13 new `ks-` rules cover "clunky": alignment, control heights, spacing and layout shift.
+- 312 rules. All 419 source ids are covered: 402 merge into a rule's `sources`, and 17 are dropped (mobile only). 9 later rules (5 layout, 2 typography, 1 color, 1 motion) come from no catalog and name their own id in `sources`.
+- 14 new `ks-` rules cover "clunky": alignment, control heights, spacing, layout shift and view changes that snap.
 - Each rule has `id`, `area`, `title`, `rule`, `severity`, `layer`, `values`, `sources` and `check`. Some also have `notes`. Taste-only rules also have `taste: true`.
 - `check` is the verifier check that decides the rule, or `null` when no check exists yet.
 
@@ -20,6 +20,7 @@ Sources: the rules paraphrase Jakub Krehel's agent skills (https://github.com/ja
 2. Press scale passes anywhere from 0.95 to 0.98.
 3. Hit target: under 24px fails, under 32px warns.
 4. Reduced-motion rules are warnings only.
+5. A view change never snaps. A page, column, preview or panel that a click swaps in fades in with opacity only, quickly, and no click waits on it (`ks-view-change-fade`). For such a view it overrides every other motion rule here.
 
 ## Counts
 
@@ -27,10 +28,10 @@ Sources: the rules paraphrase Jakub Krehel's agent skills (https://github.com/ja
 | --- | --- | --- | --- | --- | --- |
 | static | 17 | 78 | | | 95 |
 | runtime | 28 | 85 | | | 113 |
-| motion | 8 | 50 | | | 58 |
+| motion | 8 | 51 | | | 59 |
 | visual | | | 26 | | 26 |
 | human | | 3 | | 16 | 19 |
-| Total | 53 | 216 | 26 | 16 | 311 |
+| Total | 53 | 217 | 26 | 16 | 312 |
 
 - `judge` means a model judge decides it from screenshots, or from extracted text for copy rules (the notes say which).
 - `human` means taste or process. These rules are marked `taste: true` and never block a score.
@@ -42,7 +43,7 @@ Sources: the rules paraphrase Jakub Krehel's agent skills (https://github.com/ja
 | layout | `rules/layout.json` | 48 |
 | typography | `rules/typography.json` | 46 |
 | color | `rules/color.json` | 39 |
-| motion | `rules/motion.json` | 43 |
+| motion | `rules/motion.json` | 44 |
 | interaction | `rules/interaction.json` | 28 |
 | accessibility | `rules/accessibility.json` | 56 |
 | writing | `rules/writing.json` | 19 |
@@ -50,7 +51,7 @@ Sources: the rules paraphrase Jakub Krehel's agent skills (https://github.com/ja
 
 ## Check map
 
-105 rules have a check. 206 do not yet (88 static, 56 runtime, 43 motion, 19 human).
+105 rules have a check. 207 do not yet (88 static, 56 runtime, 44 motion, 19 human).
 
 | Check | Rules | Rule ids |
 | --- | --- | --- |
@@ -104,6 +105,7 @@ Notes on the map:
 | `ks-no-state-shift` | fail | `R-state-shift` | A state change moves or resizes a neighbour by 1px or more |
 | `ks-icon-size-consistent` | warn | none yet | Icons of one role differ in size |
 | `ks-motion-tokens` | fail | `S-motion-literal` | ms or cubic-bezier literal |
+| `ks-view-change-fade` | warn | none yet | A page, column, preview or panel that a click swaps in appears with no fade |
 | `ks-no-size-literals` | fail | none (`lint:apps`) | Size, space, radius or font literal |
 
 ## Dropped (mobile only)

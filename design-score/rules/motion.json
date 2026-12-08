@@ -50,6 +50,24 @@
       "check": "S-motion-literal"
     },
     {
+      "id": "ks-view-change-fade",
+      "area": "motion",
+      "title": "View changes fade, never snap",
+      "rule": "Each view that a navigation or pick mounts (a page, a column, a preview, a panel) fades in once with opacity only over --ds-motion-duration-base and --ds-motion-easing-decelerate; a view that stays mounted never replays it, the old view leaves at once, nothing slides, no click waits on it, and it is off under reduced motion. For such a view this rule overrides every other motion rule in this catalog (direction, travel, blur, scale, cross-fade and duration).",
+      "severity": "warn",
+      "layer": "motion",
+      "values": {
+        "duration": "--ds-motion-duration-base",
+        "easing": "--ds-motion-easing-decelerate",
+        "property": "opacity"
+      },
+      "sources": [
+        "ks-view-change-fade"
+      ],
+      "notes": "Ford's decision 2026-12-08 (Knowledge app PR 435): quick fades read as polished, instant snaps do not. A slide re-runs on each sibling pick and pops, so only opacity moves. For a view swap it takes precedence over ui-high-frequency-instant, 13-no-animate-data-tab-swap, 17-duration-by-size and 17-movement-range; data that changes in place still shows at once.",
+      "check": null
+    },
+    {
       "id": "ui-transitions-for-state",
       "area": "motion",
       "title": "Transitions for state",
@@ -67,7 +85,7 @@
       "id": "ui-high-frequency-instant",
       "area": "motion",
       "title": "Frequent interactions are instant",
-      "rule": "Keystrokes, row and menu-item hovers and tab switches are instant or 150ms or less of opacity or background-color, with no entrance animation.",
+      "rule": "Keystrokes, row and menu-item hovers and tab switches are instant or 150ms or less of opacity or background-color, with no entrance animation. A tab or click that mounts a new page, column, preview or panel fades it in by ks-view-change-fade.",
       "severity": "warn",
       "layer": "motion",
       "values": {
@@ -98,7 +116,7 @@
       "id": "13-no-animate-data-tab-swap",
       "area": "motion",
       "title": "No animated data swaps",
-      "rule": "Content swaps between data tabs show the new data at once.",
+      "rule": "Data that changes in place (a number, a row's value, a live update) shows at once; a tab that mounts a new panel fades it in by ks-view-change-fade.",
       "severity": "warn",
       "layer": "motion",
       "values": null,
@@ -111,7 +129,7 @@
       "id": "17-duration-by-size",
       "area": "motion",
       "title": "Duration by size",
-      "rule": "Duration scales with what moves: small 150ms, menus and tabs 250ms, modals, drawers and panels 350-450ms.",
+      "rule": "Duration scales with what moves: small 150ms, menus and tabs 250ms, modals, drawers and panels 350-450ms. A page, column, preview or panel that a click swaps in follows ks-view-change-fade instead.",
       "severity": "warn",
       "layer": "motion",
       "values": {
@@ -230,7 +248,7 @@
       "id": "17-movement-range",
       "area": "motion",
       "title": "Small travel",
-      "rule": "Travel stays small: 4px for text swaps, about 8px for page transitions, 8-32px for most elements, up to 70% for sheets.",
+      "rule": "Travel stays small: 4px for text swaps, about 8px for page transitions, 8-32px for most elements, up to 70% for sheets. A page, column, preview or panel that a click swaps in does not travel: it follows ks-view-change-fade.",
       "severity": "warn",
       "layer": "motion",
       "values": {
