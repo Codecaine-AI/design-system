@@ -401,13 +401,19 @@
       "waitFor": ".ds-shell",
       "actions": [
         {
-          "click": "button:has-text(\"Connect T3 Code\")"
+          "click": ".attention-bell"
+        },
+        {
+          "waitFor": ".attention-panel:not([hidden])"
+        },
+        {
+          "click": ".attention-panel button:has-text(\"Connect T3 Code\")"
         },
         {
           "wait": 600
         }
       ],
-      "note": "Audit state connect-t3: POST /api/t3/sign-in is aborted by the read-only guard"
+      "note": "Audit state connect-t3: the T3 Code status is a row of the sidebar's Attention tray, so the bell opens the tray first. POST /api/t3/sign-in is aborted by the read-only guard"
     },
     {
       "id": "inbox-list",
