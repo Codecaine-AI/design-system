@@ -50,6 +50,24 @@
       "check": "S-motion-literal"
     },
     {
+      "id": "ks-view-change-fade",
+      "area": "motion",
+      "title": "View changes fade, never snap",
+      "rule": "A view that a navigation or pick swaps in (a page, a column, a preview, a panel) fades in with opacity only over --ds-motion-duration-base and --ds-motion-easing-decelerate; the old view leaves at once, nothing slides, no click waits on it, and it is off under reduced motion.",
+      "severity": "warn",
+      "layer": "motion",
+      "values": {
+        "duration": "--ds-motion-duration-base",
+        "easing": "--ds-motion-easing-decelerate",
+        "property": "opacity"
+      },
+      "sources": [
+        "ks-view-change-fade"
+      ],
+      "notes": "Ford's decision 2026-12-08 (Knowledge app PR 435): quick fades read as polished, instant snaps do not. A slide re-runs on each sibling pick and pops, so only opacity moves.",
+      "check": null
+    },
+    {
       "id": "ui-transitions-for-state",
       "area": "motion",
       "title": "Transitions for state",

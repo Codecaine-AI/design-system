@@ -16,7 +16,8 @@
       "failBelowPx": 24,
       "warnBelowPx": 32
     },
-    "reducedMotion": "warn-only"
+    "reducedMotion": "warn-only",
+    "viewChange": "fade-in-opacity-only"
   },
   "sources": {
     "skills": "outputs/skills-rule-catalog.json (248 rules)",
