@@ -50,7 +50,7 @@
           }
         },
         {
-          "insert": " in the source, and record real animations while the run hovers and presses controls. The area has 2 static checks, 3 motion checks and 43 rules in "
+          "insert": " in the source, and record real animations while the run hovers and presses controls. The area has 2 static checks, 3 motion checks and 44 rules in "
         },
         {
           "insert": "design-score/rules/motion.json",
@@ -686,7 +686,7 @@
           }
         },
         {
-          "insert": " names the check that decides it, or none. 15 rules have a check, and 28 have none yet."
+          "insert": " names the check that decides it, or none. 15 rules have a check, and 29 have none yet."
         }
       ],
       "children": []
@@ -989,7 +989,25 @@
       "props": {},
       "text": [
         {
-          "insert": "No check measures these rules yet. Human rules need a person to review the motion."
+          "insert": "No check measures these rules yet. Human rules need a person to review the motion. Under "
+        },
+        {
+          "insert": "ks-view-change-fade",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", a view that a click or navigation swaps in fades in with opacity only over "
+        },
+        {
+          "insert": "--ds-motion-duration-base",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ", and nothing slides."
         }
       ],
       "children": []
@@ -1004,6 +1022,18 @@
           "Severity"
         ],
         "rows": [
+          [
+            [
+              {
+                "insert": "ks-view-change-fade",
+                "attributes": {
+                  "code": true
+                }
+              }
+            ],
+            "View changes fade, never snap",
+            "Warn"
+          ],
           [
             [
               {
