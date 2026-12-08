@@ -64,7 +64,7 @@
       "sources": [
         "ks-view-change-fade"
       ],
-      "notes": "Ford's decision 2026-12-08 (Knowledge app PR 435): quick fades read as polished, instant snaps do not. A slide re-runs on each sibling pick and pops, so only opacity moves. It narrows 13-no-animate-data-tab-swap: data that changes in place still shows at once.",
+      "notes": "Ford's decision 2026-12-08 (Knowledge app PR 435): quick fades read as polished, instant snaps do not. A slide re-runs on each sibling pick and pops, so only opacity moves. For a view swap it takes precedence over ui-high-frequency-instant, 13-no-animate-data-tab-swap, 17-duration-by-size and 17-movement-range; data that changes in place still shows at once.",
       "check": null
     },
     {
@@ -85,7 +85,7 @@
       "id": "ui-high-frequency-instant",
       "area": "motion",
       "title": "Frequent interactions are instant",
-      "rule": "Keystrokes, row and menu-item hovers and tab switches are instant or 150ms or less of opacity or background-color, with no entrance animation.",
+      "rule": "Keystrokes, row and menu-item hovers and tab switches are instant or 150ms or less of opacity or background-color, with no entrance animation. A tab or click that mounts a new page, column, preview or panel fades it in by ks-view-change-fade.",
       "severity": "warn",
       "layer": "motion",
       "values": {
@@ -129,7 +129,7 @@
       "id": "17-duration-by-size",
       "area": "motion",
       "title": "Duration by size",
-      "rule": "Duration scales with what moves: small 150ms, menus and tabs 250ms, modals, drawers and panels 350-450ms.",
+      "rule": "Duration scales with what moves: small 150ms, menus and tabs 250ms, modals, drawers and panels 350-450ms. A page, column, preview or panel that a click swaps in follows ks-view-change-fade instead.",
       "severity": "warn",
       "layer": "motion",
       "values": {
@@ -248,7 +248,7 @@
       "id": "17-movement-range",
       "area": "motion",
       "title": "Small travel",
-      "rule": "Travel stays small: 4px for text swaps, about 8px for page transitions, 8-32px for most elements, up to 70% for sheets.",
+      "rule": "Travel stays small: 4px for text swaps, about 8px for page transitions, 8-32px for most elements, up to 70% for sheets. A page, column, preview or panel that a click swaps in does not travel: it follows ks-view-change-fade.",
       "severity": "warn",
       "layer": "motion",
       "values": {
