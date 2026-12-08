@@ -20,7 +20,7 @@ Sources: the rules paraphrase Jakub Krehel's agent skills (https://github.com/ja
 2. Press scale passes anywhere from 0.95 to 0.98.
 3. Hit target: under 24px fails, under 32px warns.
 4. Reduced-motion rules are warnings only.
-5. A view change never snaps. A page, column, preview or panel that a click swaps in fades in with opacity only, quickly, and no click waits on it (`ks-view-change-fade`).
+5. A view change never snaps. A page, column, preview or panel that a click swaps in fades in with opacity only, quickly, and no click waits on it (`ks-view-change-fade`). For such a view it overrides every other motion rule here.
 
 ## Counts
 
