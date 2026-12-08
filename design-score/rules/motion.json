@@ -53,7 +53,7 @@
       "id": "ks-view-change-fade",
       "area": "motion",
       "title": "View changes fade, never snap",
-      "rule": "A view that a navigation or pick swaps in (a page, a column, a preview, a panel) fades in with opacity only over --ds-motion-duration-base and --ds-motion-easing-decelerate; the old view leaves at once, nothing slides, no click waits on it, and it is off under reduced motion.",
+      "rule": "Each view that a navigation or pick mounts (a page, a column, a preview, a panel) fades in once with opacity only over --ds-motion-duration-base and --ds-motion-easing-decelerate; a view that stays mounted never replays it, the old view leaves at once, nothing slides, no click waits on it, and it is off under reduced motion.",
       "severity": "warn",
       "layer": "motion",
       "values": {
@@ -64,7 +64,7 @@
       "sources": [
         "ks-view-change-fade"
       ],
-      "notes": "Ford's decision 2026-12-08 (Knowledge app PR 435): quick fades read as polished, instant snaps do not. A slide re-runs on each sibling pick and pops, so only opacity moves.",
+      "notes": "Ford's decision 2026-12-08 (Knowledge app PR 435): quick fades read as polished, instant snaps do not. A slide re-runs on each sibling pick and pops, so only opacity moves. It narrows 13-no-animate-data-tab-swap: data that changes in place still shows at once.",
       "check": null
     },
     {
@@ -116,7 +116,7 @@
       "id": "13-no-animate-data-tab-swap",
       "area": "motion",
       "title": "No animated data swaps",
-      "rule": "Content swaps between data tabs show the new data at once.",
+      "rule": "Data that changes in place (a number, a row's value, a live update) shows at once; a tab that mounts a new panel fades it in by ks-view-change-fade.",
       "severity": "warn",
       "layer": "motion",
       "values": null,
