@@ -101,9 +101,9 @@
             "Put the agent log above the result."
           ],
           [
-            "3. Open details beside the page. Keep the page in place.",
-            "Open the check in the inspector.",
-            "Replace the page with the check."
+            "3. Open details beside the page. The detail pushes the page narrower. It never covers or replaces the page.",
+            "Open the check in the inspector. The page gets narrower.",
+            "Cover the page with a drawer, or replace the page with the check."
           ],
           [
             "4. Put failed checks first. Fold passed checks.",
@@ -149,7 +149,7 @@
         ],
         "rows": [
           [
-            "5. Let each heading, label or mark stand alone. Keep small text away from it.",
+            "5. Let each heading, label or mark stand alone. Add no eyebrow text: small text above, beside or below it.",
             "Use “Checks” alone.",
             "Add “Summary” in small text above “Checks”."
           ],
@@ -453,7 +453,7 @@
       "type": "html",
       "props": {
         "height": 120,
-        "html": "<style>:root{color-scheme:light dark;font:medium system-ui}div,span{display:flex;align-items:center;gap:.4em}div{justify-content:space-between;padding:.65em;border-bottom:thin solid GrayText}svg{width:1.3em;height:1.3em}</style><div>Invoice 42<span style=\"color:light-dark(indigo,plum)\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 12a4 4 0 1 0-.1 0ZM5 20q1-5 7-5t7 5\"/></svg>Needs you</span></div><div>Invoice 43<span style=\"color:light-dark(green,lightgreen)\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" role=\"img\" aria-label=\"Accepted\"><path d=\"M12 2a10 10 0 1 0 .1 0ZM7 12l3 3 7-7\"/></svg></span></div>",
+        "html": "<style>:root{color-scheme:light dark;--ds-color-status-decision-text:#6940a5;--ds-color-status-success-text:#26744f;--ds-color-text-ink:#1f1f1f;--ds-color-border-default:#e6e5e3;--ds-font-family-sans:Inter,ui-sans-serif,system-ui,sans-serif;--ds-font-size-ui-sm:13px;--ds-space-1:4px;--ds-space-3:12px;--ds-space-5:20px;--ds-border-width-hairline:1px}@media (prefers-color-scheme:dark){:root{--ds-color-status-decision-text:#ab7df8;--ds-color-status-success-text:#3fb950;--ds-color-text-ink:#f0f6fc;--ds-color-border-default:#3d444d}}.row{display:flex;align-items:center;justify-content:space-between;gap:var(--ds-space-3);padding:var(--ds-space-3) 0;border-bottom:var(--ds-border-width-hairline) solid var(--ds-color-border-default);color:var(--ds-color-text-ink);font-family:var(--ds-font-family-sans);font-size:var(--ds-font-size-ui-sm)}.mark{display:inline-flex;align-items:center;gap:var(--ds-space-1)}.mark svg{flex:none;width:var(--ds-space-5);height:var(--ds-space-5)}.needs-you{color:var(--ds-color-status-decision-text)}.accepted{color:var(--ds-color-status-success-text)}</style><div class=\"row\">Invoice 42<span class=\"mark needs-you\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 12a4 4 0 1 0-.1 0ZM5 20q1-5 7-5t7 5\"/></svg>Needs you</span></div><div class=\"row\">Invoice 43<span class=\"mark accepted\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" role=\"img\" aria-label=\"Accepted\"><path d=\"M12 2a10 10 0 1 0 .1 0ZM7 12l3 3 7-7\"/></svg></span></div>",
         "title": "Decision and accepted rows"
       },
       "children": []
