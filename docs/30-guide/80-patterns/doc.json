@@ -217,9 +217,9 @@
             "Show a blue check for “Building”."
           ],
           [
-            "11. Label the exception. Show only the mark on an accepted row. Show the word when the person must act.",
-            "Show “Needs you” beside the person mark.",
-            "Hide “Needs you” on a row that waits for a decision."
+            "11. In every navigation row, show only the mark, with a tooltip on hover or keyboard focus. Show the word in full on the item’s page and where the person acts.",
+            "In a tree row, show the person mark with “Needs you” in its tooltip.",
+            "Show “Needs you” on a second line under each tree row."
           ]
         ]
       },
@@ -431,7 +431,34 @@
       "props": {},
       "text": [
         {
-          "insert": "For an accepted row, leave the span empty. Give the mark an accessible name so a screen reader reads the word."
+          "insert": "For a mark with no visible word, leave the "
+        },
+        {
+          "insert": "span",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " empty. Set "
+        },
+        {
+          "insert": "role=\"img\"",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " and use "
+        },
+        {
+          "insert": "aria-label",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " to give the mark the word as its accessible name. In trees, sidebar lists and overview lists, show the word in a tooltip on hover or keyboard focus."
         }
       ],
       "children": []
@@ -455,7 +482,7 @@
       "props": {},
       "text": [
         {
-          "insert": "Row 1 waits for a decision. Row 2 shows only the green check."
+          "insert": "Both rows show only their mark. On hover, row 1 shows “Needs you” in a tooltip."
         }
       ],
       "children": []
@@ -465,7 +492,7 @@
       "type": "html",
       "props": {
         "height": 120,
-        "html": "<style>:root{color-scheme:light dark;--ds-color-status-decision-text:#6940a5;--ds-color-status-success-text:#26744f;--ds-color-text-ink:#1f1f1f;--ds-color-border-default:#e6e5e3;--ds-font-family-sans:Inter,ui-sans-serif,system-ui,sans-serif;--ds-font-size-ui-sm:13px;--ds-space-1:4px;--ds-space-3:12px;--ds-space-5:20px;--ds-border-width-hairline:1px}@media (prefers-color-scheme:dark){:root{--ds-color-status-decision-text:#ab7df8;--ds-color-status-success-text:#3fb950;--ds-color-text-ink:#f0f6fc;--ds-color-border-default:#3d444d}}.row{display:flex;align-items:center;justify-content:space-between;gap:var(--ds-space-3);padding:var(--ds-space-3) 0;border-bottom:var(--ds-border-width-hairline) solid var(--ds-color-border-default);color:var(--ds-color-text-ink);font-family:var(--ds-font-family-sans);font-size:var(--ds-font-size-ui-sm)}.mark{display:inline-flex;align-items:center;gap:var(--ds-space-1)}.mark svg{flex:none;width:var(--ds-space-5);height:var(--ds-space-5)}.needs-you{color:var(--ds-color-status-decision-text)}.accepted{color:var(--ds-color-status-success-text)}</style><div class=\"row\">Invoice 42<span class=\"mark needs-you\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 12a5 5 0 1 0-.1 0ZM4 22q1-6 8-6t8 6\"/></svg>Needs you</span></div><div class=\"row\">Invoice 43<span class=\"mark accepted\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" role=\"img\" aria-label=\"Accepted\"><path d=\"M12 2a10 10 0 1 0 .1 0ZM7 12l3 3 7-7\"/></svg></span></div>",
+        "html": "<style>:root{color-scheme:light dark;--ds-color-status-decision-text:#6940a5;--ds-color-status-success-text:#26744f;--ds-color-text-ink:#1f1f1f;--ds-color-border-default:#e6e5e3;--ds-font-family-sans:Inter,ui-sans-serif,system-ui,sans-serif;--ds-font-size-ui-sm:13px;--ds-space-1:4px;--ds-space-2:8px;--ds-radius-base:2px;--ds-color-text-on-solid:#ffffff;--ds-space-3:12px;--ds-space-5:20px;--ds-border-width-hairline:1px}@media (prefers-color-scheme:dark){:root{--ds-color-status-decision-text:#ab7df8;--ds-color-status-success-text:#3fb950;--ds-color-text-ink:#f0f6fc;--ds-color-text-on-solid:#0d1117;--ds-color-border-default:#3d444d}}.row{display:flex;align-items:center;justify-content:space-between;gap:var(--ds-space-3);padding:var(--ds-space-3) 0;border-bottom:var(--ds-border-width-hairline) solid var(--ds-color-border-default);color:var(--ds-color-text-ink);font-family:var(--ds-font-family-sans);font-size:var(--ds-font-size-ui-sm)}.mark{display:inline-flex;align-items:center;gap:var(--ds-space-1)}.mark svg{flex:none;width:var(--ds-space-5);height:var(--ds-space-5)}.tooltip{position:absolute;right:calc(100% + var(--ds-space-2));top:50%;transform:translateY(-50%);white-space:nowrap;padding:var(--ds-space-1) var(--ds-space-2);border-radius:var(--ds-radius-base);background:var(--ds-color-text-ink);color:var(--ds-color-text-on-solid)}.tooltip::after{content:\"\";position:absolute;left:100%;top:50%;transform:translateY(-50%);border:var(--ds-space-1) solid transparent;border-left-color:var(--ds-color-text-ink)}.needs-you{position:relative;color:var(--ds-color-status-decision-text)}.accepted{color:var(--ds-color-status-success-text)}</style><div class=\"row\">Invoice 42<span class=\"mark needs-you\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" role=\"img\" aria-label=\"Needs you\"><path d=\"M12 12a5 5 0 1 0-.1 0ZM4 22q1-6 8-6t8 6\"/></svg><span class=\"tooltip\" role=\"tooltip\" aria-hidden=\"true\">Needs you</span></span></div><div class=\"row\">Invoice 43<span class=\"mark accepted\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" role=\"img\" aria-label=\"Accepted\"><path d=\"M12 2a10 10 0 1 0 .1 0ZM7 12l3 3 7-7\"/></svg></span></div>",
         "title": "Decision and accepted rows"
       },
       "children": []
