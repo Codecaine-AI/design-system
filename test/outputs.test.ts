@@ -234,6 +234,42 @@ describe("css/layout.css", () => {
     expect(refs.length).toBeGreaterThan(0);
     expect(refs.filter((name) => !declared.has(name))).toEqual([]);
   });
+
+  test("each status keeps its tone, mask and word in both guide themes", () => {
+    const css = readText("css/layout.css");
+    const guide = readText("dist/guide/index.html");
+    expect(guide).toContain('href="../../css/layout.css"');
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+    function rule(selector: string) {
+      return rules.find(([, selectors]) => selectors!.split(",").some((s) => s.trim() === selector))?.[2];
+    }
+    expect(rule(".ds-status::before")).toContain("background-color: currentColor");
+    const circle = "M12 4a8 8 0 1 0 .1 0Z";
+    const check = "M12 2a10 10 0 1 0 .1 0ZM7 12l3 3 7-7";
+    const states = [
+      ["not-started", "Not started", "neutral", circle],
+      ["in-progress", "Building", "info", circle + "M8 12h.1M12 12h.1M16 12h.1"],
+      ["needs-you", "Needs you", "decision", "M12 12a4 4 0 1 0-.1 0ZM5 20q1-5 7-5t7 5"],
+      ["blocked", "Blocked", "decision", circle + "M10 9v6m4-6v6"],
+      ["accepted", "Accepted", "success", check],
+      ["override", "Override", "warning", "M12 2l9 4v6q-1 6-9 10-8-4-9-10V6zM12 8v5m0 3v.1"],
+      ["passed", "Passed", "success", check],
+      ["failed", "Failed", "danger", "M8 2h8l6 6v8l-6 6H8l-6-6V8zM9 9l6 6m0-6-6 6"],
+      ["not-run", "Not run", "neutral", circle],
+    ] as const;
+    for (const [state, word, tone, path] of states) {
+      const selector = `.ds-status[data-state="${state}"]`;
+      expect(rule(selector)).toContain(`color: var(--ds-color-status-${tone}-text)`);
+      const mask = rule(selector + "::before");
+      expect(mask).toContain("mask-image: url(");
+      expect(mask).toContain(`path d='${path}'`);
+      for (const theme of THEMES) {
+        expect(guide).toContain(
+          `<td data-theme="${theme}"><span class="ds-status" data-state="${state}">${word}</span></td>`,
+        );
+      }
+    }
+  });
 });
 
 describe("guides", () => {

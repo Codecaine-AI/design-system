@@ -1,0 +1,462 @@
+{
+  "schemaVersion": 1,
+  "id": "doc-8533e236f97d880b45f4136de1d9a5d4",
+  "title": "Patterns",
+  "root": "root",
+  "blocks": {
+    "root": {
+      "id": "root",
+      "type": "paragraph",
+      "props": {},
+      "children": [
+        "intro",
+        "h-structure",
+        "layout",
+        "structure",
+        "h-text",
+        "fields",
+        "text",
+        "h-state",
+        "state-intro",
+        "state",
+        "h-action",
+        "action-intro",
+        "action",
+        "h-status-marks",
+        "usage",
+        "marks",
+        "example",
+        "markup",
+        "only",
+        "only-code",
+        "drawing",
+        "rows"
+      ]
+    },
+    "intro": {
+      "id": "intro",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "Use these 14 rules to build a screen or component."
+        }
+      ],
+      "children": []
+    },
+    "h-structure": {
+      "id": "h-structure",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "Structure"
+        }
+      ],
+      "children": []
+    },
+    "layout": {
+      "id": "layout",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "For rule 3, use the inspector in "
+        },
+        {
+          "insert": "App Layout",
+          "attributes": {
+            "reference": {
+              "kind": "doc",
+              "path": "30-guide/20-layout"
+            }
+          }
+        },
+        {
+          "insert": "."
+        }
+      ],
+      "children": []
+    },
+    "structure": {
+      "id": "structure",
+      "type": "structured-table",
+      "props": {
+        "columns": [
+          "Rule",
+          "Right",
+          "Wrong"
+        ],
+        "rows": [
+          [
+            "1. Give each item 1 list and all its phases 1 page.",
+            "Keep plan, run and review on the item page.",
+            "Copy the item to a new list for each phase."
+          ],
+          [
+            "2. Show what the person needs to decide first. Keep agent text 1 step in.",
+            "Show the failed check. Open the agent log on request.",
+            "Put the agent log above the result."
+          ],
+          [
+            "3. Open details beside the page. Keep the page in place.",
+            "Open the check in the inspector.",
+            "Replace the page with the check."
+          ],
+          [
+            "4. Put failed checks first. Fold passed checks.",
+            "Show the failure above a closed group of 8 passed checks.",
+            "List 8 passed checks before the failure."
+          ]
+        ]
+      },
+      "children": []
+    },
+    "h-text": {
+      "id": "h-text",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "Text"
+        }
+      ],
+      "children": []
+    },
+    "fields": {
+      "id": "fields",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "Apply the same writing rules to each field."
+        }
+      ],
+      "children": []
+    },
+    "text": {
+      "id": "text",
+      "type": "structured-table",
+      "props": {
+        "columns": [
+          "Rule",
+          "Right",
+          "Wrong"
+        ],
+        "rows": [
+          [
+            "5. Let each heading, label or mark stand alone. Keep small text away from it.",
+            "Use “Checks” alone.",
+            "Add “Summary” in small text above “Checks”."
+          ],
+          [
+            "6. Follow a heading with bullets. Give each bullet 1 fact. Use at most 3 top-level bullets.",
+            "Under “Build”, use separate bullets for time and cost.",
+            "Put time and cost in 1 bullet."
+          ],
+          [
+            "7. Set a hard limit for each field. The server must reject text over the limit.",
+            "Reject 81 characters in a field that allows 80.",
+            "Cut the text at 80 characters or add “Show more”."
+          ],
+          [
+            "8. Give each sentence 1 idea. Use short words, active voice, digits and 1 name for each item.",
+            "The server ran 3 checks.",
+            "Three checks were run and the tests were logged."
+          ]
+        ]
+      },
+      "children": []
+    },
+    "h-state": {
+      "id": "h-state",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "State"
+        }
+      ],
+      "children": []
+    },
+    "state-intro": {
+      "id": "state-intro",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "Use the same mark in the list, the overview and the page."
+        }
+      ],
+      "children": []
+    },
+    "state": {
+      "id": "state",
+      "type": "structured-table",
+      "props": {
+        "columns": [
+          "Rule",
+          "Right",
+          "Wrong"
+        ],
+        "rows": [
+          [
+            "9. Give each state 1 fixed shape and color with a word. Never use color alone.",
+            "Use a red cross with “Failed” in all 3 views.",
+            "Use a red dot alone in the list."
+          ],
+          [
+            "10. Use a green check only for passed or accepted. Use a red cross for failed.",
+            "Show a green check for “Passed”.",
+            "Show a blue check for “Building”."
+          ],
+          [
+            "11. Label the exception. Show only the mark on an accepted row. Show the word when the person must act.",
+            "Show “Needs you” beside the person mark.",
+            "Hide “Needs you” on a row that needs a decision."
+          ]
+        ]
+      },
+      "children": []
+    },
+    "h-action": {
+      "id": "h-action",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "Action"
+        }
+      ],
+      "children": []
+    },
+    "action-intro": {
+      "id": "action-intro",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "Tell the person what to do and what the action changes."
+        }
+      ],
+      "children": []
+    },
+    "action": {
+      "id": "action",
+      "type": "structured-table",
+      "props": {
+        "columns": [
+          "Rule",
+          "Right",
+          "Wrong"
+        ],
+        "rows": [
+          [
+            "12. Name the result on the button.",
+            "Accept with override",
+            "Accept"
+          ],
+          [
+            "13. Record the reason for each decision. Ask why for an override. Ask what must change for “Send back”.",
+            "Save the required change with “Send back”.",
+            "Send the item back without a reason."
+          ],
+          [
+            "14. Name what to open. Use bullets for what the person must see.",
+            "Open the invoice. List the total and due date in separate bullets.",
+            "Check the details."
+          ]
+        ]
+      },
+      "children": []
+    },
+    "h-status-marks": {
+      "id": "h-status-marks",
+      "type": "heading",
+      "props": {
+        "level": 2
+      },
+      "text": [
+        {
+          "insert": "Status Marks"
+        }
+      ],
+      "children": []
+    },
+    "usage": {
+      "id": "usage",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "Load "
+        },
+        {
+          "insert": "layout.css",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": ". Set "
+        },
+        {
+          "insert": "data-state",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " to fix the shape and status tone in light and dark. The app supplies the word."
+        }
+      ],
+      "children": []
+    },
+    "marks": {
+      "id": "marks",
+      "type": "structured-table",
+      "props": {
+        "columns": [
+          "State",
+          "Shape",
+          "Status tone",
+          "Example word"
+        ],
+        "rows": [
+          [
+            "not-started",
+            "Empty circle",
+            "neutral",
+            "Not started"
+          ],
+          [
+            "in-progress",
+            "Circle with 3 dots",
+            "info",
+            "Building"
+          ],
+          [
+            "needs-you",
+            "Person",
+            "decision",
+            "Needs you"
+          ],
+          [
+            "blocked",
+            "Circle with pause bars",
+            "decision",
+            "Blocked"
+          ],
+          [
+            "accepted",
+            "Circle with a check",
+            "success",
+            "Accepted"
+          ],
+          [
+            "override",
+            "Shield with an exclamation mark",
+            "warning",
+            "Override"
+          ],
+          [
+            "passed",
+            "Circle with a check",
+            "success",
+            "Passed"
+          ],
+          [
+            "failed",
+            "Octagon with a cross",
+            "danger",
+            "Failed"
+          ],
+          [
+            "not-run",
+            "Empty circle",
+            "neutral",
+            "Not run"
+          ]
+        ]
+      },
+      "children": []
+    },
+    "example": {
+      "id": "example",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "Use the word as the text of the mark."
+        }
+      ],
+      "children": []
+    },
+    "markup": {
+      "id": "markup",
+      "type": "code",
+      "props": {
+        "language": "html"
+      },
+      "text": [
+        {
+          "insert": "<span class=\"ds-status\" data-state=\"not-started\">Not started</span>\n<span class=\"ds-status\" data-state=\"in-progress\">Building</span>\n<span class=\"ds-status\" data-state=\"needs-you\">Needs you</span>\n<span class=\"ds-status\" data-state=\"blocked\">Blocked</span>\n<span class=\"ds-status\" data-state=\"accepted\">Accepted</span>\n<span class=\"ds-status\" data-state=\"override\">Override</span>\n<span class=\"ds-status\" data-state=\"passed\">Passed</span>\n<span class=\"ds-status\" data-state=\"failed\">Failed</span>\n<span class=\"ds-status\" data-state=\"not-run\">Not run</span>"
+        }
+      ],
+      "children": []
+    },
+    "only": {
+      "id": "only",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "For an accepted row, leave the span empty. Give the mark an accessible name so a screen reader reads the word."
+        }
+      ],
+      "children": []
+    },
+    "only-code": {
+      "id": "only-code",
+      "type": "code",
+      "props": {
+        "language": "html"
+      },
+      "text": [
+        {
+          "insert": "<span class=\"ds-status\" data-state=\"accepted\" role=\"img\" aria-label=\"Accepted\"></span>"
+        }
+      ],
+      "children": []
+    },
+    "drawing": {
+      "id": "drawing",
+      "type": "paragraph",
+      "props": {},
+      "text": [
+        {
+          "insert": "The first row needs a decision. The second row shows only the green check."
+        }
+      ],
+      "children": []
+    },
+    "rows": {
+      "id": "rows",
+      "type": "html",
+      "props": {
+        "height": 120,
+        "html": "<style>:root{color-scheme:light dark;font:medium system-ui}div,span{display:flex;align-items:center;gap:.4em}div{justify-content:space-between;padding:.65em;border-bottom:thin solid GrayText}svg{width:1.3em;height:1.3em}</style><div>Invoice 42<span style=\"color:light-dark(indigo,plum)\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 12a4 4 0 1 0-.1 0ZM5 20q1-5 7-5t7 5\"/></svg>Needs you</span></div><div>Invoice 43<span style=\"color:light-dark(green,lightgreen)\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" role=\"img\" aria-label=\"Accepted\"><path d=\"M12 2a10 10 0 1 0 .1 0ZM7 12l3 3 7-7\"/></svg></span></div>",
+        "title": "Decision and accepted rows"
+      },
+      "children": []
+    }
+  }
+}
