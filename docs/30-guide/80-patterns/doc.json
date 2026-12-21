@@ -86,8 +86,8 @@
       "props": {
         "columns": [
           "Rule",
-          "Right",
-          "Wrong"
+          "Correct",
+          "Incorrect"
         ],
         "rows": [
           [
@@ -96,7 +96,7 @@
             "Copy the item to a new list for each phase."
           ],
           [
-            "2. Show what the person needs to decide first. Keep agent text 1 step in.",
+            "2. Show first what the person must decide. Keep agent text 1 step in.",
             "Show the failed check. Open the agent log on request.",
             "Put the agent log above the result."
           ],
@@ -144,8 +144,8 @@
       "props": {
         "columns": [
           "Rule",
-          "Right",
-          "Wrong"
+          "Correct",
+          "Incorrect"
         ],
         "rows": [
           [
@@ -160,7 +160,7 @@
           ],
           [
             "7. Set a hard limit for each field. The server must reject text over the limit.",
-            "Reject 81 characters in a field that allows 80.",
+            "Reject 81 characters in a field with a limit of 80.",
             "Cut the text at 80 characters or add “Show more”."
           ],
           [
@@ -202,8 +202,8 @@
       "props": {
         "columns": [
           "Rule",
-          "Right",
-          "Wrong"
+          "Correct",
+          "Incorrect"
         ],
         "rows": [
           [
@@ -219,7 +219,7 @@
           [
             "11. Label the exception. Show only the mark on an accepted row. Show the word when the person must act.",
             "Show “Needs you” beside the person mark.",
-            "Hide “Needs you” on a row that needs a decision."
+            "Hide “Needs you” on a row that waits for a decision."
           ]
         ]
       },
@@ -255,8 +255,8 @@
       "props": {
         "columns": [
           "Rule",
-          "Right",
-          "Wrong"
+          "Correct",
+          "Incorrect"
         ],
         "rows": [
           [
@@ -265,9 +265,9 @@
             "Accept"
           ],
           [
-            "13. Record the reason for each decision. Ask why for an override. Ask what must change for “Send back”.",
-            "Save the required change with “Send back”.",
-            "Send the item back without a reason."
+            "13. Give each item 1 way to open it. Add no repeated or decorative controls.",
+            "Open the checkpoint from its row.",
+            "Add Plan, Run and Review toggles under each checkpoint."
           ],
           [
             "14. Name what to open. Use bullets for what the person must see.",
@@ -316,6 +316,18 @@
         },
         {
           "insert": " to fix the shape and status tone in light and dark. The app supplies the word."
+        },
+        {
+          "insert": " A missing or unknown "
+        },
+        {
+          "insert": "data-state",
+          "attributes": {
+            "code": true
+          }
+        },
+        {
+          "insert": " shows the word with no mark."
         }
       ],
       "children": []
@@ -443,7 +455,7 @@
       "props": {},
       "text": [
         {
-          "insert": "The first row needs a decision. The second row shows only the green check."
+          "insert": "Row 1 waits for a decision. Row 2 shows only the green check."
         }
       ],
       "children": []
@@ -453,7 +465,7 @@
       "type": "html",
       "props": {
         "height": 120,
-        "html": "<style>:root{color-scheme:light dark;--ds-color-status-decision-text:#6940a5;--ds-color-status-success-text:#26744f;--ds-color-text-ink:#1f1f1f;--ds-color-border-default:#e6e5e3;--ds-font-family-sans:Inter,ui-sans-serif,system-ui,sans-serif;--ds-font-size-ui-sm:13px;--ds-space-1:4px;--ds-space-3:12px;--ds-space-5:20px;--ds-border-width-hairline:1px}@media (prefers-color-scheme:dark){:root{--ds-color-status-decision-text:#ab7df8;--ds-color-status-success-text:#3fb950;--ds-color-text-ink:#f0f6fc;--ds-color-border-default:#3d444d}}.row{display:flex;align-items:center;justify-content:space-between;gap:var(--ds-space-3);padding:var(--ds-space-3) 0;border-bottom:var(--ds-border-width-hairline) solid var(--ds-color-border-default);color:var(--ds-color-text-ink);font-family:var(--ds-font-family-sans);font-size:var(--ds-font-size-ui-sm)}.mark{display:inline-flex;align-items:center;gap:var(--ds-space-1)}.mark svg{flex:none;width:var(--ds-space-5);height:var(--ds-space-5)}.needs-you{color:var(--ds-color-status-decision-text)}.accepted{color:var(--ds-color-status-success-text)}</style><div class=\"row\">Invoice 42<span class=\"mark needs-you\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 12a4 4 0 1 0-.1 0ZM5 20q1-5 7-5t7 5\"/></svg>Needs you</span></div><div class=\"row\">Invoice 43<span class=\"mark accepted\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" role=\"img\" aria-label=\"Accepted\"><path d=\"M12 2a10 10 0 1 0 .1 0ZM7 12l3 3 7-7\"/></svg></span></div>",
+        "html": "<style>:root{color-scheme:light dark;--ds-color-status-decision-text:#6940a5;--ds-color-status-success-text:#26744f;--ds-color-text-ink:#1f1f1f;--ds-color-border-default:#e6e5e3;--ds-font-family-sans:Inter,ui-sans-serif,system-ui,sans-serif;--ds-font-size-ui-sm:13px;--ds-space-1:4px;--ds-space-3:12px;--ds-space-5:20px;--ds-border-width-hairline:1px}@media (prefers-color-scheme:dark){:root{--ds-color-status-decision-text:#ab7df8;--ds-color-status-success-text:#3fb950;--ds-color-text-ink:#f0f6fc;--ds-color-border-default:#3d444d}}.row{display:flex;align-items:center;justify-content:space-between;gap:var(--ds-space-3);padding:var(--ds-space-3) 0;border-bottom:var(--ds-border-width-hairline) solid var(--ds-color-border-default);color:var(--ds-color-text-ink);font-family:var(--ds-font-family-sans);font-size:var(--ds-font-size-ui-sm)}.mark{display:inline-flex;align-items:center;gap:var(--ds-space-1)}.mark svg{flex:none;width:var(--ds-space-5);height:var(--ds-space-5)}.needs-you{color:var(--ds-color-status-decision-text)}.accepted{color:var(--ds-color-status-success-text)}</style><div class=\"row\">Invoice 42<span class=\"mark needs-you\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 12a5 5 0 1 0-.1 0ZM4 22q1-6 8-6t8 6\"/></svg>Needs you</span></div><div class=\"row\">Invoice 43<span class=\"mark accepted\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" role=\"img\" aria-label=\"Accepted\"><path d=\"M12 2a10 10 0 1 0 .1 0ZM7 12l3 3 7-7\"/></svg></span></div>",
         "title": "Decision and accepted rows"
       },
       "children": []
