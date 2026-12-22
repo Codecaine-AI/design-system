@@ -1602,6 +1602,29 @@ export function renderGuideHtml(model: Model): string {
   const colorGroups = groupIds(model.themePaths.filter((id) => model.theme[model.themes[0]!]!.get(id)!.type === "color"), THEME_GROUP_ORDER, model.theme[model.themes[0]!]!, model.resolved.theme[model.themes[0]!]!);
   const hueGroups = new Set([...HUES].map((h) => `color.${h}`));
 
+  const statuses = [
+    ["not-started", "Not started"],
+    ["in-progress", "Building"],
+    ["needs-you", "Needs you"],
+    ["blocked", "Blocked"],
+    ["accepted", "Accepted"],
+    ["override", "Override"],
+    ["passed", "Passed"],
+    ["failed", "Failed"],
+    ["not-run", "Not run"],
+  ] as const;
+  const marks = statuses.map(([state, word]) => {
+    const cells = model.themes.map((theme) =>
+      `<td data-theme="${theme}"><span class="ds-status" data-state="${state}">${word}</span></td>`
+    );
+    return `<tr><td><code>${state}</code></td>${cells.join("")}</tr>`;
+  });
+  sections.push({
+    id: "status-marks",
+    title: "Status marks",
+    body: `<table><thead><tr><th>State</th>${model.themes.map((theme) => `<th>${theme}</th>`).join("")}</tr></thead><tbody>${marks.join("")}</tbody></table>`,
+  });
+
   // Colors: roles first, then the hue table, then the rest.
   const roleGroups = colorGroups.filter(([g]) => !hueGroups.has(g) && !["color.status", "color.category", "color.chart", "color.diff", "color.syntax", "color.code", "color.annotation", "color.glass", "color.backdrop", "color.notion"].includes(g));
   sections.push({
@@ -1724,6 +1747,7 @@ export function renderGuideHtml(model: Model): string {
 <!-- ${GENERATED_NOTE} -->
 <link rel="stylesheet" href="${GUIDE_FONTS_HREF}">
 <link rel="stylesheet" href="../css/tokens.css">
+<link rel="stylesheet" href="../../css/layout.css">
 <style>${GUIDE_CSS}</style>
 </head>
 <body>
