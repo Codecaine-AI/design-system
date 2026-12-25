@@ -4,6 +4,7 @@
  */
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { isUtf8 } from "node:buffer";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import type { Theme } from "./tokens.ts";
@@ -66,6 +67,13 @@ export interface Table {
   /** role + nearest + unmapped = rows; handEdit counts mapped rows without a replacement (canvas, data objects, triplets, values not known to reach CSS, Markdown). */
   summary: { rows: number; role: number; nearest: number; unmapped: number; handEdit: number };
   rows: Row[];
+}
+
+/** Why a file cannot be rewritten: its text is decoded as UTF-8, so writing it back would replace every other byte. */
+export const NOT_UTF8 = "the file is not valid UTF-8, so a rewrite would damage its other bytes: edit by hand";
+
+export function isUtf8File(path: string): boolean {
+  return isUtf8(readFileSync(path));
 }
 
 /** What a table stores to recognise a file: sha256 of its whole text. */

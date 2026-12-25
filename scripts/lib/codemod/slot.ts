@@ -506,6 +506,91 @@ export function holderOf(f: SourceFile, vs: number, ve: number): Holder {
 }
 
 // ---------------------------------------------------------------------------
+// Joined text
+
+const JOINED = "joined to more text, so it is not the whole value: edit by hand";
+/** A character that runs on into the token next to it. */
+const RUNS_ON = /[\w.%#$-]/;
+
+/**
+ * Why the literal is only part of a value, or null: it touches a `${…}` or a `+` operand
+ * (`"#ffffff" + a`, `#ffffff${a}`), itself or through the group or interpolation that holds it. An
+ * operand that is a string starting (or ending) apart from the literal (`"1px solid " + "#fff"`)
+ * does not count. After a font family only a comma stands apart: `"Inter" + " Tight"` is one name.
+ */
+export function joinedText(f: SourceFile, span: Span, family: boolean): string | null {
+  const s = f.inStr;
+  const t = f.text;
+  if (!s) {
+    if (f.kind !== "html") return null;
+    // Template syntax ({{a}}, {a}, <%= a %>, <?= $a ?>) or a bound expression's `+` next to the literal.
+    return /^(?:\$?\{|<[%?]|["'`]\s*\+)/.test(f.src.slice(span.end, span.end + 40)) || /(?:\}|[%?]>|\+\s*["'`])$/.test(f.src.slice(Math.max(0, span.start - 40), span.start)) ? JOINED : null;
+  }
+  const quoted = span.slot === "wholeString";
+  let a = quoted ? span.start + 1 : span.start;
+  let b = quoted ? span.end - 1 : span.end;
+  /** Whether each side of the value still ends at the literal. */
+  let left = true;
+  let right = true;
+  const runsOnRight = (i: number) => {
+    if (family) while (s[i] === 1 && /\s/.test(f.src[i]!)) i++;
+    return s[i] !== 1 || (family ? !/[,;]/.test(f.src[i]!) : RUNS_ON.test(f.src[i]!));
+  };
+  // The literal's own string: locate already found where the token ends in its text.
+  if (s[a] === 1) {
+    if (family) while (s[b] === 1 && /\s/.test(f.src[b]!)) b++;
+    if (s[a - 1] === 1) left = false;
+    else if (f.src[a - 1] === "}") return JOINED;
+    else a--;
+    if (s[b] === 1) right = false;
+    else if (f.src[b] === "$") return JOINED;
+    else b++;
+  }
+  for (let hop = 0; hop < 12 && (left || right); hop++) {
+    // [a, b) is an expression here: a string with its quotes, or a group.
+    const p = prevSig(f, a);
+    if (left && t[p] === "+") {
+      const q = prevSig(f, p);
+      if (!QUOTE.test(t[q] ?? "") || s[q - 1] !== 1 || RUNS_ON.test(f.src[q - 1]!)) return JOINED;
+      left = false;
+    }
+    const n = nextSig(f, b);
+    if (right && t[n] === "+") {
+      const q = nextSig(f, n + 1);
+      if (!QUOTE.test(t[q] ?? "") || runsOnRight(q + 1)) return JOINED;
+      right = false;
+    }
+    const open = enclosingOpen(f, a);
+    const close = open < 0 ? -1 : matchingClose(f, open);
+    if (close < 0) return null;
+    if (t[open] === "(" && !calleeBefore(f, open).name) {
+      a = open;
+      b = close + 1;
+    } else if (t[open] === "{" && t[open - 1] === "$") {
+      // The interpolation's own neighbours in its template.
+      a = open - 1;
+      b = close + 1;
+      if (left) {
+        if (s[a - 1] === 1) {
+          if (RUNS_ON.test(f.src[a - 1]!)) return JOINED;
+          left = false;
+        } else if (f.src[a - 1] === "}") return JOINED;
+      }
+      if (right) {
+        if (s[b] === 1) {
+          if (runsOnRight(b)) return JOINED;
+          right = false;
+        } else if (f.src[b] === "$") return JOINED;
+      }
+      const whole = [stringStart(f, a), stringEnd(f, b)] as const;
+      if (whole[0] < 0 || whole[1] < 0) return null;
+      [a, b] = whole;
+    } else return null;
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
 // Canvas 2D
 
 const CANVAS_PROP = /\.\s*(?:fillStyle|strokeStyle|shadowColor|font|filter|letterSpacing|wordSpacing)\s*$/;

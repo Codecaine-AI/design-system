@@ -329,7 +329,7 @@ export function locate(f: SourceFile, hit: Hit, occurrence: number, lineHits: re
   if (span.slot === "class") {
     // bg-[#fff]/50: an opacity modifier belongs to a color literal (scan-literals leaves it out of
     // arbitrary values). On any other value it is something else (text-[13px]/5 is a line height).
-    const mod = f.src.slice(span.end).match(/^\/(?:\d{1,3}|\[[^\]\s]+\])/);
+    const mod = f.src.slice(span.end).match(/^\/(?:\d{1,3}(?:\.\d+)?|\[[^\]\s]+\])/);
     const inner = hit.value.match(/\[(?:color:)?([^\]]+)\]/)?.[1]?.replace(/_/g, " ");
     if (mod && hit.category === "twArbitrary" && inner && parseColor(inner)) span.end += mod[0].length;
     return span;

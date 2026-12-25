@@ -3,12 +3,13 @@
  * is "yes", it has a replacement, its file sits inside the root, the whole file is byte-for-byte
  * the file propose read (by hash), and the literal stands at the recorded line and column as a
  * whole token. Everything else is reported, never guessed: any change to a file since propose makes
- * every row of that file stale (an identical line elsewhere is never taken for the row's line).
+ * every row of that file stale (an identical line elsewhere is never taken for the row's line). A
+ * file that is not valid UTF-8, or cannot be read or written, is skipped; the other files still change.
  */
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { accessSync, constants, readFileSync, writeFileSync } from "node:fs";
 import { targetIn } from "./paths.ts";
-import { fileSha, lineSha, type Row, type Table } from "./table.ts";
+import { fileSha, isUtf8File, lineSha, NOT_UTF8, type Row, type Table } from "./table.ts";
 
 // ApplyResult stays a TypeScript type: it uses the imported type Row.
 export interface ApplyResult {
@@ -52,7 +53,20 @@ export function applyTable(table: Table, rootReal: string, opts: { dryRun?: bool
       for (const row of rows) result.skipped.push({ row, reason: `refused: ${target.refused}` });
       continue;
     }
-    const text = readFileSync(target.path, "utf8");
+    const skipFile = (list: Row[], reason: string) => {
+      for (const row of list) result.skipped.push({ row, reason });
+    };
+    let text: string;
+    try {
+      if (!isUtf8File(target.path)) {
+        skipFile(rows, `refused: ${NOT_UTF8}`);
+        continue;
+      }
+      text = readFileSync(target.path, "utf8");
+    } catch (err) {
+      skipFile(rows, `the file could not be read: ${(err as Error).message}`);
+      continue;
+    }
     const want = table.files?.[file];
     const stale = !want
       ? "the table has no hash for this file (a table from an older codemod): run propose again"
@@ -77,6 +91,7 @@ export function applyTable(table: Table, rootReal: string, opts: { dryRun?: bool
       edits.set(row.line, list);
     }
     let changed = false;
+    const applied: Row[] = [];
     for (const [line, list] of edits) {
       list.sort((a, b) => a.pos - b.pos);
       const kept: typeof list = [];
@@ -89,7 +104,7 @@ export function applyTable(table: Table, rootReal: string, opts: { dryRun?: bool
       let text = lines[line - 1];
       for (const e of [...kept].reverse()) {
         text = text!.slice(0, e.pos) + e.row.replacement + text!.slice(e.pos + e.row.literal.length);
-        result.applied.push(e.row);
+        applied.push(e.row);
       }
       if (text !== lines[line - 1]) {
         lines[line - 1] = text!;
@@ -97,9 +112,16 @@ export function applyTable(table: Table, rootReal: string, opts: { dryRun?: bool
       }
     }
     if (changed) {
+      try {
+        accessSync(target.path, constants.W_OK);
+        if (!opts.dryRun) writeFileSync(target.path, lines.join("\n"));
+      } catch (err) {
+        skipFile(applied, `the file could not be written: ${(err as Error).message}`);
+        continue;
+      }
       result.files.push(file);
-      if (!opts.dryRun) writeFileSync(target.path, lines.join("\n"));
     }
+    result.applied.push(...applied);
   }
   result.applied.sort((a, b) => a.id - b.id);
   result.skipped.sort((a, b) => a.row.id - b.row.id);
@@ -108,6 +130,9 @@ export function applyTable(table: Table, rootReal: string, opts: { dryRun?: bool
 
 const COLOR_CATEGORIES = new Set(["hex", "rgb", "hsl", "oklch", "otherColorFn", "namedColor"]);
 const CLASS_CATEGORIES = new Set(["twArbitrary", "twArbitraryVar", "twPalette"]);
+
+const FONT_SIZE_CLASS = /^!?text-\[(?:(?:length|size|number):)?\d*\.?\d+[a-z%]*\]$/;
+const LINE_HEIGHT_MOD = /^\/(?:\d+(?:\.\d+)?|[a-z][\w-]*|\[[^\]\s]+\]|\(--[\w-]+\))/;
 
 /**
  * The literal's offset on its line, or why the row is stale. The line must hash to what propose
@@ -123,7 +148,9 @@ function findLiteral(lines: string[], row: Row): number | string {
   const pos = row.column - 1;
   if (text.slice(pos, pos + row.literal.length) !== row.literal) return `stale: line ${row.line} has no ${JSON.stringify(row.literal)} at column ${row.column}`;
   const before = text[pos - 1] ?? "";
-  const after = text[pos + row.literal.length] ?? "";
+  const rest = text.slice(pos + row.literal.length);
+  // `text-[13px]/5`: propose leaves the line height outside the literal, so it stays as written.
+  const after = FONT_SIZE_CLASS.test(row.literal) ? rest.replace(LINE_HEIGHT_MOD, "").charAt(0) : rest.charAt(0);
   if (!boundaryOk(row, before, after)) return `stale: ${JSON.stringify(row.literal)} at column ${row.column} is part of a longer token`;
   return pos;
 }
