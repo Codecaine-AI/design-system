@@ -135,6 +135,8 @@ describe("withSentinel", () => {
     expect(error.message).toContain("an app missed the sentinel");
     expect(error.message).toContain("restore incomplete: build FAILED, check FAILED");
     expect(error.message).toContain("disk full");
+    // The journal sits in the run's output folder, so the restore command must name that folder.
+    expect(error.message).toContain(`--restore --root <root> --out-dir ${dirname(journal)}`);
   });
 
   test("after a run dies with the sentinel in place, the next refuses until --restore replays the journal", () => {

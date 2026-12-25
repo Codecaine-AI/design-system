@@ -562,7 +562,7 @@ const withSentinelEffect = <T>(dsDir: string, journalDir: string, check: () => P
       if (ok) return yield* Effect.failCause(attempt.cause);
       const failure = Cause.squash(attempt.cause);
       return yield* new PropagateError({
-        message: `${(failure as Error)?.message ?? failure}\nrestore incomplete: build ${build.ok ? "ok" : "FAILED"}, check ${checked.ok ? "ok" : "FAILED"}; dist may still hold the sentinel. Run \`bun run verify:apps --restore --root <root>\` (journal: ${journalDir}).\n${(build.ok ? checked : build).output}`,
+        message: `${(failure as Error)?.message ?? failure}\nrestore incomplete: build ${build.ok ? "ok" : "FAILED"}, check ${checked.ok ? "ok" : "FAILED"}; dist may still hold the sentinel. Run \`bun run verify:apps --restore --root <root> --out-dir ${shellWord(dirname(journalDir))}\` (journal: ${journalDir}).\n${(build.ok ? checked : build).output}`,
       });
     }
     return { value: attempt.value, restore: restored.value };
