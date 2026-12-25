@@ -509,83 +509,83 @@ export function holderOf(f: SourceFile, vs: number, ve: number): Holder {
 // Joined text
 
 const JOINED = "joined to more text, so it is not the whole value: edit by hand";
-/** A character that runs on into the token next to it. */
-const RUNS_ON = /[\w.%#$-]/;
+/** A character that ends the token next to it: no name character, quote or template syntax. */
+const APART = "[^\\w.%#$\"'`{}-]";
 
 /**
  * Why the literal is only part of a value, or null: it touches a `${…}` or a `+` operand
  * (`"#ffffff" + a`, `#ffffff${a}`), itself or through the group or interpolation that holds it. An
- * operand that is a string starting (or ending) apart from the literal (`"1px solid " + "#fff"`)
- * does not count. After a font family only a comma stands apart: `"Inter" + " Tight"` is one name.
+ * operand that is a string starting (or ending) apart from it (`"1px solid " + "#fff"`) does not
+ * count. Only whitespace stands apart from a class (its variants and modifier are the class too),
+ * and only a comma ends a font family: `"Inter" + " Tight"` is one name.
  */
 export function joinedText(f: SourceFile, span: Span, family: boolean): string | null {
   const s = f.inStr;
-  const t = f.text;
+  const { src, text: t } = f;
+  if (!s && f.kind !== "html") return null;
+  const cls = span.slot === "class";
+  const endsApart = new RegExp(`${cls ? "\\s" : APART}$`);
+  const startsApart = new RegExp(`^${cls ? "\\s" : family ? "\\s*[,;]" : APART}`);
+  /** Whether the operand of a `+` before `i` (after `i`) runs on into the value; null without a `+`. */
+  const plusBefore = (i: number): boolean | null => {
+    let p = prevSig(f, i);
+    while (!s && t[p] === "(") p = prevSig(f, p);
+    if (t[p] !== "+") return null;
+    const q = prevSig(f, p);
+    return !QUOTE.test(t[q] ?? "") || !endsApart.test(src[q - 1] ?? "");
+  };
+  const plusAfter = (i: number): boolean | null => {
+    let n = nextSig(f, i);
+    while (!s && t[n] === ")") n = nextSig(f, n + 1);
+    if (t[n] !== "+") return null;
+    const q = nextSig(f, n + 1);
+    return !QUOTE.test(t[q] ?? "") || !startsApart.test(src.slice(q + 1, q + 40));
+  };
+
+  const quoted = span.slot === "wholeString" ? 1 : 0;
+  let a = span.start + quoted;
+  let b = span.end - quoted;
+  if (cls) {
+    while (a > 0 && /[^\s"'`\\{}<>]/.test(src[a - 1]!)) a--;
+    while (b < src.length && /[^\s"'`\\${}<>]/.test(src[b]!)) b++;
+  } else if (family) while (/[^\S\n]/.test(src[b] ?? "")) b++;
+
   if (!s) {
-    if (f.kind !== "html") return null;
-    // Template syntax ({{a}}, {a}, <%= a %>, <?= $a ?>) or a bound expression's `+` next to the literal.
-    return /^(?:\$?\{|<[%?]|["'`]\s*\+)/.test(f.src.slice(span.end, span.end + 40)) || /(?:\}|[%?]>|\+\s*["'`])$/.test(f.src.slice(Math.max(0, span.start - 40), span.start)) ? JOINED : null;
+    // Template syntax ({{a}}, {a}, <%= a %>, <?= $a ?>) next to the literal, or a bound expression's `+`.
+    if (/(?:\}|[%?]>)$/.test(src.slice(Math.max(0, a - 2), a)) || /^(?:\$?\{|<[%?])/.test(src.slice(b, b + 2))) return JOINED;
+    return (QUOTE.test(src[a - 1] ?? "") && plusBefore(a - 1)) || (QUOTE.test(src[b] ?? "") && plusAfter(b + 1)) ? JOINED : null;
   }
-  const quoted = span.slot === "wholeString";
-  let a = quoted ? span.start + 1 : span.start;
-  let b = quoted ? span.end - 1 : span.end;
+
   /** Whether each side of the value still ends at the literal. */
   let left = true;
   let right = true;
-  const runsOnRight = (i: number) => {
-    if (family) while (s[i] === 1 && /\s/.test(f.src[i]!)) i++;
-    return s[i] !== 1 || (family ? !/[,;]/.test(f.src[i]!) : RUNS_ON.test(f.src[i]!));
-  };
-  // The literal's own string: locate already found where the token ends in its text.
-  if (s[a] === 1) {
-    if (family) while (s[b] === 1 && /\s/.test(f.src[b]!)) b++;
-    if (s[a - 1] === 1) left = false;
-    else if (f.src[a - 1] === "}") return JOINED;
-    else a--;
-    if (s[b] === 1) right = false;
-    else if (f.src[b] === "$") return JOINED;
-    else b++;
-  }
+  let inText = s[span.start + quoted] === 1;
   for (let hop = 0; hop < 12 && (left || right); hop++) {
-    // [a, b) is an expression here: a string with its quotes, or a group.
-    const p = prevSig(f, a);
-    if (left && t[p] === "+") {
-      const q = prevSig(f, p);
-      if (!QUOTE.test(t[q] ?? "") || s[q - 1] !== 1 || RUNS_ON.test(f.src[q - 1]!)) return JOINED;
-      left = false;
+    if (inText) {
+      // [a, b) is part of a string. On the first hop its own text already ends the token.
+      if (left && s[a - 1] === 1) {
+        if (hop && !(cls ? /[\s"'`\\]/ : endsApart).test(src[a - 1]!)) return JOINED;
+        left = false;
+      } else if (left && src[a - 1] === "}") return JOINED;
+      if (right && s[b] === 1) {
+        if (hop && !(cls ? /^[\s"'`\\]/ : startsApart).test(src.slice(b, b + 40))) return JOINED;
+        right = false;
+      } else if (right && src[b] === "$") return JOINED;
+      a = stringStart(f, a);
+      b = stringEnd(f, b);
+      if (a < 0 || b < 0) return null;
     }
-    const n = nextSig(f, b);
-    if (right && t[n] === "+") {
-      const q = nextSig(f, n + 1);
-      if (!QUOTE.test(t[q] ?? "") || runsOnRight(q + 1)) return JOINED;
-      right = false;
-    }
+    const before = left ? plusBefore(a) : null;
+    const after = right ? plusAfter(b) : null;
+    if (before || after) return JOINED;
+    if (before === false) left = false;
+    if (after === false) right = false;
     const open = enclosingOpen(f, a);
     const close = open < 0 ? -1 : matchingClose(f, open);
-    if (close < 0) return null;
-    if (t[open] === "(" && !calleeBefore(f, open).name) {
-      a = open;
-      b = close + 1;
-    } else if (t[open] === "{" && t[open - 1] === "$") {
-      // The interpolation's own neighbours in its template.
-      a = open - 1;
-      b = close + 1;
-      if (left) {
-        if (s[a - 1] === 1) {
-          if (RUNS_ON.test(f.src[a - 1]!)) return JOINED;
-          left = false;
-        } else if (f.src[a - 1] === "}") return JOINED;
-      }
-      if (right) {
-        if (s[b] === 1) {
-          if (runsOnRight(b)) return JOINED;
-          right = false;
-        } else if (f.src[b] === "$") return JOINED;
-      }
-      const whole = [stringStart(f, a), stringEnd(f, b)] as const;
-      if (whole[0] < 0 || whole[1] < 0) return null;
-      [a, b] = whole;
-    } else return null;
+    inText = t[open] === "{" && t[open - 1] === "$";
+    if (close < 0 || !(inText || (t[open] === "(" && !calleeBefore(f, open).name))) return null;
+    a = inText ? open - 1 : open;
+    b = close + 1;
   }
   return null;
 }

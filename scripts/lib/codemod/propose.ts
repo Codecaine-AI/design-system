@@ -149,6 +149,9 @@ function replacementFor(f: SourceFile, span: Span | null, pick: Pick, ctx: Conte
     if (slot && !slot.ok) return { text: null, why: slot.why };
     const joined = joinedText(f, span, false);
     if (joined) return { text: null, why: joined };
+    // `/12.5`: the `.5` stays behind the literal, so only an unchanged `/12` may go in front of it.
+    const mod = f.src.slice(span.end, span.end + 1) === "." ? f.src.slice(span.start, span.end).match(/\/\d+$/)?.[0] : undefined;
+    if (mod && !pick.utility?.endsWith(mod)) return { text: null, why: "a decimal opacity modifier: edit by hand" };
     return pick.utility ? { text: pick.utility } : { text: null };
   }
   // Where the value goes is said even for a row without a token: a hand edit needs it too.

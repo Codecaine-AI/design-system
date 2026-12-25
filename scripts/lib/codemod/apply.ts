@@ -7,8 +7,11 @@
  * file that is not valid UTF-8, or cannot be read or written, is skipped; the other files still change.
  */
 
-import { accessSync, constants, readFileSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, closeSync, constants, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { targetIn } from "./paths.ts";
+import { joinedText } from "./slot.ts";
+import { kindOf, prepareSource } from "./source.ts";
 import { fileSha, isUtf8File, lineSha, NOT_UTF8, type Row, type Table } from "./table.ts";
 
 // ApplyResult stays a TypeScript type: it uses the imported type Row.
@@ -114,7 +117,8 @@ export function applyTable(table: Table, rootReal: string, opts: { dryRun?: bool
     if (changed) {
       try {
         accessSync(target.path, constants.W_OK);
-        if (!opts.dryRun) writeFileSync(target.path, lines.join("\n"));
+        accessSync(dirname(target.path), constants.W_OK);
+        if (!opts.dryRun) replaceFile(target.path, lines.join("\n"));
       } catch (err) {
         skipFile(applied, `the file could not be written: ${(err as Error).message}`);
         continue;
@@ -131,8 +135,31 @@ export function applyTable(table: Table, rootReal: string, opts: { dryRun?: bool
 const COLOR_CATEGORIES = new Set(["hex", "rgb", "hsl", "oklch", "otherColorFn", "namedColor"]);
 const CLASS_CATEGORIES = new Set(["twArbitrary", "twArbitraryVar", "twPalette"]);
 
+/**
+ * Writes a sibling temp file and renames it over `path` (a real path, never a link), so a failed
+ * write leaves the file as it was.
+ */
+function replaceFile(path: string, text: string): void {
+  const mode = statSync(path).mode & 0o7777;
+  const temp = join(dirname(path), `.${basename(path)}.codemod-${process.pid}.tmp`);
+  const fd = openSync(temp, "wx", mode);
+  try {
+    try {
+      writeFileSync(fd, text);
+    } finally {
+      closeSync(fd);
+    }
+    // The umask can take bits off the mode a new file is opened with.
+    chmodSync(temp, mode);
+    renameSync(temp, path);
+  } catch (err) {
+    rmSync(temp, { force: true });
+    throw err;
+  }
+}
+
 const FONT_SIZE_CLASS = /^!?text-\[(?:(?:length|size|number):)?\d*\.?\d+[a-z%]*\]$/;
-const LINE_HEIGHT_MOD = /^\/(?:\d+(?:\.\d+)?|[a-z][\w-]*|\[[^\]\s]+\]|\(--[\w-]+\))/;
+const LINE_HEIGHT_MOD = /^\/(?:\d+(?:\.\d+)?|[a-z][\w-]*|\[[^\]\s]+\]|\(--[\w-]+\))!?(?:[\s"'`]|$)/;
 
 /**
  * The literal's offset on its line, or why the row is stale. The line must hash to what propose
@@ -148,9 +175,13 @@ function findLiteral(lines: string[], row: Row): number | string {
   const pos = row.column - 1;
   if (text.slice(pos, pos + row.literal.length) !== row.literal) return `stale: line ${row.line} has no ${JSON.stringify(row.literal)} at column ${row.column}`;
   const before = text[pos - 1] ?? "";
-  const rest = text.slice(pos + row.literal.length);
+  let after = text[pos + row.literal.length] ?? "";
   // `text-[13px]/5`: propose leaves the line height outside the literal, so it stays as written.
-  const after = FONT_SIZE_CLASS.test(row.literal) ? rest.replace(LINE_HEIGHT_MOD, "").charAt(0) : rest.charAt(0);
+  if (after === "/" && FONT_SIZE_CLASS.test(row.literal) && LINE_HEIGHT_MOD.test(text.slice(pos + row.literal.length))) {
+    const start = lines.slice(0, row.line - 1).reduce((n, l) => n + l.length + 1, pos);
+    const kind = kindOf(row.file);
+    if (kind && !joinedText(prepareSource(row.file, lines.join("\n"), kind), { start, end: start + row.literal.length, slot: "class" }, false)) after = "";
+  }
   if (!boundaryOk(row, before, after)) return `stale: ${JSON.stringify(row.literal)} at column ${row.column} is part of a longer token`;
   return pos;
 }

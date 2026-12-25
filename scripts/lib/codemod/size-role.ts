@@ -156,9 +156,9 @@ function alphaMod(alpha: number): string {
 export function parseClass(raw: string): { neg: boolean; root: string; value: string; mod?: string | undefined; palette: boolean; important: { lead: boolean; trail: boolean } } | null {
   const important = { lead: raw.startsWith("!"), trail: raw.endsWith("!") };
   const cls = raw.replace(/^!|!$/g, "");
-  const m = cls.match(/^(-?)([a-z][a-z0-9-]*?)-(\[(.+?)\]|\((--[\w-]+)\))(\/(?:\d{1,3}(?:\.\d+)?|\[[^\]]+\]))?$/);
+  const m = cls.match(/^(-?)([a-z][a-z0-9-]*?)-(\[(.+?)\]|\((--[\w-]+)\))(\/(?:\d{1,3}|\[[^\]]+\]))?$/);
   if (m) return { neg: m[1] === "-", root: m[2]!, value: (m[4] ?? m[5])!.replace(/_/g, " "), mod: m[6], palette: false, important };
-  const p = cls.match(/^(.+?)(\/(?:\d{1,3}(?:\.\d+)?|\[[^\]]+\]))?$/);
+  const p = cls.match(/^(.+?)(\/(?:\d{1,3}|\[[^\]]+\]))?$/);
   const hs = p?.[1]!.match(HUE_STEP);
   if (p && hs) return { neg: false, root: hs[1]!, value: hs[2]!, mod: p[2], palette: true, important };
   return null;

@@ -8,7 +8,7 @@
  */
 import { beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { classTarget, designSystemCommit } from "../scripts/codemod-literals.ts";
@@ -1383,10 +1383,10 @@ describe("rewrites that must be right or refused", () => {
 
   test("Tailwind v4: an opacity modifier multiplies a translucent literal's own alpha", () => {
     // #ffffff80 is 128/255; #fdfdfdcc is 0.8.
-    const root = rootWith(classes(["bg-[#ffffff80]/50", "bg-[#fdfdfdcc]/[0.33]", "bg-[#ffffff80]/12.5", "!bg-[#ffffff80]/50"]));
+    const root = rootWith(classes(["bg-[#ffffff80]/50", "bg-[#fdfdfdcc]/[0.33]", "!bg-[#ffffff80]/50"]));
     const { rows, files } = proposeAll(root);
     applyTable(tableOf(root, rows, files), root);
-    expect(readFileSync(join(root, SRC, "a.tsx"), "utf8").match(/(?<=className=")[^"]+/g)).toEqual(["bg-page/25", "bg-page/[0.264]", "bg-page/[0.0627]", "!bg-page/25"]);
+    expect(readFileSync(join(root, SRC, "a.tsx"), "utf8").match(/(?<=className=")[^"]+/g)).toEqual(["bg-page/25", "bg-page/[0.264]", "!bg-page/25"]);
   });
 
   test("an opaque literal keeps its modifier as written, and Tailwind v3 keeps it on a translucent one", () => {
@@ -1432,5 +1432,66 @@ describe("rewrites that must be right or refused", () => {
     const { rows, files } = proposeAll(root);
     expect(applyTable(tableOf(root, rows, files), root).skipped).toEqual([]);
     expect(readFileSync(join(root, SRC, "a.tsx"), "utf8").match(/(?<=className=")[^"]+/g)).toEqual(["text-ui-sm/5", "hover:text-ui-sm/[18px]", "text-ui-sm"]);
+  });
+
+  test("a write that fails part way leaves the file whole and no temp file behind", () => {
+    const css = `.x:hover { background: #f6f4f0; }\n/* ${"x".repeat(20_000)} */\n`;
+    const root = rootWith({ "big.css": css });
+    const { rows, files } = proposeAll(root);
+    const table = join(root, "mapping-1.json");
+    writeFileSync(table, JSON.stringify(tableOf(root, rows, files)));
+    // A file size limit below the file's size: the write fails after its first bytes.
+    const limited = `trap '' XFSZ; ulimit -f 8; exec "$@"`;
+    const r = spawnSync("/bin/sh", ["-c", limited, "sh", process.execPath, "scripts/codemod-literals.ts", "apply", "--table", table], { cwd: PKG, encoding: "utf8" });
+    expect(readFileSync(join(root, SRC, "big.css"), "utf8").length).toBe(css.length);
+    expect(readFileSync(join(root, SRC, "big.css"), "utf8")).toBe(css);
+    expect(readdirSync(join(root, SRC))).toEqual(["big.css"]);
+    expect(r.stdout).toMatch(/skipped #\d+ app\/src\/big\.css:1 "#f6f4f0": the file could not be written/);
+    expect(r.status).toBe(1);
+  });
+
+  test("a rewritten file keeps its permission bits, and a link to it stays a link", () => {
+    const root = realpathSync(rootWith({ "real.css": ".x:hover { background: #f6f4f0; }\n" }));
+    const { rows } = proposeAll(root);
+    const real = join(root, SRC, "real.css");
+    const link = join(root, SRC, "link.css");
+    chmodSync(real, 0o775);
+    symlinkSync(real, link);
+    const linked = rows.map((r) => ({ ...r, file: `${SRC}/link.css` }));
+    expect(applyTable(tableOf(root, linked), root).skipped).toEqual([]);
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(statSync(real).mode & 0o777).toBe(0o775);
+    expect(readFileSync(real, "utf8")).toBe(".x:hover { background: var(--ds-color-fill-hover); }\n");
+  });
+
+  test.each([
+    "{`text-[13px]/5${a}`}",
+    '{"text-[13px]/5" + a}',
+    '{a + "text-[13px]/5"}',
+    '{"bg-[#ffffff80]" + "/50"}',
+    '{"hover:" + "bg-[#ffffff]"}',
+  ])("a class whose whole token is joined to more text is refused by propose and apply: %s", (value) => {
+    const source = `export const A = ({ a }) => <i className=${value} />;\n`;
+    const root = rootWith({ "a.tsx": source });
+    const { rows, files } = proposeAll(root);
+    expect(rows.map((r) => r.replacement)).toEqual([null]);
+    if (!value.includes("text-")) return;
+    // Filled in by hand, or from a table written before propose refused it.
+    const result = applyTable(tableOf(root, rows.map((r) => ({ ...r, replacement: "text-ui-sm", approve: "yes" })), files), root);
+    expect(result.files).toEqual([]);
+    expect(readFileSync(join(root, SRC, "a.tsx"), "utf8")).toBe(source);
+  });
+
+  test("a decimal modifier: an opaque literal keeps it as written, a translucent one is refused", () => {
+    const root = rootWith(classes(["bg-[#ffffff]/12.5", "bg-[#ffffff80]/12.5", "bg-[#ffffff80]/12.50"]));
+    const { rows, files } = proposeAll(root);
+    applyTable(tableOf(root, rows, files), root);
+    expect(readFileSync(join(root, SRC, "a.tsx"), "utf8").match(/(?<=className=")[^"]+/g)).toEqual(["bg-page/12.5", "bg-[#ffffff80]/12.5", "bg-[#ffffff80]/12.50"]);
+  });
+
+  test("markup: a plain string that stands apart keeps the replacement, a grouped join is refused", () => {
+    const list = ["border: '1px solid ' + '#e6e5e3'", "background: ('#ffffff') + a"];
+    const root = rootWith({ "b.vue": `<template>\n${list.map((v) => `<i :style="{ ${v} }" />\n`).join("")}</template>\n` });
+    expect(proposeAll(root).rows.map((r) => r.replacement)).toEqual(["var(--ds-color-border-default)", null]);
   });
 });

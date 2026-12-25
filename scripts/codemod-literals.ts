@@ -75,7 +75,7 @@
  * - apply refuses every row of a file whose text changed since propose (whole-file hash): re-run
  *   propose after any edit, including an earlier apply of part of the same table.
  * - A literal joined to more text (`"#fff" + a`, `#fff${a}`, a class followed by `${a}`) gets no
- *   replacement, unless a plain string next to it starts apart (`"1px solid " + "#fff"`).
+ *   replacement, unless a plain string next to it stands apart (`"1px solid " + "#fff"`).
  * - A file that is not valid UTF-8 gets no replacements, and apply skips it. apply also skips a file
  *   it cannot read or write, changes the others, and exits 1.
  * - By design (decision 21a), `--root` naming the owner's tree itself is allowed for the owner's
