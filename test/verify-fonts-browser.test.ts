@@ -85,7 +85,9 @@ describe.skipIf(Boolean(browserSkip))("font checks in Chromium", () => {
       const tab = await context.newPage();
       const responses = trackResponses(tab);
       await tab.goto(`${ORIGIN}/${page}.html`);
-      const assertions = await checkPage(tab, { app: fixtureApp({ shell: false }), values, responses, fontSource: fontSource() });
+      // dark-first skips the dark switch. It runs after the font reads, and these pages have no dark theme, so it only waited out its 3 s limit.
+      const app = fixtureApp({ shell: false, theme: { rule: "dark-first" } });
+      const assertions = await checkPage(tab, { app, values, responses, fontSource: fontSource() });
       return Object.fromEntries(assertions.filter((a) => a.id.startsWith("font: ")).map((a) => [a.id, { status: a.status, message: a.message }]));
     } finally {
       await context.close();
