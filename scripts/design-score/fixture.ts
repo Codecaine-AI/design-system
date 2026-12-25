@@ -109,8 +109,7 @@ export const FixtureRunOptions = Schema.Struct({
   /** Run folders go here (default <designSystem>/.design-score). */
   outRoot: Schema.mutableKey(Schema.optional(Schema.String)),
   /** Write shots/<variant>.png into the fixture folder (default true). */
-  writeShots: Schema.mutableKey(Schema.optional(Schema.Boolean)),
-  variants: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Variant))))
+  writeShots: Schema.mutableKey(Schema.optional(Schema.Boolean))
 })
 export type FixtureRunOptions = typeof FixtureRunOptions.Type
 
@@ -125,7 +124,7 @@ export async function runFixture(checkId: string, opts: FixtureRunOptions): Prom
     return { check, dir };
   }));
   const spec: FixtureSpec = existsSync(join(dir, "fixture.json")) ? JSON.parse(readFileSync(join(dir, "fixture.json"), "utf8")) : {};
-  const variants = (opts.variants ?? VARIANTS).filter((v) => existsSync(join(dir, `${v}.html`)));
+  const variants = VARIANTS.filter((v) => existsSync(join(dir, `${v}.html`)));
   const themes = Object.fromEntries((spec.themes ?? ["light"]).map((t) => [t, THEMES[t]]));
   const others = CHECKS.map((c) => c.id).filter((id) => id !== checkId);
   const outRoot = opts.outRoot ?? join(opts.designSystem, ".design-score");

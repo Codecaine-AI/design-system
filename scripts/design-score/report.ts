@@ -7,7 +7,7 @@ import { dirname, join, relative } from "node:path";
 
 import { CHECKS } from "./checks";
 import { loadRules } from "./rules";
-import { AREAS, appAreas, pageAreas } from "./score";
+import { AREAS, appAreas } from "./score";
 import type { AllowedFinding, CheckStatus, Finding, Scorecard } from "./types";
 
 const esc = (s: unknown) =>
@@ -66,7 +66,6 @@ function head(title: string, dir: string, designSystem: string): string {
 }
 
 const CELL: Record<CheckStatus, string> = { pass: "pass", warn: "warn", fail: "fail", "n/a": "na" };
-const LABEL: Record<CheckStatus, string> = { pass: "pass", warn: "warn", fail: "fail", "n/a": "n/a" };
 
 /** Findings that repeat across themes/viewports collapse into one entry (grouped findings by their group key). */
 function grouped(findings: Finding[]): Array<{ f: Finding; also: string[] }> {
@@ -96,8 +95,7 @@ export function writeReport(dir: string, card: Scorecard, designSystem: string):
   const parts: string[] = [head(`design:score ${card.app} ${card.runId}`, dir, designSystem)];
   parts.push(`<h1>${esc(card.app)}</h1><p class="muted">Run ${esc(card.runId)}${card.label ? ` · ${esc(card.label)}` : ""} · ${esc(card.baseUrl)} · ${esc(card.startedAt)}</p>`);
   parts.push(`<div class="score"><strong>${card.score ?? "–"}</strong><span class="muted">app score (mean of ${card.pages.length} page scores)</span></div>`);
-  const areas = card.areas ?? appAreas(card.pages);
-  parts.push(`<div class="areas">${AREAS.map((a) => `<span>${esc(a)} <strong>${areas[a] ?? "–"}</strong></span>`).join("")}</div>`);
+  parts.push(`<div class="areas">${AREAS.map((a) => `<span>${esc(a)} <strong>${card.areas![a] ?? "–"}</strong></span>`).join("")}</div>`);
   parts.push(`<p class="muted">${esc(card.scoring)}</p>`);
   const prov = card.provenance as Record<string, any>;
   parts.push(`<p class="muted">App ${esc(prov.app?.branch ?? "")} ${esc(String(prov.app?.head ?? "").slice(0, 10))}${prov.app?.dirtyFiles ? ` (+${prov.app.dirtyFiles} changed files)` : ""} · design system ${esc(String(prov.designSystem?.head ?? "").slice(0, 10))} · Chromium ${esc(prov.browser?.version)} · axe ${esc(prov.axe?.version ?? "not found")}${prov.browser?.fallback ? ` · ${esc(prov.browser.fallback)}` : ""}</p>`);
@@ -105,12 +103,11 @@ export function writeReport(dir: string, card: Scorecard, designSystem: string):
   // Pages x checks.
   parts.push(`<h2>Pages</h2><div class="scroll"><table class="grid"><thead><tr><th>page</th><th class="num">score</th>${AREAS.map((a) => `<th class="num" title="${esc(a)} sub-score">${esc(a.slice(0, 5))}</th>`).join("")}${CHECKS.map((c) => `<th title="${esc(c.title)}">${esc(c.id.replace(/^[A-Z]-/, ""))}</th>`).join("")}</tr></thead><tbody>`);
   for (const p of card.pages) {
-    const pa = p.areas ?? pageAreas(p.checks);
-    parts.push(`<tr><td><a href="#page-${esc(p.id)}">${esc(p.id)}</a><br><span class="muted">${esc(p.path)}${p.skipped ? " · skipped" : ""}</span></td><td class="num">${p.score ?? "–"}</td>${AREAS.map((a) => `<td class="num">${pa[a] ?? "–"}</td>`).join("")}${CHECKS.map((c) => {
+    parts.push(`<tr><td><a href="#page-${esc(p.id)}">${esc(p.id)}</a><br><span class="muted">${esc(p.path)}${p.skipped ? " · skipped" : ""}</span></td><td class="num">${p.score ?? "–"}</td>${AREAS.map((a) => `<td class="num">${p.areas![a] ?? "–"}</td>`).join("")}${CHECKS.map((c) => {
       const pc = p.checks[c.id];
       const st = pc?.status ?? "n/a";
       const n = pc ? pc.fails + pc.warns : 0;
-      return `<td class="st ${CELL[st]}" title="${esc(`${c.id}: ${LABEL[st]}${pc?.note ? ` (${pc.note})` : ""}${n ? `, ${pc!.fails} fail / ${pc!.warns} warn` : ""}${pc?.cut ? `, ${pc.cut} cut` : ""}`)}">${st === "n/a" ? "–" : n || "✓"}</td>`;
+      return `<td class="st ${CELL[st]}" title="${esc(`${c.id}: ${st}${pc?.note ? ` (${pc.note})` : ""}${n ? `, ${pc!.fails} fail / ${pc!.warns} warn` : ""}${pc?.cut ? `, ${pc.cut} cut` : ""}`)}">${st === "n/a" ? "–" : n || "✓"}</td>`;
     }).join("")}</tr>`);
   }
   parts.push(`</tbody></table></div>`);
@@ -124,7 +121,7 @@ export function writeReport(dir: string, card: Scorecard, designSystem: string):
   }
   parts.push(`<h2>Checks</h2><table><thead><tr><th>check</th><th>area</th><th>rule</th><th class="num">pass</th><th class="num">warn</th><th class="num">fail</th><th class="num">n/a</th></tr></thead><tbody>`);
   for (const c of CHECKS) {
-    const t = card.checkTotals[c.id] ?? { pass: 0, warn: 0, fail: 0, "n/a": card.pages.length };
+    const t = card.checkTotals[c.id]!;
     parts.push(`<tr><td><strong>${esc(c.id)}</strong><br><span class="muted">${esc(c.title)}</span></td><td class="muted">${esc(c.area ?? "–")}</td><td class="muted">${esc(c.rule)}${mapped.get(c.id)?.length ? `<details><summary>${mapped.get(c.id)!.length} design rules</summary>${esc(mapped.get(c.id)!.join(" · "))}</details>` : ""}</td><td class="num">${t.pass}</td><td class="num">${t.warn}</td><td class="num">${t.fail}</td><td class="num">${t["n/a"]}</td></tr>`);
   }
   parts.push(`</tbody></table>`);

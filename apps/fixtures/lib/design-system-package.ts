@@ -28,13 +28,13 @@ export function resolvedPackage(fromDir: string): string {
 export const HOST_STYLESHEETS = ["css/fonts.css", "dist/css/tokens.css"] as const;
 
 /**
- * Copies `files` (package-relative) and the package's fonts/ into `<site>/<prefix>/` under `tmp`, keeping
- * the package layout. Returns the site-relative hrefs of `files`, in order.
+ * Copies HOST_STYLESHEETS and the package's fonts/ into `<site>/<prefix>/` under `tmp`, keeping the
+ * package layout. Returns the site-relative hrefs of the stylesheets, in order.
  */
-export function copyPackageFiles(pkg: string, site: string, prefix: string, tmp: string, files: readonly string[] = HOST_STYLESHEETS): string[] {
+export function copyPackageFiles(pkg: string, site: string, prefix: string, tmp: string): string[] {
   return Effect.runSync(Effect.gen(function* () {
     const base = ensureTmpDir(tmp, join(site, prefix));
-    for (const rel of files) {
+    for (const rel of HOST_STYLESHEETS) {
       const from = join(pkg, rel);
       if (!existsSync(from)) return yield* new DesignSystemPackageError({ message: `the design-system package at ${pkg} has no ${rel}` });
       ensureTmpDir(tmp, dirname(join(base, rel)));
@@ -42,7 +42,7 @@ export function copyPackageFiles(pkg: string, site: string, prefix: string, tmp:
     }
     if (!existsSync(join(pkg, "fonts"))) return yield* new DesignSystemPackageError({ message: `the design-system package at ${pkg} has no fonts/` });
     cpSync(join(pkg, "fonts"), ensureTmpDir(tmp, join(base, "fonts")), { recursive: true });
-    return files.map((rel) => `${prefix}/${rel}`);
+    return HOST_STYLESHEETS.map((rel) => `${prefix}/${rel}`);
   }));
 }
 

@@ -62,7 +62,6 @@ export function selectPages(pages: PageSpec[], wanted: string[] | null): PageSpe
 }
 
 const RUNTIME_IDS = CHECKS.filter((c) => c.layer === "runtime").map((c) => c.id);
-const MOTION_IDS = CHECKS.filter((c) => c.layer === "motion").map((c) => c.id);
 
 const safe = (s: string) => s.replace(/[^\w.-]+/g, "-");
 
@@ -211,7 +210,7 @@ export async function runScore(opts: RunOptions): Promise<{ dir: string; scoreca
   if (!axe) log("axe-core not found (set DS_AXE_PATH): R-axe is n/a");
   const { browser, ...browserInfo } = await launch(opts.root);
   // One line about the browser, always (also with --json): which Chromium runs, and why when it is not Playwright's own.
-  console.error(`[design:score] ${browserInfo.fallback ? browserInfo.fallbackLine ?? browserInfo.fallback : `Chromium ${browserInfo.version} (Playwright ${browserInfo.playwright})`}`);
+  console.error(`[design:score] ${browserInfo.fallbackLine ?? `Chromium ${browserInfo.version} (Playwright ${browserInfo.playwright})`}`);
 
   const findings: Finding[] = [];
   const results: PageResult[] = [];
@@ -497,7 +496,7 @@ export async function runScore(opts: RunOptions): Promise<{ dir: string; scoreca
       for (const id of STATIC_IDS) {
         if (skip.has(id)) continue;
         const r = staticRun.results[id]!;
-        checks[id] = { status: statusOf(r.fails ?? 0, r.warns ?? 0), fails: r.fails ?? 0, warns: r.warns ?? 0, cut: r.cut ?? 0 };
+        checks[id] = { status: statusOf(r.fails, r.warns), fails: r.fails, warns: r.warns, cut: r.cut };
       }
     }
     for (const c of CHECKS) {
@@ -579,5 +578,3 @@ export async function runScore(opts: RunOptions): Promise<{ dir: string; scoreca
   writeReport(dir, scorecard, opts.designSystem);
   return { dir, scorecard };
 }
-
-export { MOTION_IDS };

@@ -32,9 +32,7 @@ export const FixtureArgs = Schema.Struct({
   /** The run's temp dir, canonical (symlinks resolved); every write goes under it, outside any git checkout. */
   tmp: Schema.mutableKey(Schema.String),
   /** Named ports from `--<name>-port <n>` or `--port <n>` (as "port"). */
-  ports: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Number))),
-  /** Other `--flag value` pairs. */
-  flags: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.String)))
+  ports: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Number)))
 })
 export type FixtureArgs = typeof FixtureArgs.Type
 
@@ -50,7 +48,7 @@ export function gitCheckoutOf(path: string): string | null {
 }
 
 /** Parse `--root <dir> --tmp <dir> [--<name>-port <n>]...`; throws with one message on bad input. */
-export function parseFixtureArgs(argv: string[], cwd: string = process.cwd()): FixtureArgs {
+export function parseFixtureArgs(argv: string[]): FixtureArgs {
   return Effect.runSync(Effect.gen(function* () {
     const flags: Record<string, string> = {};
     for (let i = 0; i < argv.length; i++) {
@@ -63,7 +61,7 @@ export function parseFixtureArgs(argv: string[], cwd: string = process.cwd()): F
     }
     if (!flags.root) return yield* new FixtureServerError({ message: "--root <dir> is required" });
     if (!flags.tmp) return yield* new FixtureServerError({ message: "--tmp <dir> is required" });
-    const root = resolve(cwd, flags.root);
+    const root = resolve(flags.root);
     if (!isAbsolute(flags.tmp)) return yield* new FixtureServerError({ message: `--tmp must be absolute, got "${flags.tmp}" (was {tmp} substituted?)` });
     // Canonical first: the checkout walk must follow the path a write would actually take.
     const tmp = canonicalPath(flags.tmp);
@@ -76,9 +74,7 @@ export function parseFixtureArgs(argv: string[], cwd: string = process.cwd()): F
       if (!Number.isInteger(n) || n <= 0 || n > 65535) return yield* new FixtureServerError({ message: `--${key}: invalid port "${value}"` });
       ports[key === "port" ? "port" : key.slice(0, -"-port".length)] = n;
     }
-    for (const key of ["root", "tmp"]) delete flags[key];
-    for (const key of Object.keys(flags)) if (key === "port" || key.endsWith("-port")) delete flags[key];
-    return { root, tmp, ports, flags };
+    return { root, tmp, ports };
   }));
 }
 

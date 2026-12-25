@@ -274,14 +274,13 @@ export function valueProblem(type: TokenType, value: TokenValue): string | null 
       if (typeof value !== "string") return `dimension must be a CSS string like "4px", got ${describeValue(value)}`;
       const s = value.trim();
       if (s === "0" || DIMENSION_RE.test(s)) return null;
-      if (/^(?:calc|min|max|clamp)\(.*\)$/.test(s) && balanced(s)) return null;
+      if (/^(?:calc|min|max|clamp)\(.*\)$/.test(s)) return null;
       return `"${s}" is not a dimension (number with a unit, or calc/min/max/clamp)`;
     }
     case "fontFamily": {
       if (typeof value !== "string" || !value.trim()) return "fontFamily must be a non-empty CSS font stack";
       const families = splitTopLevel(value);
       if (families.some((f) => !f)) return `"${value}" has an empty family`;
-      if ((value.match(/"/g) ?? []).length % 2 || (value.match(/'/g) ?? []).length % 2) return `"${value}" has an unbalanced quote`;
       return null;
     }
     case "fontWeight":
@@ -1033,23 +1032,16 @@ export function renderTailwindCss(model: Model): string {
     ...section("other", () => true),
     "}",
   ];
-  if (model.base.has("radius.base")) {
-    lines.push(
-      "",
-      "/* Bare `rounded` reads --radius. `reference` keeps Tailwind from emitting a global --radius. */",
-      "@theme inline reference {",
-      `  --radius: var(${cssName("radius.base")});`,
-      "}",
-    );
-  }
-  const variant = darkVariant(model);
-  if (variant) {
-    lines.push(
-      "",
-      "/* `dark:` matches the dark theme's own selectors (and everything inside them), like the --ds-* variables, instead of the OS setting. */",
-      variant,
-    );
-  }
+  lines.push(
+    "",
+    "/* Bare `rounded` reads --radius. `reference` keeps Tailwind from emitting a global --radius. */",
+    "@theme inline reference {",
+    `  --radius: var(${cssName("radius.base")});`,
+    "}",
+    "",
+    "/* `dark:` matches the dark theme's own selectors (and everything inside them), like the --ds-* variables, instead of the OS setting. */",
+    darkVariant(),
+  );
   return `${lines.join("\n")}\n`;
 }
 
@@ -1065,8 +1057,7 @@ const TAILWIND_IMPORTS = [
  * Redefines Tailwind's `dark:` (by default `@media (prefers-color-scheme: dark)`) as the dark theme block's
  * selectors: `[data-theme="dark"]` or `.dark` on the element or an ancestor.
  */
-export function darkVariant(model: Model): string | null {
-  if (!model.themes.includes("dark")) return null;
+export function darkVariant(): string {
   const own = ['[data-theme="dark"]', ".dark"];
   return `@custom-variant dark (&:where(${own.flatMap((selector) => [selector, `${selector} *`]).join(", ")}));`;
 }

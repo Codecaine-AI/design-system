@@ -277,7 +277,7 @@ function pickClassBody(data: TokenData, cls: string, ctx: Context, opts: ClassOp
       if (v.trim().split(/\s+/).length > 1) return { ...none(`radius ${v}: one value per corner; write per-corner classes (rounded-tl, rounded-tr, rounded-br, rounded-bl) by hand`), utility: null, root };
       const p = pickRadius(v);
       if (!p.path || p.path.includes(",")) return { ...p, utility: null, root };
-      const suffix = p.path === "radius.pill" ? "-pill" : p.path === "radius.none" ? "-none" : "";
+      const suffix = p.path === "radius.pill" ? "-pill" : "";
       return { ...p, utility: `${root}${suffix}`, root };
     }
     if (root === "font") {
@@ -293,7 +293,7 @@ function pickClassBody(data: TokenData, cls: string, ctx: Context, opts: ClassOp
   }
   if (SPACING_ROOTS.test(root)) {
     const px = toPx(value);
-    if (px === null || px % 1 !== 0 || px % 2 !== 0) return { ...none(`${root} ${value}: not on the 4px spacing scale (layout value; keep it with an allowlist entry or pick a scale step)`), root };
+    if (px === null || px % 2 !== 0) return { ...none(`${root} ${value}: not on the 4px spacing scale (layout value; keep it with an allowlist entry or pick a scale step)`), root };
     const step = Math.abs(px) / 4;
     // A negative value is a leading `-` on the utility (`top-[-4px]` is `-top-1`; `top--1` generates nothing); `-top-[-4px]` is positive.
     const negative = neg !== px < 0;

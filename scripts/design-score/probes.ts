@@ -38,11 +38,10 @@ export const ProbeFinding = Schema.Struct({
 })
 export type ProbeFinding = typeof ProbeFinding.Type
 
-export function probePage(o: ProbeOptions): { findings: ProbeFinding[]; stats: Record<string, number> } {
+export function probePage(o: ProbeOptions): { findings: ProbeFinding[] } {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const findings: ProbeFinding[] = [];
-  const stats: Record<string, number> = {};
   const seenKeys = new Set<string>();
   const r1 = (n: number) => Math.round(n * 10) / 10;
   const boxOf = (r: DOMRect | { left: number; top: number; width: number; height: number }) => ({ x: r1(r.left), y: r1(r.top), w: r1(r.width), h: r1(r.height) });
@@ -186,7 +185,6 @@ export function probePage(o: ProbeOptions): { findings: ProbeFinding[]; stats: R
       return d.getAttribute("aria-modal") === "true";
     }
   });
-  stats.modal = modal ? 1 : 0;
   const scope: Element = modal ?? document.body;
   const all = [...scope.querySelectorAll("*")].filter((el) => {
     if (el.closest("script,style,template,noscript,head")) return false;
@@ -217,7 +215,6 @@ export function probePage(o: ProbeOptions): { findings: ProbeFinding[]; stats: R
     const r = rectOf(el);
     return inView(r) && visible(el);
   });
-  stats.elements = shown.length;
 
   const textEls: Array<{ el: Element; nodes: Text[]; rects: DOMRect[] }> = [];
   for (const el of shown) {
@@ -230,7 +227,6 @@ export function probePage(o: ProbeOptions): { findings: ProbeFinding[]; stats: R
     if (!unclipped(el, rects[0]!)) continue;
     textEls.push({ el, nodes, rects });
   }
-  stats.textElements = textEls.length;
 
   const interactiveSel = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="combobox"], [tabindex]:not([tabindex="-1"])';
   const interactive = shown.filter((el) => {
@@ -245,7 +241,6 @@ export function probePage(o: ProbeOptions): { findings: ProbeFinding[]; stats: R
     const r = rectOf(el);
     return !srOnly(r) && unclipped(el, r);
   });
-  stats.interactive = interactive.length;
 
   const bgOf = (el: Element) => rgba(cs(el).backgroundColor);
   const hasChrome = (el: Element) => {
@@ -757,7 +752,6 @@ export function probePage(o: ProbeOptions): { findings: ProbeFinding[]; stats: R
     if (!unclipped(el, r)) continue;
     atoms.push({ el, kind: "box", r, left: r.left, right: r.right, top: r.top, bottom: r.bottom, cy: r.top + r.height / 2, lineH: r.height });
   }
-  stats.atoms = atoms.length;
   const related = (a: Element, b: Element, depth = 6) => {
     if (a.contains(b) || b.contains(a)) return false;
     const up: Element[] = [];
@@ -902,7 +896,6 @@ export function probePage(o: ProbeOptions): { findings: ProbeFinding[]; stats: R
       return false;
     }
   });
-  stats.handles = handles.length;
   const caretAt = (x: number, y: number): { node: Node; offset: number } | null => {
     const d = document as Document & { caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null };
     if (d.caretPositionFromPoint) {
@@ -959,7 +952,7 @@ export function probePage(o: ProbeOptions): { findings: ProbeFinding[]; stats: R
     }
   }
 
-  return { findings, stats };
+  return { findings };
 }
 
 /** Keeps up to `max` visible controls (one per class signature) in window.__dsProbe for the motion pass. Returns n. */

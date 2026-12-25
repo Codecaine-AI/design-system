@@ -132,8 +132,6 @@ export function installStyleInitScript(css: string) {
 
 // -- capture ------------------------------------------------------------------
 
-export type { Box, Theme };
-
 // CaptureResult stays a TypeScript type: it uses the type Buffer, which has no Schema here.
 export interface CaptureResult {
   png: Buffer;

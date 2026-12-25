@@ -25,10 +25,6 @@ export function statusOf(fails: number, warns: number): Exclude<CheckStatus, "n/
 /** Adds counts into a page's check entry. */
 export function tally(checks: Record<string, PageCheck>, id: string, fails: number, warns: number, cut: number): void {
   const entry = (checks[id] ??= { status: "pass", fails: 0, warns: 0, cut: 0 });
-  if (entry.status === "n/a" && entry.note) {
-    // a check skipped for one variant but run in another keeps its counts
-    entry.status = "pass";
-  }
   entry.fails += fails;
   entry.warns += warns;
   entry.cut += cut;
@@ -36,7 +32,6 @@ export function tally(checks: Record<string, PageCheck>, id: string, fails: numb
 }
 
 export function markNa(checks: Record<string, PageCheck>, id: string, note: string): void {
-  if (checks[id] && checks[id]!.status !== "n/a") return;
   checks[id] = { status: "n/a", fails: 0, warns: 0, cut: 0, note };
 }
 

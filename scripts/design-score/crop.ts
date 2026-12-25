@@ -134,11 +134,11 @@ function painter(out: RgbaImage, x0: number, y0: number, scale: number) {
 
 /**
  * A whole screenshot with every finding boxed (magenta, the second element cyan), scaled up, trimmed to
- * the painted content plus `margin` CSS px (pixels that differ from the top-left corner's color).
+ * the painted content plus 24 CSS px (pixels that differ from the top-left corner's color).
  */
-export function markPng(src: RgbaImage, marks: Array<{ box: Box | null; other?: { box: Box } | null | undefined }>, opts: { scale?: number; margin?: number } = {}): Uint8Array {
-  const scale = opts.scale ?? 2;
-  const margin = opts.margin ?? 24;
+export function markPng(src: RgbaImage, marks: Array<{ box: Box | null; other?: { box: Box } | null | undefined }>): Uint8Array {
+  const scale = 2;
+  const margin = 24;
   const bg = [src.data[0], src.data[1], src.data[2]];
   let minX = src.width, minY = src.height, maxX = -1, maxY = -1;
   for (let y = 0; y < src.height; y++) {
