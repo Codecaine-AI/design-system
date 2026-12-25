@@ -96,6 +96,8 @@ export function splitRow(line: string): string[] {
 }
 
 const SEPARATOR = /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$/;
+/** GFM allows one dash per cell, but only right under the header: elsewhere such a line is a row. */
+const SHORT_SEPARATOR = /^(\|\s*:?-+:?\s*)+\|?$/;
 
 /** The `## app_ledger` table's lines: header, then rows (the separator dropped). Null when absent. */
 function ledgerTable(markdown: string): { header: string; rows: string[] } | null {
@@ -110,6 +112,7 @@ function ledgerTable(markdown: string): { header: string; rows: string[] } | nul
   if (i >= lines.length) return null;
   const header = lines[i]!;
   const rows: string[] = [];
+  if (SHORT_SEPARATOR.test((lines[i + 1] ?? "").trim())) i++;
   for (i++; i < lines.length && lines[i]!.trim().startsWith("|"); i++) {
     if (!SEPARATOR.test(lines[i]!.trim())) rows.push(lines[i]!);
   }

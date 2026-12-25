@@ -18,8 +18,8 @@
  * Exit: 2 on bad arguments, a missing set, an invalid registry or an unsafe output path; 1 when the
  * route PNGs could not be rendered.
  */
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { encodePng } from "./lib/png";
@@ -127,9 +127,26 @@ function verdict(shot: ShotDiff): { text: string; tone: string } {
   return { text: `diff: ${shot.status}${problems}${gate}`, tone };
 }
 
+/** The panel of one side: its own PNG and capture error, because the shot's one status covers both sides. */
+function sidePanel(label: "A" | "B", set: string): (key: string) => { label: string; hasPng: boolean } {
+  const dir = setPath(outDir, app!, set);
+  const errors = new Map((readManifest(dir)?.shots ?? []).map((shot) => [shot.key, shot.error]));
+  return (key) => {
+    const error = errors.get(key);
+    return {
+      label: `${label}: ${set} / ${key}${typeof error === "string" && error ? `; capture failed: ${error.split("\n")[0]}` : ""}`,
+      hasPng: existsSync(join(dir, `${key}.png`)),
+    };
+  };
+}
+const panelA = sidePanel("A", a);
+const panelB = sidePanel("B", b);
+
 /** Image paths relative to the page that shows them (`fromDir`). */
 function rowHtml(shot: ShotDiff, rel: { a: string; b: string; diff: string }): string {
   const { text, tone } = verdict(shot);
+  const sideA = panelA(shot.key);
+  const sideB = panelB(shot.key);
   const panel = (label: string, labelTone: string, src: string | null, box?: ShotDiff["bbox"]) =>
     `<div class="panel"><div class="label ${labelTone}">${escape(label)}</div>${
       src
@@ -139,8 +156,8 @@ function rowHtml(shot: ShotDiff, rel: { a: string; b: string; diff: string }): s
         : `<div class="missing">no image</div>`
     }</div>`;
   return `<div class="row">${[
-    panel(`A: ${a} / ${shot.key}`, "", shot.status === "missing-in-a" ? null : `${rel.a}/${shot.key}.png`),
-    panel(`B: ${b} / ${shot.key}`, "", shot.status === "missing-in-b" ? null : `${rel.b}/${shot.key}.png`),
+    panel(sideA.label, "", sideA.hasPng ? `${rel.a}/${shot.key}.png` : null),
+    panel(sideB.label, "", sideB.hasPng ? `${rel.b}/${shot.key}.png` : null),
     panel(text, tone, result.images.has(shot.key) ? `${rel.diff}/${shot.key}.diff.png` : null, shot.bbox),
   ].join("")}</div>`;
 }

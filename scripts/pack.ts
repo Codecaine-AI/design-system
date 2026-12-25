@@ -278,8 +278,12 @@ export function tgzProblems(files: Map<string, Uint8Array>): string[] {
  * store). Never a git checkout by default. Throws UnsafePathError.
  */
 export function defaultOutDir(env: NodeJS.ProcessEnv = process.env): string {
-  return env.DS_RUN ? join(env.DS_RUN, "pack") : join(safeTempBase({ tmp: env.TMPDIR || tmpdir() }), "ds-rollout", "pack");
+  return Effect.runSync(defaultOutDirEffect(env));
 }
+
+const defaultOutDirEffect = Effect.fn("defaultOutDir")(function* (env: NodeJS.ProcessEnv) {
+  return env.DS_RUN ? join(env.DS_RUN, "pack") : join(yield* safeTempBaseEffect({ tmp: env.TMPDIR || tmpdir() }), "ds-rollout", "pack");
+});
 
 export const PackOptions = Schema.Struct({
   /** Destination folder; created when missing. Default: defaultOutDir(). */
@@ -491,7 +495,7 @@ const packEffect = Effect.fn("pack")(function* (opts: PackOptions) {
   // Before anything is created: a planted npm or node refuses the pack.
   const pathEnv = opts.pathEnv ?? (yield* envSettingEffect("PATH")) ?? "";
   const tools = { npm: yield* resolveToolEffect("npm", { pathEnv, home }), node: yield* resolveToolEffect("node", { pathEnv, home }) };
-  const out = yield* packOutputEffect(opts.out ?? defaultOutDir(), { root, ownerTree: opts.ownerTree });
+  const out = yield* packOutputEffect(opts.out ?? (yield* defaultOutDirEffect(process.env)), { root, ownerTree: opts.ownerTree });
   const base = yield* safeTempBaseEffect({ ownerTree: opts.ownerTree, home });
   mkdirSync(out, { recursive: true });
   // npm writes into a private folder, so a tgz already in `out` is never overwritten by npm itself.

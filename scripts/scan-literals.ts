@@ -1525,7 +1525,8 @@ function main() {
   process.stdout.write(opts.json ? JSON.stringify(report, null, 2) + "\n" : formatText(report, opts) + "\n");
   if (opts.failAbove !== null && report.totals.hard > opts.failAbove) {
     process.stderr.write(`scan-literals: ${report.totals.hard} hard-coded literals, limit ${opts.failAbove}\n`);
-    process.exit(1);
+    // Not process.exit(): it drops whatever a pipe has not taken yet.
+    process.exitCode = 1;
   }
 }
 
