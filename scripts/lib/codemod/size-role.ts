@@ -143,6 +143,12 @@ function modAlpha(mod: string | undefined): number {
   return v.endsWith("%") ? Number(v.slice(0, -1)) / 100 : Number(v);
 }
 
+/** The opacity modifier that paints `alpha`: whole percents when they are close enough, else the exact value in brackets. */
+function alphaMod(alpha: number): string {
+  const whole = Math.round(alpha * 100);
+  return whole > 0 && Math.abs(whole / 100 - alpha) < 0.002 ? `/${whole}` : `/[${Number(alpha.toPrecision(3))}]`;
+}
+
 /**
  * Splits a class (variants already stripped) into root, value, opacity modifier and the important
  * flag (`!bg-[#fff]` or v4's `bg-[#fff]!`).
@@ -253,6 +259,8 @@ function pickClassBody(data: TokenData, cls: string, ctx: Context, opts: ClassOp
       if (!pick.path) return { ...pick, root };
       const named = colorUtility(data, root, pick.path);
       let alpha = pick.keepAlpha !== undefined ? (mod ?? `/${Math.round(pick.keepAlpha * 100)}`) : "";
+      // v4 multiplies the modifier into a translucent literal's own alpha; v3 replaces that alpha, so there the modifier stands.
+      if (alpha && mod && opts.tailwind !== "v3" && colorOfClass(value, palette)!.a < 1) alpha = alphaMod(pick.keepAlpha!);
       // v3 reads a bare modifier only from its opacity scale (0, 5, …, 100): anything else in brackets.
       if (opts.tailwind === "v3" && alpha && !alpha.startsWith("/[") && !data.v3.opacity?.has(alpha.slice(1))) alpha = `/[${Math.round(pick.keepAlpha! * 1000) / 1000}]`;
       let why = pick.why;

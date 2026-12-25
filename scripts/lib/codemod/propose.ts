@@ -11,10 +11,10 @@ import { pickColor, type ConsumerIndex } from "./color-role.ts";
 import { buildConsumers } from "./consumers.ts";
 import { readContext, type Context } from "./context.ts";
 import { locate, type Span } from "./locate.ts";
-import { pickClass, pickFamily, pickFontSize, pickRadius, pickSpacing, type Pick, type TailwindTarget } from "./size-role.ts";
-import { cssPropertyName, jsClassSlot, jsSlot, markupSlot, typePosition, type Slot } from "./slot.ts";
+import { parseClass, pickClass, pickFamily, pickFontSize, pickRadius, pickSpacing, type Pick, type TailwindTarget } from "./size-role.ts";
+import { cssPropertyName, joinedText, jsClassSlot, jsSlot, markupSlot, typePosition, type Slot } from "./slot.ts";
 import { cssRegionAt, kindOf, lineRange, prepareSource, type SourceFile } from "./source.ts";
-import { fileSha, lineSha, type Row } from "./table.ts";
+import { fileSha, isUtf8File, lineSha, NOT_UTF8, type Row } from "./table.ts";
 import { cssVarRef, type Theme, type TokenData } from "./tokens.ts";
 import { Schema } from "effect"
 
@@ -143,10 +143,15 @@ function jsNonValue(f: SourceFile, span: Span): string | null {
  * The text that replaces the literal in its slot, or null with the reason. `cssVarFn` is the file's
  * binding for cssVar; `slot` says whether a JS or markup literal reaches CSS (null in a stylesheet).
  */
-function replacementFor(f: SourceFile, span: Span | null, pick: Pick, ctx: Context, cssVarFn: string | null, slot: Slot | null): { text: string | null; why?: string | undefined } {
+function replacementFor(f: SourceFile, span: Span | null, pick: Pick, ctx: Context, cssVarFn: string | null, slot: Slot | null, family: boolean): { text: string | null; why?: string | undefined } {
   if (!span) return { text: null, why: "not found on the line as written (channel triplet, numeric tuple, or a value split across lines): edit by hand" };
   if (span.slot === "class") {
     if (slot && !slot.ok) return { text: null, why: slot.why };
+    const joined = joinedText(f, span, false);
+    if (joined) return { text: null, why: joined };
+    // `/12.5`: the `.5` stays behind the literal, so an alpha multiplied into the `/12` would be wrong.
+    const cls = f.src[span.end] === "." ? parseClass(f.src.slice(span.start, span.end)) : null;
+    if (cls?.mod && (parseColor(cls.value.replace(/^color:/, ""))?.a ?? 1) < 1) return { text: null, why: "a decimal opacity modifier on a translucent color: edit by hand" };
     return pick.utility ? { text: pick.utility } : { text: null };
   }
   // Where the value goes is said even for a row without a token: a hand edit needs it too.
@@ -156,7 +161,7 @@ function replacementFor(f: SourceFile, span: Span | null, pick: Pick, ctx: Conte
     const nonValue = jsNonValue(f, span) ?? typePosition(f, span);
     if (nonValue) return nonValue;
     if (slot && !slot.ok) return slot.why;
-    return undefined;
+    return joinedText(f, span, family) ?? undefined;
   };
   const refused = placed();
   if (!pick.path || refused) return { text: null, why: refused };
@@ -237,7 +242,7 @@ export function proposeFile(data: TokenData, f: SourceFile, hits: Hit[], opts: P
       ctx.hints += ` ${slot.property}`;
     }
     const pick = pickFor(data, f, hit, span, ctx, opts);
-    const rep = replacementFor(f, span, pick, ctx, cssVarFn, slot);
+    const rep = replacementFor(f, span, pick, ctx, cssVarFn, slot, hit.category === "fontFamily");
     const why = [pick.why, rep.why].filter(Boolean).join("; ");
     rows.push({
       file: f.rel,
@@ -318,7 +323,7 @@ export function propose(data: TokenData, input: ScanInput, opts: ProposeOptions)
       const prepared = sources.get(file)?.src === src ? sources.get(file)! : prepareSource(rel, src, kind);
       const p = proposeFile(data, prepared, fr.hits, { ...opts, consumers });
       if (p.rows.length) files[rel] = fileSha(src);
-      rows.push(...p.rows);
+      rows.push(...(isUtf8File(file) ? p.rows : p.rows.map((r) => ({ ...r, replacement: null, why: `${r.why}; ${NOT_UTF8}` }))));
       for (const [c, n] of Object.entries(p.dropped)) dropped[c] = (dropped[c] ?? 0) + n;
     }
   }
