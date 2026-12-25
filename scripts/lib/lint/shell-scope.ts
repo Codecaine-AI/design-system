@@ -123,7 +123,7 @@ export function selectorListIsShell(list: string, parentShell: boolean): boolean
 
 /**
  * The block preludes around `index` in CSS-like text, innermost first (`.ds-shell`, `@media (…)`).
- * Null when `index` is in no block.
+ * Empty when `index` is in no block.
  */
 function preludes(text: string, index: number, lo = 0): string[] {
   const out: string[] = [];
@@ -162,7 +162,7 @@ export function ruleIsShell(text: string, index: number, lo = 0): boolean {
 
 /**
  * The CSS a JS string holds up to `index`: walks back through the literal (an interpolation reads as
- * `0`) and stops at its opening quote. Returns the text and the offset of `index` in it.
+ * `0`) and stops at its opening quote.
  */
 export function cssInString(text: string, inStr: Uint8Array, index: number): string {
   const chars: string[] = [];

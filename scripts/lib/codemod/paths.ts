@@ -6,17 +6,10 @@
  */
 
 import { existsSync } from "node:fs";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
+import { gitCheckoutOf } from "../output-dir.ts";
 import { canonicalPath, isOwnerRoot, isWithin, ownerPrivateDirs, OWNER_TREE, safeAppId, safeOutputPath, UnsafePathError } from "../safe-paths.ts";
 import { Effect } from "effect";
-
-/** The git checkout holding `path` (a directory with `.git`), or null. */
-function gitCheckoutOf(path: string): string | null {
-  for (let dir = canonicalPath(path); ; dir = dirname(dir)) {
-    if (existsSync(join(dir, ".git"))) return dir;
-    if (dirname(dir) === dir) return null;
-  }
-}
 
 /**
  * The folder a propose run writes its tables into, `<outDir>/<app>/codemod`, canonical. Refuses an

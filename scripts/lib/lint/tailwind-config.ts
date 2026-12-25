@@ -28,9 +28,6 @@ import type { AppContext, Finding } from "./types";
 import { findTailwindConfig, isInside, lineAt, readText } from "./workspace";
 import { Schema } from "effect"
 
-// The config lookup lives in workspace.ts: the literal scan adds the same file (scanSetup).
-export { findTailwindConfig, TW_CONFIGS } from "./workspace";
-
 const PRESET = "@codecaine-ai/design-system/tailwind-v3-preset";
 const MISSING = `add presets: [require("${PRESET}")] to the exported config`;
 

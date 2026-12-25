@@ -173,12 +173,10 @@ export type RawFinding = Omit<Finding, "page" | "theme" | "viewport">;
 export interface CheckResult {
   findings: RawFinding[];
   /** Findings cut by the cap (per check). */
-  cut?: number;
-  /** Counts before the cap (the status comes from these). Default: counted from findings. */
-  fails?: number;
-  warns?: number;
-  /** Set when the check could not run here. */
-  skipped?: string;
+  cut: number;
+  /** Counts before the cap (the status comes from these). */
+  fails: number;
+  warns: number;
 }
 
 export const CheckDef = Schema.Struct({

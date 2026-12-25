@@ -49,13 +49,13 @@ export function loadRules(designSystem: string): { rules: RuleRef[]; dir: string
   return { rules, dir };
 }
 
-/** check id -> rule ids and rule id -> title, from design-score/rules/ (empty maps when it is missing or bad). */
-export function loadRuleMap(designSystem: string): { map: Map<string, string[]>; titles: Map<string, string>; path: string | null } {
+/** check id -> rule ids, from design-score/rules/ (an empty map when it is missing or bad). */
+export function loadRuleMap(designSystem: string): { map: Map<string, string[]>; path: string | null } {
   try {
     const { rules, dir } = loadRules(designSystem);
-    if (!dir) return { map: new Map(), titles: new Map(), path: null };
-    return { map: rulesByCheck({ rules }), titles: new Map(rules.map((r) => [r.id, r.title ?? r.id])), path: dir };
+    if (!dir) return { map: new Map(), path: null };
+    return { map: rulesByCheck({ rules }), path: dir };
   } catch {
-    return { map: new Map(), titles: new Map(), path: null };
+    return { map: new Map(), path: null };
   }
 }

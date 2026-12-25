@@ -80,8 +80,6 @@ import { Schema, Effect, Data } from "effect"
 /** A failure of test-apps.ts: the message names what went wrong. */
 class TestAppsError extends Data.TaggedError("TestAppsError")<{ readonly message: string }> {}
 
-export type { WriteScope };
-
 /** Build caches: writes there are listed, never failed. Matched against root-relative paths. */
 export const BUILD_CACHES: ReadonlyArray<{ pattern: RegExp; what: string }> = [
   { pattern: /(^|\/)node_modules\/\.vite(-temp)?(\/|$)/, what: "Vite's dependency cache and bundled-config temp files" },
@@ -94,6 +92,7 @@ export const BUILD_CACHES: ReadonlyArray<{ pattern: RegExp; what: string }> = [
 /** Named commands --commands may run. `install` never runs here: it rewrites node_modules and needs the network. */
 export const NAMED_COMMANDS = ["typecheck", "build"] as const;
 export type NamedCommand = (typeof NAMED_COMMANDS)[number];
+const isNamedCommand = (name: string): name is NamedCommand => (NAMED_COMMANDS as readonly string[]).includes(name);
 
 export function isBuildCache(path: string): boolean {
   return BUILD_CACHES.some((cache) => cache.pattern.test(path));
@@ -208,10 +207,10 @@ export type Verdict = typeof Verdict.Type
  * Compares one command's exit and parsed result with its recorded baseline (see the header). `cmd` is the
  * registry command now: a baseline recorded for another command is stale and compares with nothing.
  */
-export function compareWithBaseline(exit: number, parsed: ParsedResult, baseline: TestBaseline | undefined, cmd?: string): Verdict {
+export function compareWithBaseline(exit: number, parsed: ParsedResult, baseline: TestBaseline | undefined, cmd: string): Verdict {
   if (baseline && typeof baseline.cmd !== "string")
     return { ok: false, reasons: ["the baseline records no cmd (the command it was recorded for), so a stale one cannot be told apart; the managing agent re-records it"], newFailures: [], fixed: [] };
-  if (baseline?.cmd !== undefined && cmd !== undefined && baseline.cmd !== cmd)
+  if (baseline && baseline.cmd !== cmd)
     return { ok: false, reasons: [`the baseline was recorded for another command (${baseline.cmd}); the managing agent re-records it`], newFailures: [], fixed: [] };
   const known = new Set(baseline?.failing ?? []);
   const fixed = baseline?.failing?.filter((name) => !parsed.failing.includes(name)) ?? [];
@@ -390,21 +389,18 @@ export type Plan = typeof Plan.Type
 /**
  * The commands a run executes: every tests.safe entry (unless `tests` is false), then each named command the
  * entry sets. A named command the entry does not set is skipped, not refused (`--commands typecheck,build`
- * fits every app); a name that is not a named command (install among them) throws.
+ * fits every app); parseArgs refuses a name that is not a named command (install among them).
  */
-export function plannedCommands(app: AppEntry, opts: { tests?: boolean | undefined; commands?: string[] | undefined } = {}): Plan {
-  return Effect.runSync(Effect.gen(function* () {
-    const commands: PlannedCommand[] = [];
-    const skipped: string[] = [];
-    if (opts.tests !== false) (app.tests?.safe ?? []).forEach((test, i) => commands.push({ label: `tests.safe[${i}]`, cmd: test.cmd, cwd: test.cwd }));
-    for (const name of opts.commands ?? []) {
-      if (!(NAMED_COMMANDS as readonly string[]).includes(name)) return yield* new TestAppsError({ message: `--commands: "${name}" is not one of ${NAMED_COMMANDS.join(", ")} (install never runs here)` });
-      const cmd = app.commands?.[name as NamedCommand];
-      if (cmd) commands.push({ label: `commands.${name}`, cmd, cwd: app.commands.cwd });
-      else skipped.push(`commands.${name}: not set in apps.json (skipped)`);
-    }
-    return { commands, skipped };
-  }));
+export function plannedCommands(app: AppEntry, opts: { tests?: boolean | undefined; commands?: NamedCommand[] | undefined } = {}): Plan {
+  const commands: PlannedCommand[] = [];
+  const skipped: string[] = [];
+  if (opts.tests !== false) (app.tests?.safe ?? []).forEach((test, i) => commands.push({ label: `tests.safe[${i}]`, cmd: test.cmd, cwd: test.cwd }));
+  for (const name of opts.commands ?? []) {
+    const cmd = app.commands?.[name];
+    if (cmd) commands.push({ label: `commands.${name}`, cmd, cwd: app.commands.cwd });
+    else skipped.push(`commands.${name}: not set in apps.json (skipped)`);
+  }
+  return { commands, skipped };
 }
 
 /** Why a run has nothing to execute, with the --commands the entry does set (if any). */
@@ -518,8 +514,13 @@ export interface TestAppOptions {
   outDir: string;
   registry: Registry;
   tests?: boolean;
-  commands?: string[];
+  commands?: NamedCommand[];
   timeoutMs?: number | undefined;
+}
+
+/** A report with no command run yet. */
+function newReport(app: string, root: string, rest: Pick<AppReport, "skipped" | "refused">): AppReport {
+  return { app, root, date: new Date().toISOString(), sandbox: SANDBOX_EXEC, scope: { checkouts: [], gitDirs: {}, scan: [], prune: [] }, commands: [], ...rest, ok: false };
 }
 
 function stamp(): string {
@@ -669,7 +670,7 @@ export async function testApp(app: AppEntry, opts: TestAppOptions): Promise<AppR
   const root = realpathSync(resolve(opts.root));
   const outDir = safeOutputPath(opts.outDir, { root, label: "--out-dir" });
   const { commands: planned, skipped } = plannedCommands(app, { tests: opts.tests, commands: opts.commands });
-  const report: AppReport = { app: app.id, root, date: new Date().toISOString(), sandbox: SANDBOX_EXEC, scope: { checkouts: [], gitDirs: {}, scan: [], prune: [] }, commands: [], skipped, ok: false };
+  const report = newReport(app.id, root, { skipped });
   const noSandbox = sandboxUnavailable();
   if (noSandbox) {
     report.refused = `refusing to run without the OS sandbox: ${noSandbox}`;
@@ -702,7 +703,7 @@ export const CliOptions = Schema.Struct({
   registry: Schema.mutableKey(Schema.String),
   outDir: Schema.mutableKey(Schema.String),
   apps: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
-  commands: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
+  commands: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.Literals(NAMED_COMMANDS)))),
   tests: Schema.mutableKey(Schema.Boolean),
   timeoutMs: Schema.mutableKey(Schema.optional(Schema.Number)),
   json: Schema.mutableKey(Schema.Boolean)
@@ -730,6 +731,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
       tests: true,
       json: false,
     };
+    let commands: string[] = [];
     for (let i = 0; i < argv.length; i++) {
       const arg = argv[i]!;
       const value = (): Effect.Effect<string, TestAppsError> => {
@@ -739,7 +741,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
       if (arg === "--root") opts.root = resolve(yield* value());
       else if (arg === "--registry") opts.registry = resolve(yield* value());
       else if (arg === "--out-dir") opts.outDir = resolve(yield* value());
-      else if (arg === "--commands") opts.commands = (yield* value()).split(",").map((s) => s.trim()).filter(Boolean);
+      else if (arg === "--commands") commands = (yield* value()).split(",").map((s) => s.trim()).filter(Boolean);
       else if (arg === "--no-tests") opts.tests = false;
       else if (arg === "--timeout") opts.timeoutMs = Number((yield* value())) * 1000;
       else if (arg === "--json") opts.json = true;
@@ -748,8 +750,10 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     }
     if (opts.apps.length === 0) return yield* new TestAppsError({ message: `name at least one app\n${USAGE}` });
     if (opts.timeoutMs !== undefined && !(opts.timeoutMs > 0)) return yield* new TestAppsError({ message: `--timeout needs a number of seconds\n${USAGE}` });
-    for (const name of opts.commands)
-      if (!(NAMED_COMMANDS as readonly string[]).includes(name)) return yield* new TestAppsError({ message: `--commands: "${name}" is not one of ${NAMED_COMMANDS.join(", ")} (install never runs here)\n${USAGE}` });
+    for (const name of commands) {
+      if (!isNamedCommand(name)) return yield* new TestAppsError({ message: `--commands: "${name}" is not one of ${NAMED_COMMANDS.join(", ")} (install never runs here)\n${USAGE}` });
+      opts.commands.push(name);
+    }
     return opts;
   }));
 }
@@ -786,7 +790,7 @@ export async function cli(argv: string[] = process.argv.slice(2)): Promise<numbe
     try {
       report = await testApp(getApp(registry, id), { root: opts.root, outDir: opts.outDir, registry, tests: opts.tests, commands: opts.commands, timeoutMs: opts.timeoutMs });
     } catch (error) {
-      report = { app: id, root: opts.root, date: new Date().toISOString(), sandbox: SANDBOX_EXEC, scope: { checkouts: [], gitDirs: {}, scan: [], prune: [] }, commands: [], skipped: [], refused: (error as Error).message, ok: false };
+      report = newReport(id, opts.root, { skipped: [], refused: (error as Error).message });
     }
     reports.push(report);
     if (opts.json) continue;

@@ -121,7 +121,7 @@ function presetSections(model: Model): Preset {
     for (const [key, value] of entries) section.set(key, value);
   }
   const radius = sections.get("borderRadius")!;
-  if (model.base.has("radius.base")) radius.set("DEFAULT", str(`var(${cssName("radius.base")})`));
+  radius.set("DEFAULT", str(`var(${cssName("radius.base")})`));
 
   const unmapped: string[] = [];
   const sizes = new Map<string, { size?: string; options: Array<[string, string]> }>();
@@ -167,9 +167,7 @@ function presetSections(model: Model): Preset {
   // cannot parse it and falls back to its blue, and a color() would take v3's 0.5 default ring opacity.
   const ensure = (path: string) => sections.get(path) ?? sections.set(path, new Map()).get(path)!;
   ensure("extend.ringColor").set("DEFAULT", '() => "currentColor"');
-  if (model.themePaths.includes("color.surface.page")) {
-    ensure("extend.ringOffsetColor").set("DEFAULT", colorOf(`var(${cssName("color.surface.page")})`));
-  }
+  ensure("extend.ringOffsetColor").set("DEFAULT", colorOf(`var(${cssName("color.surface.page")})`));
   return { sections, shared };
 }
 
@@ -178,9 +176,8 @@ function describe(entry: TailwindEntry): string {
 }
 
 /** The selector list of tailwind.css's `@custom-variant dark`, e.g. `&:where([data-theme="dark"], ...)`. */
-function darkSelector(model: Model): string | null {
-  const variant = darkVariant(model);
-  if (!variant) return null;
+function darkSelector(): string {
+  const variant = darkVariant();
   const match = /^@custom-variant dark \((.+)\);$/.exec(variant);
   if (!match) throw new Error(`Tailwind v3 preset: cannot read the dark selector from ${variant}`);
   return match[1]!;
@@ -227,7 +224,6 @@ const COLOR_HELPER = [
 
 export function renderTailwindV3Preset(model: Model): string {
   const { sections, shared } = presetSections(model);
-  const dark = darkSelector(model);
   const property = (name: string, section: Section, indent: string): string[] => {
     const ref = shared.get(section);
     if (ref) return [`${indent}${name === ref ? name : `${name}: ${ref}`},`];
@@ -236,9 +232,7 @@ export function renderTailwindV3Preset(model: Model): string {
   };
   const lines = [...HEADER(GENERATED_NOTE), '"use strict";', "", ...COLOR_HELPER, ""];
   for (const [section, name] of shared) lines.push(`const ${name} = {`, ...body(section, "  "), "};", "");
-  lines.push("module.exports = {");
-  if (dark) lines.push(`  darkMode: ["variant", ${str(dark)}],`);
-  lines.push("  theme: {");
+  lines.push("module.exports = {", `  darkMode: ["variant", ${str(darkSelector())}],`, "  theme: {");
   // extend in NAMESPACES order (sort is stable: paths of one namespace keep theirs), ring defaults last.
   const rank = (path: string) => ((i) => (i === -1 ? NAMESPACES.length : i))(NAMESPACES.findIndex((n) => n.sections.includes(path)));
   const extend = [...sections].filter(([path]) => path.startsWith("extend.")).sort(([a], [b]) => rank(a) - rank(b));

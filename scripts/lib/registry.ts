@@ -562,11 +562,6 @@ export function resolveStaticServeRoot(root: string, app: Pick<AppEntry, "root" 
   return resolvePath(root, app.run?.serveRoot ?? app.run?.cwd ?? app.root);
 }
 
-/** safeSegment's refusal as a message, or null when `name` is one safe path segment. */
-function unsafeSegment(name: unknown, label: string): string | null {
-  return segmentRefusal(name, label);
-}
-
 /** Structural problems in the registry, one message each. Empty when valid. */
 export function validateRegistry(registry: Registry): string[] {
   const problems: string[] = [];
@@ -617,7 +612,7 @@ export function validateRegistry(registry: Registry): string[] {
       routeIds.add(r.id);
     }
     // Route ids name snapshot shots and verify results: each must be one safe path segment.
-    const unsafe = [...(app.routes ?? []).map((r) => unsafeSegment(r.id, "route id")), app.verify?.route === undefined ? null : unsafeSegment(app.verify.route, "verify.route")];
+    const unsafe = [...(app.routes ?? []).map((r) => segmentRefusal(r.id, "route id")), app.verify?.route === undefined ? null : segmentRefusal(app.verify.route, "verify.route")];
     for (const message of unsafe) if (message) problems.push(`${app.id}: ${message} (it names output files)`);
     const ports = app.runProfile?.ports ?? {};
     const texts = [

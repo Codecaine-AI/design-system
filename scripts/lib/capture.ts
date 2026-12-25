@@ -132,8 +132,6 @@ export function installStyleInitScript(css: string) {
 
 // -- capture ------------------------------------------------------------------
 
-export type { Box, Theme };
-
 // CaptureResult stays a TypeScript type: it uses the type Buffer, which has no Schema here.
 export interface CaptureResult {
   png: Buffer;
@@ -310,7 +308,6 @@ async function nextFrames(page: any, count = 2) {
 /** Overall cap on one capture; the context is closed when it fires, which ends any pending step. */
 export const CAPTURE_DEADLINE_MS = 180_000;
 
-/** Error from captureRoute. `blocked` holds what the guard blocked before the failure. */
 /** A capture step that failed: a step with no target, a network that never went quiet, a theme check. */
 class CaptureStepError extends Data.TaggedError("CaptureStepError")<{ readonly message: string; readonly cause?: unknown }> {}
 

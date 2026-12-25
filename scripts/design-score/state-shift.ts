@@ -41,10 +41,10 @@ export const ShiftMove = Schema.Struct({
 export type ShiftMove = typeof ShiftMove.Type
 
 /**
- * Neighbours that moved or resized by `min` px or more between two snapshots of the same element list.
+ * Neighbours that moved or resized by 1px or more between two snapshots of the same element list.
  * Both the client rect and the layout box must change (a transform or a scroll alone is not a shift).
  */
-export function diffShift(before: ShiftBox[], after: ShiftBox[], min = 1): ShiftMove[] {
+export function diffShift(before: ShiftBox[], after: ShiftBox[]): ShiftMove[] {
   const out: ShiftMove[] = [];
   const n = Math.min(before.length, after.length);
   for (let i = 0; i < n; i++) {
@@ -57,7 +57,7 @@ export function diffShift(before: ShiftBox[], after: ShiftBox[], min = 1): Shift
     const dw = b.layout.w - a.layout.w;
     const dh = b.layout.h - a.layout.h;
     const ld = Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dw), Math.abs(dh));
-    if (rd < min - 1e-6 || ld < min - 1e-6) continue;
+    if (rd < 1 - 1e-6 || ld < 1 - 1e-6) continue;
     out.push({ index: i, dx: r1(b.rect.x - a.rect.x), dy: r1(b.rect.y - a.rect.y), dw: r1(b.rect.w - a.rect.w), dh: r1(b.rect.h - a.rect.h), size: r1(Math.min(rd, ld)) });
   }
   return out;
@@ -81,18 +81,11 @@ export function dropScrollbarMoves(moves: ShiftMove[], gutters: number[]): { kep
 
 // --- in-page helpers (self-contained) ---------------------------------------------------------------
 
-const PageArg = Schema.Struct({
-  ignore: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
-  open: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))),
-  max: Schema.mutableKey(Schema.Number)
-})
-type PageArg = typeof PageArg.Type
-
 /**
  * Picks the candidates into window.__dsShift and marks unstable elements. Self-contained.
  * Returns how many of each kind were picked.
  */
-export function shiftCandidates(o: PageArg): { hover: number; open: number; tabs: number; neutral: [number, number] | null } {
+export function shiftCandidates(o: ShiftOptions): { hover: number; open: number; tabs: number; neutral: [number, number] | null } {
   const w = window as unknown as { __dsShift?: { hover: Element[]; open: Element[]; tabs: Array<{ tab: Element; back: Element }>; unstable: WeakSet<Element>; list: Element[]; control: Element | null } };
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -336,7 +329,7 @@ export function shiftDescribe(indices: number[]): { items: Array<{ selector: str
 }
 
 /** Runs one in-page action on a candidate. Self-contained. */
-export function shiftAct(arg: { kind: "focus" | "blur" | "box" | "tab-back"; i: number }): { x: number; y: number; w: number; h: number } | null {
+export function shiftAct(arg: { kind: "focus" | "blur" | "hover" | "box" | "tab-back"; i: number }): { x: number; y: number; w: number; h: number } | null {
   const st = (window as unknown as { __dsShift?: { hover: Element[]; open: Element[]; tabs: Array<{ tab: Element; back: Element }> } }).__dsShift;
   if (!st) return null;
   if (arg.kind === "focus") {
@@ -347,7 +340,7 @@ export function shiftAct(arg: { kind: "focus" | "blur" | "box" | "tab-back"; i: 
     (document.activeElement as HTMLElement | null)?.blur?.();
     return null;
   }
-  const el = arg.kind === "tab-back" ? st.tabs[arg.i]?.back : arg.kind === "box" ? st.open[arg.i] : null;
+  const el = arg.kind === "tab-back" ? st.tabs[arg.i]?.back : arg.kind === "hover" ? st.hover[arg.i] : st.open[arg.i];
   if (!el || !el.isConnected) return null;
   const r = el.getBoundingClientRect();
   return { x: r.left, y: r.top, w: r.width, h: r.height };
@@ -460,7 +453,7 @@ export async function stateShiftPass(page: any, o: ShiftOptions): Promise<{ hits
   const startUrl: string = page.url();
   try {
     await page.evaluate(shiftAct, { kind: "blur", i: 0 });
-    const picked = await page.evaluate(shiftCandidates, { ignore: o.ignore, open: o.open, max: o.max });
+    const picked = await page.evaluate(shiftCandidates, o);
     await page.evaluate(shiftStability, 0);
     await page.waitForTimeout(300);
     const unstable = await page.evaluate(shiftStability, 1);
@@ -482,13 +475,8 @@ export async function stateShiftPass(page: any, o: ShiftOptions): Promise<{ hits
       tried++;
       // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
       keep(await measure(page, `hover:${i}`, o.ignore, async () => {
-        const box = await page.evaluate((k: number) => {
-          const el = (window as unknown as { __dsShift?: { hover: Element[] } }).__dsShift?.hover[k];
-          if (!el || !el.isConnected) return null;
-          const r = el.getBoundingClientRect();
-          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-        }, i);
-        if (box) await page.mouse.move(box.x, box.y);
+        const box = await page.evaluate(shiftAct, { kind: "hover", i });
+        if (box) await page.mouse.move(box.x + box.w / 2, box.y + box.h / 2);
       }, "hovering", park, stats));
       tried++;
       // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
@@ -542,12 +530,10 @@ export async function stateShiftPass(page: any, o: ShiftOptions): Promise<{ hits
 // Stays an async function: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
 /** The `shiftWatch` part: boxes of the watched elements before the page's actions and after them. */
 export async function watchBefore(page: any, selector: string, ignore: string[]): Promise<ShiftBox[] | null> {
-  const ok = await page.evaluate(() => {
+  await page.evaluate(() => {
     const w = window as unknown as { __dsShift?: unknown };
     w.__dsShift = { hover: [], open: [], tabs: [], unstable: new WeakSet(), list: [], control: null };
-    return true;
   });
-  if (!ok) return null;
   const snap = await page.evaluate(shiftSnapshot, { pick: `watch:${selector}`, ignore });
   return snap.boxes.length ? snap.boxes : null;
 }

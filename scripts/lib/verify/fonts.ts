@@ -126,7 +126,6 @@ export function forcedLoad(family: string, reading: Pick<FontReading, "before" |
 }
 
 export const ReadFontsOptions = Schema.Struct({
-  families: Schema.mutableKey(Schema.optional(Schema.Array(Schema.String))),
   /** fontProbeSelectors(verify): text elements whose computed font-family can show IBM Plex Mono renders. */
   textProbes: Schema.mutableKey(Schema.optional(Schema.mutable(Schema.Array(Schema.String))))
 })
@@ -140,7 +139,7 @@ export type ReadFontsOptions = typeof ReadFontsOptions.Type
  * declare them. Nothing else is forced.
  */
 export async function readFonts(page: any, opts: ReadFontsOptions = {}): Promise<FontReading[]> {
-  const families = [...(opts.families ?? FONT_FAMILIES)];
+  const families = [...FONT_FAMILIES];
   // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
   const seen: Array<Pick<FontReading, "before" | "probedBy">> = await page.evaluate(
     async ({ names, selectors }: { names: string[]; selectors: string[] }) => {
@@ -316,7 +315,7 @@ export function sameFace(a: Descriptors, b: Descriptors): boolean {
 }
 
 /** Whether a rule puts a face in document.fonts: it applies to the page (active) and lists a src. */
-const applies = (rule: FontRule) => rule.active !== false && rule.src.trim() !== "";
+const applies = (rule: FontRule) => rule.active && rule.src.trim() !== "";
 const live = (face: FaceStatus) => face.status === "loaded" || face.status === "loading";
 
 const regularOf = <T extends { weight: string; style: string }>(items: T[]) => items.filter((item) => weightCovers(item.weight) && styleIsNormal(item.style));

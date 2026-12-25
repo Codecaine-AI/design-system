@@ -25,8 +25,6 @@ export const MotionRecord = Schema.Struct({
   selector: Schema.mutableKey(Schema.String),
   kind: Schema.mutableKey(Schema.Literals(["dialog", "menu", "panel", "control", "other"])),
   box: Schema.mutableKey(Schema.NullOr(Schema.Struct({ x: Schema.mutableKey(Schema.Number), y: Schema.mutableKey(Schema.Number), w: Schema.mutableKey(Schema.Number), h: Schema.mutableKey(Schema.Number) }))),
-  /** data-ds-probe of the control the target sits in, or null. */
-  probe: Schema.mutableKey(Schema.NullOr(Schema.String)),
   /** The motionAllow entry whose selector the target matches (its props are then allowed), or absent. */
   allowed: Schema.mutableKey(Schema.optional(Schema.NullOr(Schema.Struct({ name: Schema.mutableKey(Schema.String), props: Schema.mutableKey(Schema.mutable(Schema.Array(Schema.String))) }))))
 })
@@ -143,7 +141,6 @@ export function readMotion(allow: AllowArg[] = []): MotionRecord[] {
       selector: el ? selectorOf(el) + (rec.pseudo ? String(rec.pseudo) : "") : "(gone)",
       kind: el ? kindOf(el) : "other",
       box: r && r.width > 0 ? { x: Math.round(r.left * 10) / 10, y: Math.round(r.top * 10) / 10, w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10 } : null,
-      probe: null,
       allowed: el ? (() => {
         for (const a of allow) {
           try {

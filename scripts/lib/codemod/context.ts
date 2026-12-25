@@ -4,7 +4,7 @@
  * component (an HTML/JSX element or a selector's element type), and the theme it renders in.
  */
 
-import { parseColor, type Rgba } from "./color.ts";
+import { parseColor, splitTopLevel, type Rgba } from "./color.ts";
 import type { Span } from "./locate.ts";
 import { cssRegionAt, isCssAt, lineOf, lineRange, type SourceFile } from "./source.ts";
 import { TAILWIND_PALETTE } from "./tailwind-palette.ts";
@@ -77,18 +77,23 @@ type Mark = { at: number; theme: Theme };
 
 const flip = (t: Theme): Theme => (t === "dark" ? "light" : "dark");
 
+/** The index of the `)` that closes the `(` at `open`, or the text's length when nothing does. */
+function closeParen(text: string, open: number): number {
+  let depth = 0;
+  for (let k = open; k < text.length; k++) {
+    if (text[k] === "(") depth++;
+    else if (text[k] === ")" && --depth === 0) return k;
+  }
+  return text.length;
+}
+
 /** Marks in one selector branch, in order. A mark inside `:not(…)` (nested too) counts for the other theme. */
 function marksOf(branch: string): Mark[] {
   // `not (prefers-color-scheme: dark)` is the light media query, and the reverse.
   let text = branch.replace(/\bnot\s*\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)/gi, (_m, t: string) => `(prefers-color-scheme: ${t.toLowerCase() === "dark" ? "light" : "dark"})`);
   const negated: Mark[] = [];
   for (let i = text.search(/:not\(/i); i !== -1; i = text.search(/:not\(/i)) {
-    let depth = 0;
-    let k = i + 4;
-    for (; k < text.length; k++) {
-      if (text[k] === "(") depth++;
-      else if (text[k] === ")" && --depth === 0) break;
-    }
+    const k = closeParen(text, i + 4);
     for (const m of marksOf(text.slice(i + 5, k))) negated.push({ at: i, theme: flip(m.theme) });
     text = text.slice(0, i) + " ".repeat(Math.min(k + 1, text.length) - i) + text.slice(k + 1);
   }
@@ -102,19 +107,7 @@ function marksOf(branch: string): Mark[] {
 
 /** Splits a selector list at top-level commas (not inside parentheses or brackets). */
 export function branches(prelude: string): string[] {
-  const out: string[] = [];
-  let depth = 0;
-  let cur = "";
-  for (const ch of prelude) {
-    if (ch === "(" || ch === "[") depth++;
-    else if (ch === ")" || ch === "]") depth--;
-    if (ch === "," && depth === 0) {
-      out.push(cur);
-      cur = "";
-    } else cur += ch;
-  }
-  out.push(cur);
-  return out;
+  return splitTopLevel(prelude, ",", "([", ")]");
 }
 
 /**
@@ -137,7 +130,7 @@ const STYLE_WORDS = new Set(["style", "styles", "sx", "css", "theme", "themes", 
 const DATA_KEYS = /(?:^|[\s,{])(?:id|type|parentId|geometry)\s*:/;
 
 /** Words of a name, camelCase, snake_case and kebab-case split: `darkPanelBg` -> dark, panel, bg. */
-const nameWords = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+export const nameWords = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 /** Any word of `s` names a style holder. */
 const styleish = (s: string) => nameWords(s).some((w) => STYLE_WORDS.has(w));
 
@@ -247,12 +240,7 @@ export function attributeState(name: string, value: string | true | undefined): 
 export function withoutNot(sel: string): string {
   let text = sel;
   for (let i = text.search(/:(?:not|has)\(/i); i !== -1; i = text.search(/:(?:not|has)\(/i)) {
-    let depth = 0;
-    let k = text.indexOf("(", i);
-    for (; k < text.length; k++) {
-      if (text[k] === "(") depth++;
-      else if (text[k] === ")" && --depth === 0) break;
-    }
+    const k = closeParen(text, text.indexOf("(", i));
     text = text.slice(0, i) + " " + text.slice(k + 1);
   }
   return text;
@@ -273,13 +261,8 @@ export function selectorBranches(prelude: string): string[] {
       out.push(b);
       continue;
     }
-    let depth = 0;
-    let k = b.indexOf("(", i);
-    const open = k;
-    for (; k < b.length; k++) {
-      if (b[k] === "(") depth++;
-      else if (b[k] === ")" && --depth === 0) break;
-    }
+    const open = b.indexOf("(", i);
+    const k = closeParen(b, open);
     for (const arg of branches(b.slice(open + 1, k))) queue.push(b.slice(0, i) + arg.trim() + b.slice(k + 1));
   }
   return [...out, ...queue];
@@ -531,19 +514,7 @@ function surfaceFromDecls(decls: Array<{ prop: string; value: string }>, source:
 
 /** A class split into variants and the class itself, at colons outside brackets (`dark:bg-[color:red]`). */
 function splitVariants(raw: string): string[] {
-  const out: string[] = [];
-  let depth = 0;
-  let cur = "";
-  for (const ch of raw) {
-    if (ch === "[" || ch === "(") depth++;
-    else if (ch === "]" || ch === ")") depth--;
-    if (ch === ":" && depth === 0) {
-      out.push(cur);
-      cur = "";
-    } else cur += ch;
-  }
-  out.push(cur);
-  return out;
+  return splitTopLevel(raw, ":", "([", ")]");
 }
 
 /** The color a `bg-…` class paints (`bg-[#111]`, `bg-blue-600/50`, `bg-white`), or null. */

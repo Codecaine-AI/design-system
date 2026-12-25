@@ -330,9 +330,7 @@ export function packText(card: Pick<Scorecard, "app" | "runId">, runDir: string,
 
 export const JudgeRunOptions = Schema.Struct({
   /** Write judge/pack.md. */
-  pack: Schema.mutableKey(Schema.optional(Schema.Boolean)),
-  /** The command the pack tells the agent to run next. */
-  cli: Schema.mutableKey(Schema.optional(Schema.String))
+  pack: Schema.mutableKey(Schema.optional(Schema.Boolean))
 })
 export type JudgeRunOptions = typeof JudgeRunOptions.Type
 
@@ -352,7 +350,7 @@ export function judgeRun(card: Scorecard, runDir: string, designSystem: string, 
   let pack: string | null = null;
   if (opts.pack) {
     pack = "judge/pack.md";
-    writeFileSync(join(runDir, pack), packText(card, runDir, still, folded.shots, opts.cli ?? `bun run design:score --app ${card.app}`));
+    writeFileSync(join(runDir, pack), packText(card, runDir, still, folded.shots, `bun run design:score --app ${card.app}`));
   }
   for (const p of card.pages) {
     // A page whose browser checks all failed keeps no score (see run.ts).

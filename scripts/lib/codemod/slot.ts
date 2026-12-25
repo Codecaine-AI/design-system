@@ -13,7 +13,7 @@
  * bgcolor or <font color>, script blocks or Markdown prose and code.
  */
 
-import { attributeAt } from "./context.ts";
+import { attributeAt, nameWords } from "./context.ts";
 import type { Span } from "./locate.ts";
 import { cssRegionAt, type SourceFile } from "./source.ts";
 import { Schema } from "effect"
@@ -92,8 +92,6 @@ const NON_CSS_CONSUMER_LIB = /^(?:d3(?:-[\w-]+)?|cytoscape|vis-network|leaflet|r
 /** Imports of renderers whose style objects are not DOM CSS (var() does not resolve there). */
 const NON_DOM = /^(?:react-native(?:-[\w-]+)?|@react-pdf\/renderer|next\/og|@vercel\/og|satori|react-three-fiber|@react-three\/fiber|ink)$/;
 const CSS_TYPE = /\bCSSProperties\b|\bCSS\.Properties\b/;
-
-const nameWords = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 
 /** A holder named for a style: `style`, `styles`, `chipStyle`, `STYLE`, `css`, `sx`. */
 export function styleNamed(name: string | null | undefined): boolean {
@@ -613,9 +611,13 @@ export type Slot = typeof Slot.Type
 
 const no = (why: string): Slot => ({ ok: false, why: `not known to reach CSS (${why}): edit by hand` });
 
-function importsFrom(f: SourceFile, pkg: RegExp): boolean {
-  for (const m of f.text.matchAll(/\bfrom\s*(["'])([^"'\n]+)\1/g)) if (pkg.test(m[2]!)) return true;
-  return false;
+const sourcesCache = new WeakMap<SourceFile, string[]>();
+
+/** The module specifiers after each `from` in the file, in order. */
+function importSources(f: SourceFile): string[] {
+  let sources = sourcesCache.get(f);
+  if (!sources) sourcesCache.set(f, (sources = [...f.text.matchAll(/\bfrom\s*(["'])([^"'\n]+)\1/g)].map((m) => m[2]!)));
+  return sources;
 }
 
 /** The name and type a declaration or assignment's left side gives (`const chipStyle: CSSProperties`, `private boxStyle: CSSProperties`, `this.style.color`). */
@@ -709,7 +711,7 @@ function cssObject(f: SourceFile, open: number): Slot {
   let found: string | null = null;
   const ok = (how: string): Slot => ({ ok: true, property: null, how: found ?? how });
   const done = (why: string): Slot => (found ? ok(found) : no(why));
-  const recharts = importsFrom(f, /^recharts$/) && !importsFrom(f, /echarts/);
+  const recharts = importSources(f).includes("recharts") && !importSources(f).some((source) => source.includes("echarts"));
   const distrust = nonCssConsumer(f);
   for (let hop = 0; hop < 12; hop++) {
     if (!found && ve > 0 && /^\s*(?:as|satisfies)\s+(?:React\.)?CSS(?:Properties|\.Properties)\b/.test(f.text.slice(ve, ve + 60))) found = "a CSSProperties object";
@@ -902,22 +904,15 @@ const consumerCache = new WeakMap<SourceFile, string | null>();
 function nonCssConsumer(f: SourceFile): string | null {
   if (!consumerCache.has(f)) {
     let why: string | null = NON_CSS_CONSUMER_CODE.test(f.text) ? "draws on a canvas" : null;
-    if (!why) for (const m of f.text.matchAll(/\bfrom\s*(["'])([^"'\n]+)\1/g)) if (NON_CSS_CONSUMER_LIB.test(m[2]!)) why = `imports ${m[2]}`;
+    if (!why) for (const source of importSources(f)) if (NON_CSS_CONSUMER_LIB.test(source)) why = `imports ${source}`;
     consumerCache.set(f, why);
   }
   return consumerCache.get(f)!;
 }
 
-const domCache = new WeakMap<SourceFile, string | null>();
-
 /** The non-DOM renderer this file imports (React Native, react-pdf, Satori), whose style objects var() cannot reach, or null. */
 function nonDomRenderer(f: SourceFile): string | null {
-  if (!domCache.has(f)) {
-    let found: string | null = null;
-    for (const m of f.text.matchAll(/\bfrom\s*(["'])([^"'\n]+)\1/g)) if (NON_DOM.test(m[2]!)) found = m[2]!;
-    domCache.set(f, found);
-  }
-  return domCache.get(f)!;
+  return importSources(f).findLast((source) => NON_DOM.test(source)) ?? null;
 }
 
 const CLASS_ATTR = /^(?:class|className|classes|tw)$|Class(?:Name|es)?$/;

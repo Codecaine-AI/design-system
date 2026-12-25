@@ -60,9 +60,6 @@ export interface PageContext {
   running: RunningApp;
 }
 
-/** The route verify:apps checks (registry.ts verifyRoute; re-exported here, where its callers import it). */
-export { verifyRoute };
-
 /**
  * Brings a loaded page to the route's state, in capture's order: the steps first (open an editor from
  * the gallery), then waitFor, which is the state they reach. Without steps, waitFor is the page being ready.

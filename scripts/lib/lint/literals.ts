@@ -27,9 +27,8 @@ const COLOR = new Set(["hex", "rgb", "hsl", "oklch", "otherColorFn"]);
  * Tailwind app, or a library or template whose host compiles its class strings
  * (`stack.utilityClasses`). Only the class check follows it, never a Tailwind wiring rule.
  */
-export function usesUtilityClasses(app: AppContext["app"]): boolean {
-  // TODO(C1): read the typed `app.stack.utilityClasses` once fixer C1's registry field lands.
-  return (app.stack?.tailwind ?? "none") !== "none" || (app.stack as { utilityClasses?: boolean } | undefined)?.utilityClasses === true;
+function usesUtilityClasses(app: AppContext["app"]): boolean {
+  return (app.stack?.tailwind ?? "none") !== "none" || app.stack?.utilityClasses === true;
 }
 
 /** Hard literal count of the scan spec (allowlisted hits included); null when the scan cannot run. */

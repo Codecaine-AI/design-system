@@ -123,15 +123,15 @@ function parseColorMix(args: string): Rgba | null {
   return { r: mix("r"), g: mix("g"), b: mix("b"), a: alpha * Math.min(1, sum / 100) };
 }
 
-/** Splits at top-level commas (outside parentheses). */
-export function splitTopLevel(s: string): string[] {
+/** Splits at each `sep` outside brackets (parentheses, unless `open` and `close` name others). */
+export function splitTopLevel(s: string, sep = ",", open = "(", close = ")"): string[] {
   const out: string[] = [];
   let depth = 0;
   let cur = "";
   for (const ch of s) {
-    if (ch === "(") depth++;
-    else if (ch === ")") depth--;
-    if (ch === "," && depth === 0) {
+    if (open.includes(ch)) depth++;
+    else if (close.includes(ch)) depth--;
+    if (ch === sep && depth === 0) {
       out.push(cur);
       cur = "";
     } else cur += ch;
