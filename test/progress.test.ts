@@ -99,6 +99,14 @@ describe("parseLedger", () => {
     expect(ledger).toEqual({ rows: [expect.objectContaining({ literals })], problems: [] });
   });
 
+  test.each(["| -- | -- |", "|:-:|:-:|", "| - | --- |", "| :-- | -: |"])("the separator %p is not an app", (separator) => {
+    expect(parseLedger(`## app_ledger\n\n| id | p1 |\n${separator}\n| a | todo |\n`).rows.map((r) => r.id)).toEqual(["a"]);
+  });
+
+  test("only the line under the header is read as a short separator: a later row of dashes stays", () => {
+    expect(parseLedger("## app_ledger\n\n| id | p1 |\n| -- | -- |\n| a | todo |\n| -- | -- |\n").rows.map((r) => r.id)).toEqual(["a", "--"]);
+  });
+
   test("reports what it cannot read instead of throwing", () => {
     expect(parseLedger("# STATE\n\n## tooling\n\n| id |\n| --- |\n| a |\n").problems).toEqual(['STATE.md has no "## app_ledger" table']);
     expect(parseLedger("## app_ledger\n\n| app name | p1 |\n| --- | --- |\n| a | todo |\n").problems).toEqual([

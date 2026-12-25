@@ -5,7 +5,7 @@
  * npm runs with none of the caller's environment. A checkout outside the owner's tree never writes into it, a checkout
  * inside it may (the owner's own vendoring flow); every owner tree here is a temp dir, never the real one.
  */
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -14,7 +14,7 @@ import { basename, dirname, join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { realHome, UnsafePathError } from "../scripts/lib/safe-paths.ts";
 import { sandboxUnavailable } from "../scripts/lib/sandbox.ts";
-import { defaultOutDir, pack, packOutput, readTgz, tgzProblems, tokensCssSha256 } from "../scripts/pack.ts";
+import { cli, defaultOutDir, pack, packOutput, readTgz, tgzProblems, tokensCssSha256 } from "../scripts/pack.ts";
 import { PKG, readJson, readText } from "./support.ts";
 
 /** pack.ts imports effect, a devDependency: a copy of the checkout resolves it through a link to the checkout's node_modules. */
@@ -291,6 +291,25 @@ describe("npm and node: never from a plantable PATH dir, and npm only inside the
 test("the default destination ($DS_RUN/pack, else under the temp base) refuses a TMPDIR that is the home itself", () => {
   expect(defaultOutDir({ DS_RUN: "/run/folder" })).toBe("/run/folder/pack");
   expect(() => defaultOutDir({ TMPDIR: realHome() })).toThrow("is the home directory itself");
+});
+
+test("without --out, a refused TMPDIR is one line and exit code 1, as with --out", async () => {
+  const saved = { TMPDIR: process.env.TMPDIR, DS_RUN: process.env.DS_RUN };
+  const missing = join(tmpdir(), "design-system-pack-no-such-dir");
+  const printed = spyOn(console, "error").mockImplementation(() => {});
+  delete process.env.DS_RUN;
+  process.env.TMPDIR = missing;
+  try {
+    expect(await cli([])).toBe(1);
+    expect(printed.mock.calls).toEqual([[expect.stringMatching(/^design-system: temp base .* is not an existing directory; nothing packed$/)]]);
+    expect(existsSync(missing)).toBe(false);
+  } finally {
+    printed.mockRestore();
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
 });
 
 /**

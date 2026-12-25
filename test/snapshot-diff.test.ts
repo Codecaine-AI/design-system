@@ -456,3 +456,25 @@ test.each([
   expect([result.exitCode, result.stderr]).toEqual([2, expect.stringContaining("is a symlink")]);
   expect([readdirSync(elsewhere), readdirSync(join(elsewhere, "a-vs-b"))]).toEqual([["a-vs-b"], ["keep.txt"]]);
 });
+
+// The exit code is not asserted: it is 1 when no browser renders the route PNGs. The page is written before that.
+test.each([
+  ["a capture that failed in B", { key: "other-light", png: png() }, { key: "other-light", png: null, error: "Timeout in B" }, ["../shots/a/other-light.png"], ["Timeout in B"]],
+  ["a capture that failed in A", { key: "other-light", png: null, error: "Timeout in A" }, { key: "other-light", png: png() }, ["../shots/b/other-light.png"], ["Timeout in A"]],
+  ["captures that failed in both sets", { key: "other-light", png: null, error: "Timeout in A" }, { key: "other-light", png: null, error: "Timeout in B" }, [], ["Timeout in A", "Timeout in B"]],
+  ["a shot missing in A whose capture failed in B", null, { key: "other-light", png: null, error: "Timeout in B" }, [], ["Timeout in B"]],
+  ["a shot missing in both sets", null, null, [], []],
+] as Array<[string, Shot | null, Shot | null, string[], string[]]>)("snapshot:sheet links only PNGs that exist, and shows the capture error: %s", (_, a, b, images, errors) => {
+  const w = work(registryApp(["home-light", "other-light"]));
+  const home = { key: "home-light", png: png() };
+  writeSet(w, "a", a ? [home, a] : [home]);
+  writeSet(w, "b", b ? [home, b] : [home]);
+  // TREE has no Playwright, so no browser starts; --no-install keeps bun from fetching one.
+  Bun.spawnSync([process.execPath, "--no-install", "scripts/snapshot-sheet.ts", "--app", "demo", "--a", "a", "--b", "b", "--out-dir", w.out, "--registry", w.registry, "--root", TREE], { cwd: PKG });
+  const html = readFileSync(join(w.out, "demo/sheets/a-vs-b.html"), "utf8");
+  const other = html.slice(html.indexOf("<h2>other</h2>"));
+  expect([...other.matchAll(/<img src="([^"]+)"/g)].map((match) => match[1]!)).toEqual(images);
+  // A, B and the diff: each panel without an image says so.
+  expect(other.split("no image").length - 1).toBe(3 - images.length);
+  expect(other.match(/Timeout in [AB]/g) ?? []).toEqual(errors);
+});

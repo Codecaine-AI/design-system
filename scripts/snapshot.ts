@@ -63,7 +63,11 @@ import { envSetting } from "./lib/env";
 
 function flag(name: string): string | undefined {
   const index = process.argv.indexOf(name);
-  return index >= 0 ? process.argv[index + 1] : undefined;
+  if (index < 0) return undefined;
+  const value = process.argv[index + 1];
+  // Read as absent, --only without a value would replace the whole set.
+  if (value === undefined || value.startsWith("--")) fail(`${name} needs a value`);
+  return value;
 }
 
 function fail(message: string, code = 2): never {

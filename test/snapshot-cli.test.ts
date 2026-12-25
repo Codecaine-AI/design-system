@@ -216,3 +216,18 @@ test.each([
   expect([result.exitCode, result.stderr.toString()]).toEqual([2, expect.stringContaining(message)]);
   expect(manifest(t, "half")).toEqual(previous);
 });
+
+test.each([
+  ["at the end of the command", ["--force", "--only"]],
+  ["before another flag", ["--only", "--force"]],
+])("--only without a value, %s, is refused and the set stays as it was", (_, flags) => {
+  const t = tree();
+  const dir = join(t.out, "demo/shots/base");
+  mkdirSync(dir, { recursive: true });
+  const previous = { app: "demo", set: "base", only: null, shots: [] };
+  writeFileSync(join(dir, "manifest.json"), JSON.stringify(previous));
+  writeFileSync(join(dir, "home-light.png"), "a shot");
+  const result = snapshot(t, "base", ...flags);
+  expect([existsSync(join(dir, "home-light.png")), manifest(t, "base")]).toEqual([true, previous]);
+  expect([result.exitCode, result.stderr.toString()]).toEqual([2, "--only needs a value\n"]);
+});

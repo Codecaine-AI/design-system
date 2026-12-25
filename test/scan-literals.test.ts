@@ -3,7 +3,11 @@
  * decides which literals the scan, the linter and the codemod see.
  */
 import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { lexJs, scanText } from "../scripts/scan-literals";
+import { PKG } from "./support";
 
 test("a JSX closing tag does not start a regex: literals after it on the same line are still found", () => {
   const src = [
@@ -183,4 +187,18 @@ test.each([
   ],
 ])("number triples: %s", (_, lines, expected) => {
   expect(hitsOf(lines.join("\n"), "js")).toEqual(expected);
+});
+
+test("--json through a pipe carries the whole report when --fail-above fails the scan, and still exits 1", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ds-scan-literals-"));
+  try {
+    writeFileSync(join(dir, "many.css"), Array.from({ length: 25_000 }, (_, i) => `.c${i} { color: #123456; }`).join("\n"));
+    const r = Bun.spawnSync([process.execPath, "scripts/scan-literals.ts", dir, "--json", "--hits", "--fail-above", "0"], { cwd: PKG });
+    const stdout = r.stdout.toString();
+    expect(stdout.length).toBeGreaterThan(2 * 1024 * 1024);
+    expect(JSON.parse(stdout).totals.hard).toBe(25_000);
+    expect([r.exitCode, r.stderr.toString()]).toEqual([1, "scan-literals: 25000 hard-coded literals, limit 0\n"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
