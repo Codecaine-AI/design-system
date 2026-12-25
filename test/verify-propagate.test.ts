@@ -126,6 +126,17 @@ describe("withSentinel", () => {
     expect(readJournal(journal)?.restoredAt).toBeString();
   }, 30_000);
 
+  test("when the check throws and the restore build fails too, the error names both", async () => {
+    // The sentinel build works, the restore build does not.
+    const { ds, journal } = miniDs("if [ -e built ]; then echo disk full; exit 1; fi; touch built; cp tokens/themes/light.tokens.json dist/light.json");
+    const error: Error = await withSentinel(ds, journal, async () => {
+      throw new Error("an app missed the sentinel");
+    }).then(() => expect.unreachable(), (e) => e);
+    expect(error.message).toContain("an app missed the sentinel");
+    expect(error.message).toContain("restore incomplete: build FAILED, check FAILED");
+    expect(error.message).toContain("disk full");
+  });
+
   test("after a run dies with the sentinel in place, the next refuses until --restore replays the journal", () => {
     const { root, ds, out, journal } = scratchRoot();
     const before = snapshot(ds);
