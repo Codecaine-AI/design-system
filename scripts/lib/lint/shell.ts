@@ -133,7 +133,7 @@ function usesOf(file: string, src: string, locals: string[]): { rendered: boolea
   return { rendered, composes };
 }
 
-/** True when a JS/TS module exports nothing: importing it runs it for its effects. */
+/** True when a JS/TS module exports something. One that exports nothing is imported for its effects. */
 function hasExports(src: string): boolean {
   const { text, inStr } = lexJs(src);
   for (const m of text.matchAll(/(?<![\w$.])(?:export\b|module\.exports\b|exports\.)/g)) if (!inStr[m.index!]) return true;

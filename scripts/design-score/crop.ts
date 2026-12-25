@@ -14,7 +14,7 @@ export interface CropSpec {
   box: Box | null;
   other?: Box | null;
   guides?: { axis: "x" | "y"; a: number; b: number } | undefined;
-  /** Context around the boxes in CSS px (default 32; alignment 20). */
+  /** Context around the boxes in CSS px (default 48; alignment 28). */
   margin?: number;
   /** Scale factor (default 2; alignment 4). */
   scale?: number;

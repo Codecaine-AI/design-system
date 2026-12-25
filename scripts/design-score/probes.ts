@@ -513,7 +513,7 @@ export function probePage(o: ProbeOptions): { findings: ProbeFinding[] } {
       const as = cs(a);
       // An absolute or fixed box escapes the boxes between it and its containing block: they neither scroll nor clip it.
       if (escape) {
-        // The properties that make a containing block, as Chromium applies them (the same list as R-focus-visible's in focus.ts).
+        // The properties that make a containing block, as Chromium applies them.
         const will = as.willChange.split(/,\s*/);
         const set = (props: string[]) => props.some((p) => !["", "none"].includes(as.getPropertyValue(p)) || will.includes(p));
         const holdsFixed =

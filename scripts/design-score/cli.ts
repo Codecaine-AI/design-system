@@ -16,8 +16,8 @@
  *
  * The app config is design-score/apps/<id>.json. The app is visited at --base-url, else the config's
  * baseUrl (an app that is already running), else its apps.json entry (`registryApp`) is started with
- * app-runner and stopped afterwards. Browsing is read-only: every non-GET request is aborted unless the
- * config allows it.
+ * app-runner and stopped afterwards. Browsing is read-only: every request that is not GET, HEAD or
+ * OPTIONS is aborted.
  *
  * Writes .design-score/<app>/<timestamp>[-<label>]/ (scorecard.json, report.html, shots/, crops/) in this
  * checkout (git-ignored). --compare takes two run folders (or <app>/<run> under .design-score, or

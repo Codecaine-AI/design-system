@@ -69,9 +69,8 @@ function warningText(w: unknown): string {
   return String(w);
 }
 
-/** Parses `lint:apps --json` output. Throws with a reason when the text is not a lint report. */
-/** The JSON value `text` holds, or NOT_JSON. */
 const NOT_JSON = Symbol("not JSON");
+/** The JSON value `text` holds, or NOT_JSON. */
 function jsonOf(text: string): unknown {
   try {
     return JSON.parse(text);
@@ -80,6 +79,7 @@ function jsonOf(text: string): unknown {
   }
 }
 
+/** Parses `lint:apps --json` output. Throws with a reason when the text is not a lint report. */
 export function parseLintJson(text: string): LintReport {
   return Effect.runSync(parseLintJsonEffect(text));
 }
