@@ -1427,11 +1427,20 @@ describe("rewrites that must be right or refused", () => {
     ]);
   });
 
-  test("apply writes a font size that carries a line height, and keeps the line height", () => {
-    const root = rootWith(classes(["text-[13px]/5", "hover:text-[13px]/[18px]", "text-[13px]"]));
+  test("apply refuses a font size class with a line height, in a type, a CSS text, a condition or a class list", () => {
+    const sources: Record<string, string> = {
+      "class.tsx": 'export const A = () => <i className="text-[13px]/5" />;\n',
+      "content.css": '.x::before { content: "text-[13px]/5"; }\n',
+      "type.ts": 'export type Size = "text-[13px]/5";\n',
+      "when.vue": "<template><i :class=\"{ 'text-[13px]/5': on }\" /></template>\n",
+    };
+    const root = rootWith(sources);
     const { rows, files } = proposeAll(root);
-    expect(applyTable(tableOf(root, rows, files), root).skipped).toEqual([]);
-    expect(readFileSync(join(root, SRC, "a.tsx"), "utf8").match(/(?<=className=")[^"]+/g)).toEqual(["text-ui-sm/5", "hover:text-ui-sm/[18px]", "text-ui-sm"]);
+    // Approved with the replacement filled in, whatever propose said of the slot.
+    const filled = rows.map((r) => ({ ...r, replacement: "text-ui-sm", approve: "yes" }));
+    const result = applyTable(tableOf(root, filled, files), root);
+    expect(result.skipped.map((s) => [basename(s.row.file), s.reason])).toEqual(Object.keys(sources).map((name) => [name, expect.stringContaining("is part of a longer token")]));
+    expect(Object.keys(sources).map((name) => readFileSync(join(root, SRC, name), "utf8"))).toEqual(Object.values(sources));
   });
 
   test("a write that fails part way leaves the file whole and no temp file behind", () => {
@@ -1465,28 +1474,18 @@ describe("rewrites that must be right or refused", () => {
   });
 
   test.each([
-    "{`text-[13px]/5${a}`}",
-    '{"text-[13px]/5" + a}',
-    '{a + "text-[13px]/5"}',
     '{"bg-[#ffffff80]" + "/50"}',
     '{"hover:" + "bg-[#ffffff]"}',
-  ])("a class whose whole token is joined to more text is refused by propose and apply: %s", (value) => {
-    const source = `export const A = ({ a }) => <i className=${value} />;\n`;
-    const root = rootWith({ "a.tsx": source });
-    const { rows, files } = proposeAll(root);
-    expect(rows.map((r) => r.replacement)).toEqual([null]);
-    if (!value.includes("text-")) return;
-    // Filled in by hand, or from a table written before propose refused it.
-    const result = applyTable(tableOf(root, rows.map((r) => ({ ...r, replacement: "text-ui-sm", approve: "yes" })), files), root);
-    expect(result.files).toEqual([]);
-    expect(readFileSync(join(root, SRC, "a.tsx"), "utf8")).toBe(source);
+  ])("a class joined to text without a space is refused: %s", (value) => {
+    const root = rootWith({ "a.tsx": `export const A = ({ a }) => <i className=${value} />;\n` });
+    expect(proposeAll(root).rows.map((r) => r.replacement)).toEqual([null]);
   });
 
   test("a decimal modifier: an opaque literal keeps it as written, a translucent one is refused", () => {
-    const root = rootWith(classes(["bg-[#ffffff]/12.5", "bg-[#ffffff80]/12.5", "bg-[#ffffff80]/12.50"]));
+    const root = rootWith(classes(["bg-[#ffffff]/12.5", "bg-[#ffffff80]/12.5", "bg-[#ffffff80]/12.50", "bg-[#fffffffe]/12.5"]));
     const { rows, files } = proposeAll(root);
     applyTable(tableOf(root, rows, files), root);
-    expect(readFileSync(join(root, SRC, "a.tsx"), "utf8").match(/(?<=className=")[^"]+/g)).toEqual(["bg-page/12.5", "bg-[#ffffff80]/12.5", "bg-[#ffffff80]/12.50"]);
+    expect(readFileSync(join(root, SRC, "a.tsx"), "utf8").match(/(?<=className=")[^"]+/g)).toEqual(["bg-page/12.5", "bg-[#ffffff80]/12.5", "bg-[#ffffff80]/12.50", "bg-[#fffffffe]/12.5"]);
   });
 
   test("markup: a plain string that stands apart keeps the replacement, a grouped join is refused", () => {

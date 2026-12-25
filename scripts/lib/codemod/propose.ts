@@ -11,7 +11,7 @@ import { pickColor, type ConsumerIndex } from "./color-role.ts";
 import { buildConsumers } from "./consumers.ts";
 import { readContext, type Context } from "./context.ts";
 import { locate, type Span } from "./locate.ts";
-import { pickClass, pickFamily, pickFontSize, pickRadius, pickSpacing, type Pick, type TailwindTarget } from "./size-role.ts";
+import { parseClass, pickClass, pickFamily, pickFontSize, pickRadius, pickSpacing, type Pick, type TailwindTarget } from "./size-role.ts";
 import { cssPropertyName, joinedText, jsClassSlot, jsSlot, markupSlot, typePosition, type Slot } from "./slot.ts";
 import { cssRegionAt, kindOf, lineRange, prepareSource, type SourceFile } from "./source.ts";
 import { fileSha, isUtf8File, lineSha, NOT_UTF8, type Row } from "./table.ts";
@@ -149,9 +149,9 @@ function replacementFor(f: SourceFile, span: Span | null, pick: Pick, ctx: Conte
     if (slot && !slot.ok) return { text: null, why: slot.why };
     const joined = joinedText(f, span, false);
     if (joined) return { text: null, why: joined };
-    // `/12.5`: the `.5` stays behind the literal, so only an unchanged `/12` may go in front of it.
-    const mod = f.src.slice(span.end, span.end + 1) === "." ? f.src.slice(span.start, span.end).match(/\/\d+$/)?.[0] : undefined;
-    if (mod && !pick.utility?.endsWith(mod)) return { text: null, why: "a decimal opacity modifier: edit by hand" };
+    // `/12.5`: the `.5` stays behind the literal, so an alpha multiplied into the `/12` would be wrong.
+    const cls = f.src[span.end] === "." ? parseClass(f.src.slice(span.start, span.end)) : null;
+    if (cls?.mod && (parseColor(cls.value.replace(/^color:/, ""))?.a ?? 1) < 1) return { text: null, why: "a decimal opacity modifier on a translucent color: edit by hand" };
     return pick.utility ? { text: pick.utility } : { text: null };
   }
   // Where the value goes is said even for a row without a token: a hand edit needs it too.

@@ -516,8 +516,7 @@ const APART = "[^\\w.%#$\"'`{}-]";
  * Why the literal is only part of a value, or null: it touches a `${…}` or a `+` operand
  * (`"#ffffff" + a`, `#ffffff${a}`), itself or through the group or interpolation that holds it. An
  * operand that is a string starting (or ending) apart from it (`"1px solid " + "#fff"`) does not
- * count. Only whitespace stands apart from a class (its variants and modifier are the class too),
- * and only a comma ends a font family: `"Inter" + " Tight"` is one name.
+ * count. Only whitespace stands apart from a class, and only a comma ends a font family: `"Inter" + " Tight"` is one name.
  */
 export function joinedText(f: SourceFile, span: Span, family: boolean): string | null {
   const s = f.inStr;
@@ -545,10 +544,7 @@ export function joinedText(f: SourceFile, span: Span, family: boolean): string |
   const quoted = span.slot === "wholeString" ? 1 : 0;
   let a = span.start + quoted;
   let b = span.end - quoted;
-  if (cls) {
-    while (a > 0 && /[^\s"'`\\{}<>]/.test(src[a - 1]!)) a--;
-    while (b < src.length && /[^\s"'`\\${}<>]/.test(src[b]!)) b++;
-  } else if (family) while (/[^\S\n]/.test(src[b] ?? "")) b++;
+  if (family) while (/[^\S\n]/.test(src[b] ?? "")) b++;
 
   if (!s) {
     // Template syntax ({{a}}, {a}, <%= a %>, <?= $a ?>) next to the literal, or a bound expression's `+`.

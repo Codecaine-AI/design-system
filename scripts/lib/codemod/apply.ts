@@ -10,8 +10,6 @@
 import { accessSync, chmodSync, closeSync, constants, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { targetIn } from "./paths.ts";
-import { joinedText } from "./slot.ts";
-import { kindOf, prepareSource } from "./source.ts";
 import { fileSha, isUtf8File, lineSha, NOT_UTF8, type Row, type Table } from "./table.ts";
 
 // ApplyResult stays a TypeScript type: it uses the imported type Row.
@@ -158,9 +156,6 @@ function replaceFile(path: string, text: string): void {
   }
 }
 
-const FONT_SIZE_CLASS = /^!?text-\[(?:(?:length|size|number):)?\d*\.?\d+[a-z%]*\]$/;
-const LINE_HEIGHT_MOD = /^\/(?:\d+(?:\.\d+)?|[a-z][\w-]*|\[[^\]\s]+\]|\(--[\w-]+\))!?(?:[\s"'`]|$)/;
-
 /**
  * The literal's offset on its line, or why the row is stale. The line must hash to what propose
  * read, the literal must stand at the recorded column, and the characters around it must end the
@@ -175,13 +170,7 @@ function findLiteral(lines: string[], row: Row): number | string {
   const pos = row.column - 1;
   if (text.slice(pos, pos + row.literal.length) !== row.literal) return `stale: line ${row.line} has no ${JSON.stringify(row.literal)} at column ${row.column}`;
   const before = text[pos - 1] ?? "";
-  let after = text[pos + row.literal.length] ?? "";
-  // `text-[13px]/5`: propose leaves the line height outside the literal, so it stays as written.
-  if (after === "/" && FONT_SIZE_CLASS.test(row.literal) && LINE_HEIGHT_MOD.test(text.slice(pos + row.literal.length))) {
-    const start = lines.slice(0, row.line - 1).reduce((n, l) => n + l.length + 1, pos);
-    const kind = kindOf(row.file);
-    if (kind && !joinedText(prepareSource(row.file, lines.join("\n"), kind), { start, end: start + row.literal.length, slot: "class" }, false)) after = "";
-  }
+  const after = text[pos + row.literal.length] ?? "";
   if (!boundaryOk(row, before, after)) return `stale: ${JSON.stringify(row.literal)} at column ${row.column} is part of a longer token`;
   return pos;
 }
