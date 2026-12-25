@@ -1321,3 +1321,116 @@ describe("propose: review of the pilot fixes", () => {
     }
   });
 });
+
+describe("rewrites that must be right or refused", () => {
+  /** A root holding only `files` under app/src. */
+  function rootWith(files: Record<string, string | Buffer>): string {
+    const root = mkdtempSync(join(tmpdir(), "codemod-write-"));
+    mkdirSync(join(root, SRC), { recursive: true });
+    for (const [name, body] of Object.entries(files)) writeFileSync(join(root, SRC, name), body);
+    return root;
+  }
+  /** Proposes over the root and approves every row that has a replacement. */
+  function proposeAll(root: string, tailwind?: "v3" | "v4") {
+    const p = propose(loadTokens(), { root, paths: [SRC], exclude: [] }, { appId: "fixture", defaultTheme: "light", categories: new Set(DEFAULT_CATEGORIES), tailwind });
+    return { files: p.files, rows: p.rows.map((r) => ({ ...r, approve: r.replacement === null ? "" : "yes" })) };
+  }
+  const classes = (list: string[]) => ({ "a.tsx": list.map((c, i) => `export const C${i} = () => <i className="${c}" />;\n`).join("") });
+  const styles = (list: string[]) => ({ "a.tsx": list.map((v, i) => `export const S${i} = ({ a, on }) => <i style={{ ${v} }} />;\n`).join("") });
+
+  test("a file that is not valid UTF-8 is reported and keeps its bytes", () => {
+    const latin = Buffer.from('.a::before { content: "\xe9\xa9"; }\n.b:hover { background: #f6f4f0; }\n', "latin1");
+    const root = rootWith({ "latin.css": latin });
+    const { rows, files } = proposeAll(root);
+    // Approved with a replacement, as a reviewer can fill it in by hand.
+    const filled = rows.map((r) => ({ ...r, replacement: "var(--ds-color-fill-hover)", approve: "yes" }));
+    const result = applyTable(tableOf(root, filled, files), root);
+    expect(readFileSync(join(root, SRC, "latin.css")).toString("latin1")).toBe(latin.toString("latin1"));
+    expect(result.files).toEqual([]);
+    expect(result.skipped.map((s) => s.reason)).toEqual([expect.stringContaining("not valid UTF-8")]);
+    expect(rows.map((r) => [r.literal, r.replacement, r.why])).toEqual([["#f6f4f0", null, expect.stringContaining("not valid UTF-8")]]);
+  });
+
+  test("a UTF-8 file with a byte order mark is still rewritten, and keeps the mark", () => {
+    const root = rootWith({ "bom.css": "\ufeff.é:hover { background: #f6f4f0; }\n" });
+    const { rows, files } = proposeAll(root);
+    expect(applyTable(tableOf(root, rows, files), root).skipped).toEqual([]);
+    expect(readFileSync(join(root, SRC, "bom.css")).equals(Buffer.from("\ufeff.é:hover { background: var(--ds-color-fill-hover); }\n"))).toBe(true);
+  });
+
+  // Root writes through mode 444.
+  test.skipIf(process.getuid?.() === 0)("apply reports a file it cannot write, changes the others and exits 1; so does the dry run, which writes nothing", () => {
+    const css = ".x:hover { background: #f6f4f0; }\n";
+    const root = rootWith({ "a.css": css, "b.css": css, "c.css": css });
+    const { rows, files } = proposeAll(root);
+    const table = join(root, "mapping-1.json");
+    writeFileSync(table, JSON.stringify(tableOf(root, rows, files)));
+    chmodSync(join(root, SRC, "b.css"), 0o444);
+    const run = (...args: string[]) => spawnSync(process.execPath, ["scripts/codemod-literals.ts", "apply", "--table", table, ...args], { cwd: PKG, encoding: "utf8" });
+    const read = (name: string) => readFileSync(join(root, SRC, name), "utf8");
+    const dry = run("--dry-run");
+    expect([read("a.css"), read("b.css"), read("c.css")]).toEqual([css, css, css]);
+    const real = run();
+    for (const [verb, r] of [["applied", real], ["would apply", dry]] as const) {
+      expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 1, stderr: "" });
+      expect(r.stdout).toContain(`${verb} 2 rows in 2 files`);
+      expect(r.stdout.match(/changed \S+/g)).toEqual([`changed ${SRC}/a.css`, `changed ${SRC}/c.css`]);
+      expect(r.stdout).toMatch(/skipped #\d+ app\/src\/b\.css:1 "#f6f4f0": .*EACCES/);
+    }
+    const changed = ".x:hover { background: var(--ds-color-fill-hover); }\n";
+    expect([read("a.css"), read("b.css"), read("c.css")]).toEqual([changed, css, changed]);
+  });
+
+  test("Tailwind v4: an opacity modifier multiplies a translucent literal's own alpha", () => {
+    // #ffffff80 is 128/255; #fdfdfdcc is 0.8.
+    const root = rootWith(classes(["bg-[#ffffff80]/50", "bg-[#fdfdfdcc]/[0.33]", "bg-[#ffffff80]/12.5", "!bg-[#ffffff80]/50"]));
+    const { rows, files } = proposeAll(root);
+    applyTable(tableOf(root, rows, files), root);
+    expect(readFileSync(join(root, SRC, "a.tsx"), "utf8").match(/(?<=className=")[^"]+/g)).toEqual(["bg-page/25", "bg-page/[0.264]", "bg-page/[0.0627]", "!bg-page/25"]);
+  });
+
+  test("an opaque literal keeps its modifier as written, and Tailwind v3 keeps it on a translucent one", () => {
+    const list = (tailwind: "v3" | "v4", c: string[]) => proposeAll(rootWith(classes(c)), tailwind).rows.map((r) => r.replacement);
+    expect(list("v4", ["bg-[#ffffff]/50", "bg-[#ffffff]/[0.33]", "bg-[#ffffff80]"])).toEqual(["bg-page/50", "bg-page/[0.33]", "bg-page/50"]);
+    // v3 replaces the literal's alpha with the modifier's.
+    expect(list("v3", ["bg-[#ffffff80]/50"])).toEqual(["bg-page/50"]);
+  });
+
+  test.each([
+    'backgroundColor: "#ffffff" + a',
+    'backgroundColor: a + "#ffffff"',
+    'backgroundColor: "#ffffff" + "80"',
+    "backgroundColor: `#ffffff${a}`",
+    'backgroundColor: (on ? "#ffffff" : "red") + a',
+    'backgroundColor: `${on ? "#ffffff" : "red"}80`',
+    'borderRadius: "8px" + a',
+    'fontSize: "13px" + a',
+    'fontFamily: "Inter" + a',
+    'fontFamily: "Inter" + " Tight"',
+  ])("a literal joined to more text is refused: %s", (style) => {
+    const row = proposeAll(rootWith(styles([style]))).rows.find((r) => /#ffffff|8px|13px|Inter/.test(r.literal))!;
+    expect({ replacement: row.replacement, why: row.why }).toEqual({ replacement: null, why: expect.stringContaining("joined to more text") });
+  });
+
+  test("a class joined to more text, and a literal joined in a Vue style binding, are refused", () => {
+    const root = rootWith({
+      "a.tsx": "export const A = ({ a }) => <i className={`p-2 bg-[#ffffff]${a}`} />;\n",
+      "b.vue": `<template><i :style="{ background: '#ffffff' + a }" /></template>\n`,
+    });
+    expect(proposeAll(root).rows.map((r) => [r.file, r.replacement])).toEqual([[`${SRC}/a.tsx`, null], [`${SRC}/b.vue`, null]]);
+  });
+
+  test("a literal that stands apart from the text it is joined to is still replaced", () => {
+    const list = ['backgroundColor: "#ffffff"', 'border: "1px solid " + "#e6e5e3"', "border: `${a}px solid #e6e5e3`", 'fontFamily: "Inter" + ", sans-serif"', 'backgroundColor: `${on ? "#ffffff" : a}`'];
+    expect(proposeAll(rootWith(styles(list))).rows.map((r) => r.replacement)).toEqual([
+      '"var(--ds-color-surface-page)"', '"var(--ds-color-border-default)"', "var(--ds-color-border-default)", '"var(--ds-font-family-sans)"', '"var(--ds-color-surface-page)"',
+    ]);
+  });
+
+  test("apply writes a font size that carries a line height, and keeps the line height", () => {
+    const root = rootWith(classes(["text-[13px]/5", "hover:text-[13px]/[18px]", "text-[13px]"]));
+    const { rows, files } = proposeAll(root);
+    expect(applyTable(tableOf(root, rows, files), root).skipped).toEqual([]);
+    expect(readFileSync(join(root, SRC, "a.tsx"), "utf8").match(/(?<=className=")[^"]+/g)).toEqual(["text-ui-sm/5", "hover:text-ui-sm/[18px]", "text-ui-sm"]);
+  });
+});
