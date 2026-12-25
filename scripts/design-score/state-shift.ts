@@ -329,7 +329,7 @@ export function shiftDescribe(indices: number[]): { items: Array<{ selector: str
 }
 
 /** Runs one in-page action on a candidate. Self-contained. */
-export function shiftAct(arg: { kind: "focus" | "blur" | "box" | "tab-back"; i: number }): { x: number; y: number; w: number; h: number } | null {
+export function shiftAct(arg: { kind: "focus" | "blur" | "hover" | "box" | "tab-back"; i: number }): { x: number; y: number; w: number; h: number } | null {
   const st = (window as unknown as { __dsShift?: { hover: Element[]; open: Element[]; tabs: Array<{ tab: Element; back: Element }> } }).__dsShift;
   if (!st) return null;
   if (arg.kind === "focus") {
@@ -340,7 +340,7 @@ export function shiftAct(arg: { kind: "focus" | "blur" | "box" | "tab-back"; i: 
     (document.activeElement as HTMLElement | null)?.blur?.();
     return null;
   }
-  const el = arg.kind === "tab-back" ? st.tabs[arg.i]?.back : arg.kind === "box" ? st.open[arg.i] : null;
+  const el = arg.kind === "tab-back" ? st.tabs[arg.i]?.back : arg.kind === "hover" ? st.hover[arg.i] : st.open[arg.i];
   if (!el || !el.isConnected) return null;
   const r = el.getBoundingClientRect();
   return { x: r.left, y: r.top, w: r.width, h: r.height };
@@ -475,13 +475,8 @@ export async function stateShiftPass(page: any, o: ShiftOptions): Promise<{ hits
       tried++;
       // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.
       keep(await measure(page, `hover:${i}`, o.ignore, async () => {
-        const box = await page.evaluate((k: number) => {
-          const el = (window as unknown as { __dsShift?: { hover: Element[] } }).__dsShift?.hover[k];
-          if (!el || !el.isConnected) return null;
-          const r = el.getBoundingClientRect();
-          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-        }, i);
-        if (box) await page.mouse.move(box.x, box.y);
+        const box = await page.evaluate(shiftAct, { kind: "hover", i });
+        if (box) await page.mouse.move(box.x + box.w / 2, box.y + box.h / 2);
       }, "hovering", park, stats));
       tried++;
       // Stays an async callback: it fails only through the Promise APIs it awaits, and has no failure of its own to type.

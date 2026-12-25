@@ -518,6 +518,11 @@ export interface TestAppOptions {
   timeoutMs?: number | undefined;
 }
 
+/** A report with no command run yet. */
+function newReport(app: string, root: string, rest: Pick<AppReport, "skipped" | "refused">): AppReport {
+  return { app, root, date: new Date().toISOString(), sandbox: SANDBOX_EXEC, scope: { checkouts: [], gitDirs: {}, scan: [], prune: [] }, commands: [], ...rest, ok: false };
+}
+
 function stamp(): string {
   return new Date().toISOString().replace(/[:.]/g, "-");
 }
@@ -665,7 +670,7 @@ export async function testApp(app: AppEntry, opts: TestAppOptions): Promise<AppR
   const root = realpathSync(resolve(opts.root));
   const outDir = safeOutputPath(opts.outDir, { root, label: "--out-dir" });
   const { commands: planned, skipped } = plannedCommands(app, { tests: opts.tests, commands: opts.commands });
-  const report: AppReport = { app: app.id, root, date: new Date().toISOString(), sandbox: SANDBOX_EXEC, scope: { checkouts: [], gitDirs: {}, scan: [], prune: [] }, commands: [], skipped, ok: false };
+  const report = newReport(app.id, root, { skipped });
   const noSandbox = sandboxUnavailable();
   if (noSandbox) {
     report.refused = `refusing to run without the OS sandbox: ${noSandbox}`;
@@ -785,7 +790,7 @@ export async function cli(argv: string[] = process.argv.slice(2)): Promise<numbe
     try {
       report = await testApp(getApp(registry, id), { root: opts.root, outDir: opts.outDir, registry, tests: opts.tests, commands: opts.commands, timeoutMs: opts.timeoutMs });
     } catch (error) {
-      report = { app: id, root: opts.root, date: new Date().toISOString(), sandbox: SANDBOX_EXEC, scope: { checkouts: [], gitDirs: {}, scan: [], prune: [] }, commands: [], skipped: [], refused: (error as Error).message, ok: false };
+      report = newReport(id, opts.root, { skipped: [], refused: (error as Error).message });
     }
     reports.push(report);
     if (opts.json) continue;

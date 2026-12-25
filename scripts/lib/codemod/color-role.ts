@@ -11,7 +11,7 @@
  */
 
 import { chroma, composite, deltaE, rgbToOklab, toHex, type Rgba } from "./color.ts";
-import { branches, selectorBranches, themeOf, type Context, type Surface } from "./context.ts";
+import { branches, nameWords, selectorBranches, themeOf, type Context, type Surface } from "./context.ts";
 import type { Theme, TokenData } from "./tokens.ts";
 import { HOST_CONTRACT, type HostAlias, type HostRead } from "../host-contract.ts";
 import { Schema } from "effect"
@@ -61,15 +61,6 @@ export type PropRole = typeof PropRole.Type
 
 const HUES = ["gray", "blue", "teal", "green", "yellow", "orange", "red", "violet", "pink", "amber"];
 
-/** Words in a name: `--muted-foreground` -> ["muted", "foreground"], `AGENT_COLOR` -> ["agent", "color"]. */
-export function words(s: string): string[] {
-  return s
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean);
-}
-
 export function propRoleOf(property: string | null): PropRole {
   if (!property) return null;
   const p = property.replace(/^-webkit-/, "");
@@ -99,7 +90,7 @@ const ROLE_MODIFIERS = new Set(["primary", "secondary", "muted", "accent", "dest
  * `connectorLabelBackground` a background and `labelColor` text.
  */
 function propRoleFromName(name: string): PropRole {
-  const w = words(name);
+  const w = nameWords(name);
   for (let i = w.length - 1; i >= 0; i--) if (ROLE_NOUNS[w[i]!]) return ROLE_NOUNS[w[i]!]!;
   return w.some((x) => ROLE_MODIFIERS.has(x)) ? "background" : null;
 }
@@ -163,7 +154,7 @@ function solidSurface(surface: Surface | null): boolean {
   }
   // One reference only (`var(--accent)`, `bg-primary`, `theme.accent`): a ternary or a fallback chain is solid only sometimes.
   if (!/^(?:var\(\s*--[\w-]+\s*(?:,[^()]*)?\)|[\w$.[\]-]+)$/.test(surface.text.trim())) return false;
-  const w = words(surface.text.replace(/^bg-/, ""));
+  const w = nameWords(surface.text.replace(/^bg-/, ""));
   return w.some((x) => SURFACE_SOLID_WORDS.has(x)) && !w.some((x) => SURFACE_QUIET_WORDS.has(x)) && !lightShade(w);
 }
 
@@ -176,7 +167,7 @@ function solidSurface(surface: Surface | null): boolean {
  */
 function onSolidHint(ctx: Context): boolean {
   if (solidSurface(ctx.surface)) return true;
-  const w = words(ctx.definition ?? "");
+  const w = nameWords(ctx.definition ?? "");
   return w.some((x) => SOLID_WORDS.has(x)) && !w.some((x) => QUIET_WORDS.has(x)) && !lightShade(w);
 }
 
@@ -231,7 +222,7 @@ function structure(ctx: Context) {
   // focus ring), and never inside `:not(…)` or `:has(…)` (`.field:not(:focus)`).
   const sel = (re: RegExp) => ctx.inCss && ctx.chain.some((p) => selectorBranches(p).every((b) => re.test(b)));
   const v = ctx.variants;
-  const name = words(ownName(ctx) ?? "");
+  const name = nameWords(ownName(ctx) ?? "");
   return {
     focus: sel(/:focus(?:-visible|-within)?(?![\w-])/i) || v.some((x) => /^(?:group-|peer-)?focus(?:-visible|-within)?$/.test(x)) || name.includes("focus") || name.includes("ring"),
     placeholder: sel(/:(?::|-webkit-input-|-moz-)?placeholder/i) || v.includes("placeholder") || ctx.property === "placeholder" || name.includes("placeholder"),

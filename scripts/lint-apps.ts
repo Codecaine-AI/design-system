@@ -59,11 +59,12 @@
  *   no O_NOFOLLOW for directories).
  */
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { validateLoadedRegistry } from "./lib/app-runner";
+import { gitCheckoutOf } from "./lib/output-dir";
 import { REGISTRY_PATH, loadRegistry, workspaceRoot } from "./lib/registry";
-import { canonicalPath, safeAppId, safeChildPath, safeOutputPath } from "./lib/safe-paths";
+import { safeAppId, safeChildPath, safeOutputPath } from "./lib/safe-paths";
 import { loadDesignSystem } from "./lib/lint/design-system";
 import { exitCode, formatText, lintApps, registryDirOf } from "./lib/lint/run";
 import type { PassNumber } from "./lib/lint/types";
@@ -97,14 +98,6 @@ interface Args {
   outDir: string | null;
   registry: string;
   apps: string[];
-}
-
-/** The git checkout (a directory holding `.git`) that holds `dir` or one of its ancestors, or null. */
-export function gitCheckoutOf(dir: string): string | null {
-  for (let d = canonicalPath(dir); ; d = dirname(d)) {
-    if (existsSync(join(d, ".git"))) return d;
-    if (dirname(d) === d) return null;
-  }
 }
 
 /**

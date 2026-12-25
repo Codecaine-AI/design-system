@@ -11,8 +11,9 @@
  * write or a read out of it.
  */
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
+import { extname, isAbsolute, resolve, sep } from "node:path";
 
+import { gitCheckoutOf } from "../../../scripts/lib/output-dir";
 import { canonicalPath } from "../../../scripts/lib/safe-paths";
 import { Cause, Console, Data, Effect, Schema } from "effect";
 
@@ -35,17 +36,6 @@ export const FixtureArgs = Schema.Struct({
   ports: Schema.mutableKey(Schema.Record(Schema.String, Schema.mutableKey(Schema.Number)))
 })
 export type FixtureArgs = typeof FixtureArgs.Type
-
-/** The nearest ancestor of `path` (inclusive) that holds a `.git` entry, or null. */
-export function gitCheckoutOf(path: string): string | null {
-  let dir = resolve(path);
-  while (true) {
-    if (existsSync(join(dir, ".git"))) return dir;
-    const parent = dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
-}
 
 /** Parse `--root <dir> --tmp <dir> [--<name>-port <n>]...`; throws with one message on bad input. */
 export function parseFixtureArgs(argv: string[]): FixtureArgs {

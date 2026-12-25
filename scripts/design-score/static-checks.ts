@@ -14,6 +14,7 @@ import { readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, relative, sep } from "node:path";
 
 import { collectFiles, lexJs, scan, stripCss, type Options, type SkipStats } from "../scan-literals";
+import { lineFinder } from "../lib/lint/workspace";
 import type { CheckResult, RawFinding } from "./types";
 import { Schema } from "effect"
 
@@ -36,19 +37,7 @@ export type CssRule = typeof CssRule.Type
 /** A forgiving CSS parser: style rules (nesting resolved with &), their declarations and at-rule context. */
 export function parseCss(src: string, lineComments = false): CssRule[] {
   const text = stripCss(src, lineComments);
-  // Precompute line starts once: lineAt per declaration would be quadratic on big files.
-  const starts: number[] = [0];
-  for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) starts.push(i + 1);
-  const lineOf = (index: number) => {
-    let lo = 0;
-    let hi = starts.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (starts[mid]! <= index) lo = mid;
-      else hi = mid - 1;
-    }
-    return lo + 1;
-  };
+  const lineOf = lineFinder(text);
   type Frame = { at: boolean; prelude: string; rule: CssRule | null };
   const stack: Frame[] = [];
   const rules: CssRule[] = [];
@@ -328,18 +317,7 @@ function insideCall(scope: string, callee: RegExp): boolean {
 function jsFindings(rel: string, src: string, ringClasses: Set<string>): Record<string, RawFinding[]> {
   const out: Record<string, RawFinding[]> = { "S-transition-all": [], "S-motion-literal": [], "S-outline-none": [] };
   const { text, inStr } = lexJs(src);
-  const starts: number[] = [0];
-  for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) starts.push(i + 1);
-  const lineOf = (index: number) => {
-    let lo = 0;
-    let hi = starts.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (starts[mid]! <= index) lo = mid;
-      else hi = mid - 1;
-    }
-    return lo + 1;
-  };
+  const lineOf = lineFinder(text);
   const add = (check: string, at: number, measured: string, expected: string) =>
     out[check]!.push({ check, severity: "fail", selector: null, box: null, measured, expected, file: rel, line: lineOf(at) });
   for (const [s, e] of stringSpans(inStr)) {
